@@ -81,7 +81,6 @@ fi
 ICON_SOURCE_DIR="$SCRIPT_DIR/icons"
 SVG="$ICON_SOURCE_DIR/operlith.svg"
 ICON_WORK_DIR="$REPO_DIR/target/macos-icon${SUFFIX}"
-ICONSET="$ICON_WORK_DIR/operlith.iconset"
 ICNS="$ICON_WORK_DIR/operlith.icns"
 
 APP="$REPO_DIR/target/Operlith${SUFFIX}.app"
@@ -137,22 +136,8 @@ fi
 # 中间图标只写入 target，避免在源码目录留下构建缓存。
 echo "Step 1/4: generating ICNS icon"
 rm -rf "$ICON_WORK_DIR"
-mkdir -p "$ICONSET"
-
-# Apple iconset 标准尺寸：16/32/64/128/256/512/1024，含 @2x
-sips -s format png -Z 16   "$SVG" --out "$ICONSET/icon_16x16.png"      >/dev/null
-sips -s format png -Z 32   "$SVG" --out "$ICONSET/icon_16x16@2x.png"   >/dev/null
-sips -s format png -Z 32   "$SVG" --out "$ICONSET/icon_32x32.png"      >/dev/null
-sips -s format png -Z 64   "$SVG" --out "$ICONSET/icon_32x32@2x.png"   >/dev/null
-sips -s format png -Z 128  "$SVG" --out "$ICONSET/icon_128x128.png"    >/dev/null
-sips -s format png -Z 256  "$SVG" --out "$ICONSET/icon_128x128@2x.png" >/dev/null
-sips -s format png -Z 256  "$SVG" --out "$ICONSET/icon_256x256.png"    >/dev/null
-sips -s format png -Z 512  "$SVG" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
-sips -s format png -Z 512  "$SVG" --out "$ICONSET/icon_512x512.png"    >/dev/null
-sips -s format png -Z 1024 "$SVG" --out "$ICONSET/icon_512x512@2x.png" >/dev/null
-
-iconutil -c icns "$ICONSET" -o "$ICNS"
-rm -rf "$ICONSET"
+mkdir -p "$ICON_WORK_DIR"
+bash "$SCRIPT_DIR/macos/build-icon.sh" "$ICNS"
 
 # === 2) cargo build ==================================================
 cd "$REPO_DIR"
