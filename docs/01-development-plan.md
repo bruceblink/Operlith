@@ -93,6 +93,12 @@ Git 大负载与 SFTP 部分并行，单独记录。各项测量范围不同，�
 
 **已验证**　`a761c627` 包含首页和工具宽度对齐。Mac ARM64 实窗核对了三个规定尺寸及宽 1252 逻辑像素的窗口、导航拖动、主题和筛选。首页外层居中，卡片从第一列左对齐。截图位于 `target/p1-acceptance/polish/`。同批 UI、API 和入口测试共通过 525 项，忽略 3 项，日志位于 `target/p1-acceptance/aligned-final-test.log`。系统概览的实窗证据见 P2。
 
+`badac4ac` 修复首页搜索后的键盘操作。Mac ARM64 在 1008×672、1024×768、1440×900 内容尺寸下，激活工作区后按 `⌘F` 搜索 `3`，回车打开云存储。按 `⌘0` 返回后保留 `3`，直接退格恢复全部 9 项。1024×768 首次出现 `n3`，清空重输一次后成功，额外字符的来源尚未确认。截图位于 `target/p1-acceptance/polish/keyboard-{1008x672,1024x768,1440x900}.png`。
+
+搜索 `system` 后可打开系统监控并返回。无匹配或搜索「管理」匹配五项时，回车留在首页。首帧无焦点、自定义键覆盖和终端冲突通过 GPUI 测试。后台启动且未激活的窗口未能稳定接收首个按键，实窗测试需先激活。另见 `target/p1-acceptance/polish/first-key-return.png`。
+
+全仓格式、源码大小、检查、严格 Clippy、测试及正式入口构建通过，工作区 3176 项通过，37 项忽略。日志位于 `target/p1-acceptance/mainline-first-frame.log`。
+
 **待验收**　无提示用户试用和完整辅助技术验收仍未完成。现有实窗检查不构成易用性通过结论。
 
 候选 `72f3f983` 的工作树仅有文档变更。两批各五轮测试进程耗时曾触发复查。随后用 `git archive` 分别导出 `4949bde4` 和 `0ee33bce`，以独立 Release 配置交替运行两批各五轮，并重复一次。1 万行进程、Git 暂存和撤回未触发复查。SQLite 100k 首屏仅第一批触发，后三批未复现。首页和 1k 进程的原测试操作已变化，不能直接比较。另在本机临时目录为两版附加相同的离屏测试代码，四批均未触发复查。记录位于 `target/p1-acceptance/matched-{01,02}.json`、对应负载日志和 `identical-{01,02}.json`。这些数据不包含屏幕可见时延，也不代表发布包性能。各任务耗时不能相加。
@@ -127,7 +133,9 @@ Mac 原生预览使用 10k 合成进程，已核对 PID 排序、键盘到达末
 
 **已验证**　SFTP 基础设施测试通过 68 项，工具测试通过 107 项，忽略 2 项。应用定向测试通过 48 项，严格 Clippy 通过。隔离 OpenSSH 服务在端口 59367 的恢复测试通过，耗时 26.94 秒。实窗测试使用端口 59413。测试资源已清理。Git 的 4 项真实驱动测试和 4 项选择测试通过。1k、10k、100k 合成仓库的 Release 功能基准各运行一轮并通过，日志位于 `target/p3-acceptance/git-1000-functional.log`、`target/p3-acceptance/git-10000-functional.log` 和 `target/p3-acceptance/git-100000-functional.log`。
 
-Git Release 完整刷新在 1k、10k、100k 数据上的五轮中位数分别为 13.824、25.912、162.202 ms。复测分别为 11.756、25.720、167.744 ms。100k 单路径曾测得 19.989、25.056 ms，P0 为 15.294 ms。最新独立两批测得 23.364、21.298 ms，尚未证实性能改善。日志位于 `target/p3-acceptance/git-*-five.log`、`git-*-repeat.log` 和本机 `/private/tmp/operlith-git-release-check.3hCy3u/batch-{1,2}.log`。
+Git Release 完整刷新在 1k、10k、100k 数据上的五轮中位数分别为 13.824、25.912、162.202 ms。复测分别为 11.756、25.720、167.744 ms。100k 单路径曾测得 19.989、25.056 ms，P0 为 15.294 ms，独立两批测得 23.364、21.298 ms，触发性能复查。历史日志位于 `target/p3-acceptance/git-*-five.log`、`git-*-repeat.log` 和本机 `/private/tmp/operlith-git-release-check.3hCy3u/batch-{1,2}.log`。
+
+随后分别导出 `4949bde4`、`0ee33bce`，使用同一 100k 中文长路径负载按基线、候选、候选、基线运行，每批五轮。两个测试程序的 SHA-256 相同，运行前后 `git status --porcelain` 摘要一致。四批单路径中位数依次为 18.448、18.381、18.877、17.292 ms。相同产物仍有波动，尚不能确认性能改善或达标。完整刷新和单路径记录位于 `target/p3-acceptance/git-100000-matched.log`。
 
 ### P4　完善数据库查询与写入
 
@@ -153,7 +161,9 @@ SQLite 驱动取消修复已提交为 `4d80dd74`。单元格写入预览与过�
 
 `72f3f983` 保护手动事务中的查询和 COUNT。两者没有独立取消句柄，结果返回前禁用提交和回滚，禁止替换 SQL 或切换连接及 Schema。键盘修改草稿时清除旧表目标。Mac 实窗在 100k 聚合查询和统计期间核对禁用状态，完成后可回滚。真正中断手动事务中的查询仍不支持。截图位于 `target/p4-acceptance/transaction-final-running.png`、`transaction-final-readback.png` 和 `transaction-final-ready.png`。
 
-DBClient 400 项测试和严格 Clippy 通过。SQLite 取消回归 4 项通过，日志位于 `target/p4-acceptance/cancellation-revalidated.log`。DB-RED-01 至 DB-RED-07 的完整实窗验收仍需逐项核对。
+`db44b74e` 在事务回滚后单独显示结果失效。点击查看编辑器可恢复 SQL 和编辑器，不重新执行查询。Mac ARM64 实窗使用隔离的 100k SQLite 数据核对回滚后按钮、标签栏与侧栏开关同步，以及切换标签后保留失效提示。截图位于 `target/p4-acceptance/stale-editor-synced.png`。
+
+DBClient 404 项测试和严格 Clippy 通过，日志位于 `target/p4-acceptance/database-final.log`。SQLite 取消回归日志位于 `target/p4-acceptance/cancellation-revalidated.log`。DB-RED-01 至 DB-RED-07 的完整实窗验收仍需逐项核对。
 
 ### P5　推广与长期运行
 
