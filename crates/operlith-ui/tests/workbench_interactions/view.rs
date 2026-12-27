@@ -221,7 +221,8 @@ impl Workbench {
         let mut controls = h_flex()
             .gap(px(5.0))
             .items_center()
-            .when(narrow, |row| row.w_full().flex_wrap().justify_end());
+            .flex_wrap()
+            .when(narrow, |row| row.w_full().justify_end());
         for (id, label, action) in [
             ("home-command", "Commands", UiAction::Commands),
             (
@@ -309,6 +310,7 @@ impl Workbench {
             .py(px(5.0))
             .items_center()
             .justify_between()
+            .when(!narrow, |row| row.flex_wrap().gap(px(5.0)))
             .child(brand);
         let header = v_flex().w_full().flex_none().bg(p.nav);
         if narrow {

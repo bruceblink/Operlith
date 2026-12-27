@@ -304,7 +304,7 @@ fn compact_header_controls_and_navigation_fit(cx: &mut TestAppContext) {
 #[gpui_kit::test]
 fn layout_controls_fit_at_responsive_breakpoints(cx: &mut TestAppContext) {
     let (_, visual) = open_home(cx);
-    for width in [650.0, 651.0, 900.0, 901.0, 1150.0, 1151.0] {
+    for width in [650.0, 651.0, 800.0, 801.0, 900.0, 901.0, 1150.0, 1151.0] {
         visual.simulate_resize(size(px(width), px(768.0)));
         visual.run_until_parked();
         for selector in [
