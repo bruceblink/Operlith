@@ -224,7 +224,8 @@ where
     }
 }
 
-pub(crate) async fn get_pool<B>(b: &B, config: &ConnectionConfig) -> Result<Pool<B::Db>>
+/// 获取经过驱动和连接配置校验的共享池，供驱动专用操作复用。
+pub async fn get_pool<B>(b: &B, config: &ConnectionConfig) -> Result<Pool<B::Db>>
 where
     B: SqlBackend,
     for<'q> <B::Db as Database>::Arguments<'q>: IntoArguments<'q, B::Db>,

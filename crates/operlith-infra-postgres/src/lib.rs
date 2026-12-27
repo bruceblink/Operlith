@@ -63,6 +63,11 @@ impl SqlBackend for PostgresDriver {
         format!("SELECT pg_cancel_backend({backend_id})")
     }
 
+    /// PostgreSQL 返回布尔值。只有成功发送信号时才返回 Ok。
+    async fn cancel_query_by_id(&self, config: &ConnectionConfig, backend_id: u64) -> Result<()> {
+        execute::cancel_query(self, config, backend_id).await
+    }
+
     fn use_database_sql(&self, db: &str) -> Option<String> {
         // PostgreSQL 无法在现有连接中切换数据库，因此通过搜索路径切换默认模式。
         Some(format!(
