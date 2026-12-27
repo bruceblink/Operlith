@@ -23,6 +23,9 @@ mod shell_tests;
 #[path = "develop_ui_tests.rs"]
 mod develop_ui_tests;
 
+#[path = "settings_tests.rs"]
+mod settings_tests;
+
 pub(super) fn open_home(cx: &mut TestAppContext) -> (Entity<Workbench>, &mut VisualTestContext) {
     cx.update(gpui_kit::component::init);
     cx.update(super::bind_workbench_keys);

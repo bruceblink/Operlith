@@ -97,7 +97,9 @@ td.amount{white-space:nowrap}
 .sql[hidden]{display:none!important}/* V0.4: resource-first workflow + settings, preserve V0.3 design tokens and core slices. */
 .body.wide-route{grid-template-columns:var(--nav-width) minmax(0,1fr) var(--inspector-width)} .body.wide-route>.resource{display:none}
 .body.wide-route>.main{grid-column:2} .body.wide-route>.inspector{grid-column:3}
-.nav .nav-label.secondary{margin-top:12px;border-top:1px solid #355359;padding-top:12px} .nav .nav-foot{margin-top:auto}
+.nav .nav-label.secondary{margin-top:auto;border-top:1px solid #355359;padding-top:12px}
+@media(min-width:40.626em){.nav>[data-route="Settings"]{flex:none}}
+@media(min-width:40.626em) and (max-width:72em){.nav>[data-route="Settings"]{margin-top:auto}}
 .page-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center} .flow-line{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:14px;font-size:.8rem;color:var(--muted)}
 .flow-line b{display:inline-grid;place-items:center;background:var(--soft);color:var(--teal);border-radius:999px;width:25px;height:25px;margin-right:5px} .resource-list{display:grid;gap:7px}
 .resource-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:12px;gap:10px;border:1px solid var(--line);border-radius:7px;background:var(--raised)}
@@ -437,7 +439,7 @@ function setPref(key,val){
 }
 function appendPlanned(r){$("main").insertAdjacentHTML("beforeend",plannedDetails(r))}
 function render(){
- $("nav").innerHTML='<div class="nav-label">Workspace</div>'+routeNames.slice(0,6).map(n=>'<button data-route="'+n+'" '+(n===route?'aria-current="page"':'')+'>'+icon(n)+'<span>'+n+'</span></button>').join("")+'<div class="nav-label secondary">Preferences</div><button data-route="Settings" '+(route==="Settings"?'aria-current="page"':'')+'>'+icon("Settings")+'<span>Settings</span></button><div class="nav-foot">OPERLITH<br>Independent local workstation</div>';
+ $("nav").innerHTML='<div class="nav-label">Workspace</div>'+routeNames.slice(0,6).map(n=>'<button data-route="'+n+'" '+(n===route?'aria-current="page"':'')+'>'+icon(n)+'<span>'+n+'</span></button>').join("")+'<div class="nav-label secondary">Preferences</div><button data-route="Settings" '+(route==="Settings"?'aria-current="page"':'')+'>'+icon("Settings")+'<span>Settings</span></button>';
  document.querySelector(".body").classList.toggle("wide-route",["Home","Activity","Settings"].includes(route));renderResources();
  if(route==="Develop"){renderDevelop();appendPlanned("Develop")}
  else if(route==="Data"){renderData();appendPlanned("Data")}

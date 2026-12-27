@@ -118,31 +118,25 @@ impl Workbench {
             .flex_col()
             .debug_selector(|| "home-navigation".into())
             .bg(p.nav)
-            .gap(px(4.0))
             .h_full()
-            .overflow_y_scroll()
             .w(px(if slim { 88.0 } else { 147.0 }))
             .p(px(8.0));
+        let mut items = v_flex()
+            .id("operlith-navigation-items")
+            .flex_1()
+            .min_h_0()
+            .gap(px(4.0))
+            .overflow_y_scroll();
         if !slim {
-            nav = nav.child(div().px(px(9.0)).py(px(10.0)).child(text(
+            items = items.child(div().px(px(9.0)).py(px(10.0)).child(text(
                 "Workspace",
                 11.0,
                 p.nav_muted,
             )));
         }
+        let mut settings = None;
         for page in Page::ALL {
             let selected = self.state.page == page;
-            if page == Page::Settings && !slim {
-                nav = nav.child(
-                    div()
-                        .mt(px(10.0))
-                        .pt(px(10.0))
-                        .px(px(9.0))
-                        .border_t_1()
-                        .border_color(p.nav_muted.opacity(0.4))
-                        .child(text("Preferences", 11.0, p.nav_muted)),
-                );
-            }
             let content = h_flex()
                 .w_full()
                 .items_center()
@@ -173,21 +167,24 @@ impl Workbench {
                 .border_color(if selected { p.mint.opacity(0.5) } else { p.nav })
                 .focus_visible(move |s| s.border_color(p.mint).border_2())
                 .child(content);
-            nav = nav.child(button);
+            if page == Page::Settings {
+                settings = Some(button);
+            } else {
+                items = items.child(button);
+            }
         }
+        nav = nav.child(items);
+        let mut footer = v_flex()
+            .debug_selector(|| "home-navigation-footer".into())
+            .flex_none()
+            .gap(px(4.0))
+            .pt(px(8.0))
+            .border_t_1()
+            .border_color(p.nav_muted.opacity(0.4));
         if !slim {
-            nav = nav.child(div().flex_1()).child(
-                v_flex()
-                    .px(px(8.0))
-                    .py(px(12.0))
-                    .gap(px(3.0))
-                    .border_t_1()
-                    .border_color(p.nav_muted.opacity(0.4))
-                    .child(text("OPERLITH", 10.0, p.nav_muted))
-                    .child(text("Independent local workstation", 11.0, p.nav_muted)),
-            );
+            footer = footer.child(text("Preferences", 11.0, p.nav_muted));
         }
-        nav
+        nav.child(footer.children(settings))
     }
 
     /// 资源根入口复用已有身份和导航。后续工具树可在此区域挂载。
