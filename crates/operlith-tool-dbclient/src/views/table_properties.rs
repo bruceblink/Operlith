@@ -8,8 +8,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     AnyElement, AppContext as _, ClickEvent, Context, DragMoveEvent, EventEmitter, FocusHandle,
-    IntoElement, MouseButton, ParentElement, Point, Render, ScrollHandle, Styled, Window, div,
-    point, prelude::*, px,
+    IntoElement, MouseButton, ParentElement, Point, Render, ScrollHandle, Styled, Window, anchored,
+    deferred, div, point, prelude::*, px,
 };
 use operlith_app::ConnectionService;
 use operlith_domain::entities::{ConnectionConfig, Query, Value};
@@ -168,12 +168,14 @@ impl TablePropertiesDialog {
     fn render_header(&self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let close_button = operlith_ui::clickable_button("table-properties-close")
+            .debug_selector(|| "table-properties-close".into())
             .ghost()
             .small()
             .icon(IconName::Close)
             .tooltip("关闭")
             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.request_close(cx)));
         let refresh_button = operlith_ui::clickable_button("table-properties-refresh")
+            .debug_selector(|| "table-properties-refresh".into())
             .ghost()
             .small()
             .icon(operlith_ui::icons::refresh_cw())
@@ -195,6 +197,7 @@ impl TablePropertiesDialog {
             .child(
                 div()
                     .id("table-properties-drag-grip")
+                    .debug_selector(|| "table-properties-drag-grip".into())
                     .w(px(24.0))
                     .h_full()
                     .flex_none()
@@ -290,7 +293,6 @@ impl TablePropertiesDialog {
 
     fn render_modal(
         &self,
-        position: Point<gpui_kit::Pixels>,
         size: gpui_kit::Size<gpui_kit::Pixels>,
         theme: &Theme,
         cx: &mut Context<Self>,
@@ -298,9 +300,6 @@ impl TablePropertiesDialog {
         v_flex()
             .id("table-properties-modal")
             .debug_selector(|| "table-properties-modal".into())
-            .absolute()
-            .left(position.x)
-            .top(position.y)
             .w(size.width)
             .h(size.height)
             .min_h_0()
@@ -353,8 +352,8 @@ impl Render for TablePropertiesDialog {
 
         let backdrop = div()
             .id("table-properties-backdrop")
-            .absolute()
-            .inset_0()
+            .w(viewport.width)
+            .h(viewport.height)
             .bg(theme.overlay)
             .occlude()
             .on_mouse_down(
@@ -362,10 +361,22 @@ impl Render for TablePropertiesDialog {
                 cx.listener(|this, _, _, cx| this.request_close(cx)),
             );
 
-        div().absolute().inset_0().children([
-            backdrop.into_any_element(),
-            self.render_modal(position, size, &theme, cx),
-        ])
+        // Dialog coordinates are window coordinates even when the session is nested
+        // under the workspace navigation and header.
+        div()
+            .absolute()
+            .inset_0()
+            .child(
+                deferred(anchored().position(point(px(0.0), px(0.0))).child(backdrop)).priority(1),
+            )
+            .child(
+                deferred(
+                    anchored()
+                        .position(position)
+                        .child(self.render_modal(size, &theme, cx)),
+                )
+                .priority(2),
+            )
     }
 }
 

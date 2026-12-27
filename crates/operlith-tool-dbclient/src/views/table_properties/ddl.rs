@@ -54,7 +54,7 @@ pub(super) fn render_ddl(
     let copy_text = ddl;
     let code = TextView::markdown("table-properties-ddl-code", ddl_markdown(&copy_text))
         .selectable(true)
-        .w(px(content_width))
+        .w_full()
         .min_h_0()
         .p(px(14.0))
         .font_family(theme.mono_font_family.clone())
@@ -82,6 +82,7 @@ pub(super) fn render_ddl(
                 )
                 .child(
                     operlith_ui::clickable_button("table-properties-copy-ddl")
+                        .debug_selector(|| "table-properties-copy-ddl".into())
                         .ghost()
                         .small()
                         .icon(IconName::Copy)
@@ -94,6 +95,7 @@ pub(super) fn render_ddl(
         .child(
             div()
                 .relative()
+                .debug_selector(|| "table-properties-ddl-panel".into())
                 .flex_1()
                 .min_h_0()
                 .w_full()
@@ -111,7 +113,9 @@ pub(super) fn render_ddl(
                         .child(
                             div()
                                 .id("table-properties-ddl-vertical-scroll")
+                                .debug_selector(|| "table-properties-ddl-vertical-scroll".into())
                                 .w(px(content_width))
+                                .min_w_full()
                                 .h_full()
                                 .overflow_y_scroll()
                                 .track_scroll(vertical_scroll)
@@ -121,6 +125,7 @@ pub(super) fn render_ddl(
                 .child(
                     div()
                         .absolute()
+                        .debug_selector(|| "table-properties-ddl-v-track".into())
                         .top_0()
                         .bottom(px(16.0))
                         .right_0()
@@ -129,12 +134,14 @@ pub(super) fn render_ddl(
                         .child(
                             Scrollbar::vertical(vertical_scroll)
                                 .id("table-properties-ddl-v-scrollbar")
+                                .viewport_from_layout()
                                 .mode(ScrollbarMode::Always),
                         ),
                 )
                 .child(
                     div()
                         .absolute()
+                        .debug_selector(|| "table-properties-ddl-h-track".into())
                         .left_0()
                         .right_0()
                         .bottom_0()
@@ -143,6 +150,7 @@ pub(super) fn render_ddl(
                         .child(
                             Scrollbar::horizontal(horizontal_scroll)
                                 .id("table-properties-ddl-h-scrollbar")
+                                .viewport_from_layout()
                                 .mode(ScrollbarMode::Always),
                         ),
                 ),
