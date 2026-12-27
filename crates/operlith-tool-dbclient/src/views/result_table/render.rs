@@ -434,20 +434,29 @@ pub(in crate::views) fn render_table(
                     .tooltip("按行提交当前结果中的未提交单元格修改")
                     .disabled(dml_busy)
                     .on_click(move |_, window, app| {
-                        let Some(summary) =
+                        let Some(confirmation) =
                             panel_for_submit.read(app).pending_cell_edit_confirmation()
                         else {
+                            panel_for_submit.update(app, |panel, cx| {
+                                panel.pending_notification = Some(
+                                    gpui_kit::component::notification::Notification::warning(
+                                        "连接、目标表或定位键不可用，请重新查询后提交",
+                                    )
+                                    .autohide(false),
+                                );
+                                cx.notify();
+                            });
                             return;
                         };
                         let panel_for_confirm = panel_for_submit.clone();
                         operlith_ui::open_confirm(
                             "确认提交修改？",
-                            summary,
+                            confirmation.description.clone(),
                             "提交修改",
                             false,
                             move |_, app| {
                                 panel_for_confirm.update(app, |panel, cx| {
-                                    panel.commit_pending_cell_edits_async(cx);
+                                    panel.confirm_cell_edits(confirmation, cx);
                                 });
                             },
                             window,

@@ -363,6 +363,7 @@ impl ResultPanel {
         if self.pending_cell_edits.remove(&cell).is_none() {
             return;
         }
+        self.mark_pending_edits_changed();
         if self.pending_cell_edits.is_empty() {
             self.dml_error = None;
         }
@@ -387,6 +388,7 @@ impl ResultPanel {
                 current: Value::Text(format!("changed-{row}-{column}")),
             },
         );
+        self.mark_pending_edits_changed();
     }
 
     /// 切换结果数据源时列结构会变化；内容搜索作为用户条件跨表保留。

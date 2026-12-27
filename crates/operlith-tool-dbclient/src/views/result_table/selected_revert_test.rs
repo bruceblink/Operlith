@@ -48,6 +48,15 @@ fn selected_pending_edit_reverts_without_touching_other_drafts(cx: &mut TestAppC
         let panel = cx.new(|cx| {
             let mut panel = ResultPanel::new(window, cx);
             panel.state = ResultState::Ok(result.clone());
+            panel.connection = Some(operlith_domain::entities::ConnectionConfig::new_sqlite(
+                "测试连接",
+                "/tmp/example.db",
+            ));
+            panel.pinned_target = Some((None, "users".into()));
+            panel.row_identity = Some(crate::views::result_panel::RowIdentity {
+                columns: vec!["id".into()],
+                label: "主键",
+            });
             panel.display_view_cache = Some(DisplayViewCache {
                 key: display_view_key,
                 view: display_view,

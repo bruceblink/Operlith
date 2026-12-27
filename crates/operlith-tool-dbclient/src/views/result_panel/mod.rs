@@ -1,3 +1,5 @@
+#[path = "ops/cell_confirmation.rs"]
+mod cell_confirmation;
 mod cell_edit;
 mod comparison;
 mod export;
@@ -155,6 +157,8 @@ pub struct ResultPanel {
     pub(super) pending_insert: Option<PendingInsert>,
     /// Locally edited cells that have not been sent to the database yet.
     pending_cell_edits: BTreeMap<(usize, usize), PendingCellEdit>,
+    pending_edit_revision: u64,
+    executor_revision: u64,
     pub(super) uniform_scroll: UniformListScrollHandle,
     pub(super) h_scroll: ScrollHandle,
     /// 服务端排序会短暂替换结果状态；记录排序前的横向位置，避免回到最左侧。
@@ -252,6 +256,8 @@ impl ResultPanel {
             visible_selection_cache: None,
             pending_insert: None,
             pending_cell_edits: BTreeMap::new(),
+            pending_edit_revision: 0,
+            executor_revision: 0,
             uniform_scroll: UniformListScrollHandle::new(),
             h_scroll: ScrollHandle::new(),
             sort_h_scroll_offset: None,
@@ -436,28 +442,6 @@ impl ResultPanel {
         self.dml_error.as_deref()
     }
 
-    /// Summarizes the current local drafts for confirmation without generating or sending SQL.
-    pub(crate) fn pending_cell_edit_confirmation(&self) -> Option<String> {
-        if self.pending_cell_edits.is_empty() {
-            return None;
-        }
-        let row_count = self
-            .pending_cell_edits
-            .keys()
-            .map(|(row, _)| *row)
-            .collect::<BTreeSet<_>>()
-            .len();
-        let mode = if self.transaction_id.is_some() {
-            "当前手动事务内执行，确认后仍需提交事务"
-        } else {
-            "自动提交，确认后立即写入数据库"
-        };
-        Some(format!(
-            "将提交 {} 项单元格修改，涉及 {row_count} 行。{mode}。确认后会重新生成安全定位 SQL。",
-            self.pending_cell_edits.len()
-        ))
-    }
-
     pub(super) fn has_pending_cell_edit(&self, ri: usize, ci: usize) -> bool {
         self.pending_cell_edits.contains_key(&(ri, ci))
     }
@@ -492,6 +476,9 @@ impl ResultPanel {
     /// Drops staged edits; the loaded result remains the last confirmed database state.
     pub(super) fn discard_pending_cell_edits(&mut self) -> usize {
         let edits = std::mem::take(&mut self.pending_cell_edits);
+        if !edits.is_empty() {
+            self.mark_pending_edits_changed();
+        }
         edits.len()
     }
 
@@ -543,6 +530,7 @@ impl ResultPanel {
     ) {
         self.service = service;
         self.connection = connection;
+        self.executor_revision = self.executor_revision.wrapping_add(1);
     }
 
     /// Updates the transaction context used by generated INSERT/UPDATE/DELETE statements.

@@ -1,5 +1,8 @@
 //! 结果集行内写操作。
 
+#[cfg(test)]
+#[path = "ops/cell_confirmation_tests.rs"]
+mod cell_confirmation_tests;
 #[path = "cell_updates.rs"]
 mod cell_updates;
 mod delete;
@@ -384,6 +387,7 @@ impl ResultPanel {
         }
         if values_equal(&original, &new_cell_val) {
             self.pending_cell_edits.remove(&key);
+            self.mark_pending_edits_changed();
             cx.notify();
             return true;
         }
@@ -439,6 +443,7 @@ impl ResultPanel {
                 current: new_cell_val,
             },
         );
+        self.mark_pending_edits_changed();
         cx.notify();
         true
     }

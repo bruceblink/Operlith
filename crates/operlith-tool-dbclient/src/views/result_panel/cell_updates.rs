@@ -309,6 +309,9 @@ impl ResultPanel {
                         }
                     }
                 }
+                if committed_edits > 0 || anomalous_edits > 0 {
+                    this.mark_pending_edits_changed();
+                }
                 if result_changed {
                     this.mark_result_changed();
                 }
