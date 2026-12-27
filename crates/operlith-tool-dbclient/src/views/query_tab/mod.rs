@@ -130,6 +130,7 @@ pub(super) struct TransactionSavepoint {
 #[derive(Debug, Clone)]
 pub enum QueryTabEvent {
     DraftChanged,
+    ReviewEditor,
     TableMetadataChanged {
         schema: String,
     },

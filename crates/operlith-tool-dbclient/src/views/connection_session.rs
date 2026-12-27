@@ -217,6 +217,9 @@ impl ConnectionSession {
                 QueryPanelEvent::OpenTableTree => {
                     this.open_object_dialog(window, cx);
                 }
+                QueryPanelEvent::ReviewEditor => {
+                    this.set_sql_editor_visible(true, window, cx);
+                }
                 QueryPanelEvent::TableMetadataChanged { schema } => {
                     tree_for_metadata.update(cx, |tree, cx| {
                         tree.refresh_loaded_tables_for(schema, cx);
@@ -280,7 +283,20 @@ impl ConnectionSession {
 
     /// 切换编辑器并保持快捷键焦点链。
     fn toggle_sql_editor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let visible = self.queries.update(cx, |q, cx| q.toggle_editor(cx));
+        let visible = !self.queries.read(cx).is_editor_visible();
+        self.set_sql_editor_visible(visible, window, cx);
+    }
+
+    /// 同步查询标签、对象树和焦点。重复请求显示时保持显示状态。
+    fn set_sql_editor_visible(
+        &mut self,
+        visible: bool,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.queries.read(cx).is_editor_visible() != visible {
+            self.queries.update(cx, |q, cx| q.toggle_editor(cx));
+        }
         info!(
             operation = "sql_editor_toggle",
             connection_id = %self.config.id,

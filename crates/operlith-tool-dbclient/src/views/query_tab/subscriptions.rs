@@ -70,6 +70,9 @@ pub(super) fn subscribe(
                 this.mark_transaction_error(message.clone(), cx)
             }
             ResultPanelEvent::Retry => this.handle_run(window, cx),
+            ResultPanelEvent::ReviewEditor => {
+                cx.emit(QueryTabEvent::ReviewEditor);
+            }
         },
     );
     let plan_result_sub = cx.subscribe_in(

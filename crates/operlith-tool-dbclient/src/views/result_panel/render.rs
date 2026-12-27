@@ -151,6 +151,38 @@ impl Render for ResultPanel {
                 cx,
             ),
 
+            ResultState::Invalidated => {
+                let notice = render_result_notice(
+                    "sql-result-stale",
+                    PulseStatus::Unavailable,
+                    "结果已失效",
+                    "事务状态已变化。请查看 SQL，确认操作后再手动运行。".into(),
+                    cx,
+                );
+                v_flex()
+                    .id("sql-result-invalidated")
+                    .size_full()
+                    .min_h_0()
+                    .min_w_0()
+                    .p_3()
+                    .gap_2()
+                    .child(
+                        h_flex().flex_none().child(
+                            operlith_ui::clickable_button("sql-result-review-sql")
+                                .debug_selector(|| "sql-result-review-sql".into())
+                                .outline()
+                                .small()
+                                .label("查看编辑器")
+                                .tooltip("打开 SQL 编辑器，不执行查询")
+                                .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+                                    cx.emit(ResultPanelEvent::ReviewEditor);
+                                })),
+                        ),
+                    )
+                    .child(div().flex_1().min_h_0().child(notice))
+                    .into_any_element()
+            }
+
             ResultState::Ok(result) if self.plan.enabled => super::plan::render_plan(
                 self,
                 &result,

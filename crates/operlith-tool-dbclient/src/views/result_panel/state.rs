@@ -12,7 +12,7 @@ impl ResultPanel {
     pub fn set_state(&mut self, state: ResultState, cx: &mut Context<Self>) {
         let state = self.account_result_memory(state, cx);
         let is_running = matches!(&state, ResultState::Running);
-        if matches!(&state, ResultState::Released(_)) {
+        if matches!(&state, ResultState::Released(_) | ResultState::Invalidated) {
             self.clear_released_result_context();
         }
         let has_client_warning = matches!(
@@ -57,7 +57,7 @@ impl ResultPanel {
     /// 恢复状态快照，不清理选择、排序与滚动位置。
     pub fn restore_state(&mut self, state: ResultState, cx: &mut Context<Self>) {
         let state = self.account_result_memory(state, cx);
-        if matches!(&state, ResultState::Released(_)) {
+        if matches!(&state, ResultState::Released(_) | ResultState::Invalidated) {
             self.clear_released_result_context();
         }
         if let ResultState::Ok(qr) = &state {

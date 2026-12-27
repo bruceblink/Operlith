@@ -33,6 +33,7 @@ const MAX_CLOSED_QUERY_DRAFTS: usize = 10;
 #[derive(Debug, Clone)]
 pub enum QueryPanelEvent {
     OpenTableTree,
+    ReviewEditor,
     TableMetadataChanged {
         schema: String,
     },
@@ -130,6 +131,7 @@ impl QueryPanel {
     pub(super) fn forward_tab_event(&mut self, event: &QueryTabEvent, cx: &mut Context<Self>) {
         match event {
             QueryTabEvent::DraftChanged => self.schedule_draft_persist(cx),
+            QueryTabEvent::ReviewEditor => cx.emit(QueryPanelEvent::ReviewEditor),
             QueryTabEvent::TableMetadataChanged { schema } => {
                 cx.emit(QueryPanelEvent::TableMetadataChanged {
                     schema: schema.clone(),

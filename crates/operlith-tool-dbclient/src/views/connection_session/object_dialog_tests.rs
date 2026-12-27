@@ -6,6 +6,57 @@ use super::{ConnectionListPanel, ConnectionSession, TreeEvent};
 use crate::views::table_tree::render_tests::build_services;
 
 #[gpui_kit::test]
+fn reviewing_invalidated_result_syncs_editor_and_tree(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let (service, redis, mongo) = build_services();
+    let mut session = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let list = cx.new(|cx| ConnectionListPanel::new(service.clone(), redis, mongo, window, cx));
+        let view = cx.new(|cx| {
+            ConnectionSession::new(
+                ConnectionConfig::new_sqlite("本地测试连接", ":memory:"),
+                service,
+                operlith_ui::ResultMemoryBudget::default(),
+                list,
+                window,
+                cx,
+            )
+        });
+        session = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let session = session.expect("数据库会话");
+    visual.update(|window, cx| {
+        session.update(cx, |session, cx| {
+            session.toggle_sql_editor(window, cx);
+            session.toggle_sql_editor(window, cx);
+        });
+    });
+    visual.run_until_parked();
+    assert!(visual.debug_bounds("sql-editor-toolbar").is_none());
+    visual.update(|_, cx| {
+        session.update(cx, |session, cx| {
+            session.queries.update(cx, |panel, cx| {
+                panel.forward_tab_event(&crate::views::query_tab::QueryTabEvent::ReviewEditor, cx);
+            });
+        });
+    });
+    visual.run_until_parked();
+    assert!(visual.debug_bounds("sql-editor-toolbar").is_some());
+    visual.update(|window, cx| {
+        session.update(cx, |session, cx| {
+            assert!(session.queries.read(cx).is_editor_visible());
+            assert!(session.tree.read(cx).editor_visible);
+            session.toggle_sql_editor(window, cx);
+            assert!(!session.queries.read(cx).is_editor_visible());
+            assert!(!session.tree.read(cx).editor_visible);
+        });
+    });
+    visual.run_until_parked();
+    assert!(visual.debug_bounds("sql-editor-toolbar").is_none());
+}
+
+#[gpui_kit::test]
 fn database_object_dialog_keeps_query_width_and_restores_desktop_tree(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
     let (service, redis, mongo) = build_services();

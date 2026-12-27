@@ -14,10 +14,7 @@ impl QueryTab {
         self.clear_pager(cx);
         self.result.update(cx, |result, cx| {
             if matches!(result.state(), ResultState::Ok(_)) {
-                result.set_state(
-                    ResultState::Error("事务状态变化后当前结果已失效，请重新运行查询".to_string()),
-                    cx,
-                );
+                result.set_state(ResultState::Invalidated, cx);
             }
         });
     }

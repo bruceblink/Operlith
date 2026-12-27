@@ -74,7 +74,9 @@ impl Render for QueryTab {
         let (result_summary, has_result): (Option<String>, bool) =
             match result_entity.read(cx).state() {
                 ResultState::Ok(qr) => (None, !qr.rows.is_empty()),
-                ResultState::Error(_) | ResultState::Released(_) => (None, false),
+                ResultState::Error(_) | ResultState::Released(_) | ResultState::Invalidated => {
+                    (None, false)
+                }
                 ResultState::Running => (
                     Some(match &running_elapsed {
                         Some(s) => format!("执行中 {s}"),

@@ -60,6 +60,8 @@ pub enum ResultState {
     Empty,
     Running,
     Error(String),
+    /// 事务状态变化后，先前结果不可继续用于编辑或查询。
+    Invalidated,
     /// 因全局预算释放的结果。
     Released(String),
     Ok(Arc<QueryResult>),
@@ -89,6 +91,7 @@ pub(crate) struct ResultPagination {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum ResultPanelEvent {
     Retry,
+    ReviewEditor,
     PageRequested(usize),
     PageSizeChanged(usize),
     SortChanged {
