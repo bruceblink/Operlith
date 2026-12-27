@@ -44,7 +44,7 @@ impl Shell {
         width: f32,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let line = cx.theme().accent;
+        let line = cx.theme().drag_border;
         div()
             .id("activity-bar-resize-handle")
             .debug_selector(|| "activity-bar-resize-handle".into())

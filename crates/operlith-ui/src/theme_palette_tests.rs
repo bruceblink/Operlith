@@ -52,6 +52,11 @@ fn contrast_ratio_over_backdrop(
         / (foreground_luminance.min(visible_background) + 0.05)
 }
 
+fn translucent(mut color: Hsla, alpha: f32) -> Hsla {
+    color.a = alpha;
+    color
+}
+
 #[gpui_kit::test]
 fn component_tokens_follow_palette_after_theme_round_trip(cx: &mut gpui_kit::TestAppContext) {
     cx.update(gpui_kit::component::init);
@@ -68,7 +73,7 @@ fn component_tokens_follow_palette_after_theme_round_trip(cx: &mut gpui_kit::Tes
             assert_eq!(theme.tokens.table_hover.color, theme.table_hover);
             assert_eq!(theme.tokens.scrollbar_thumb.color, theme.scrollbar_thumb);
             assert_eq!(theme.tokens.warning.color, theme.warning);
-            assert_eq!(theme.button_primary, theme.foreground);
+            assert_eq!(theme.button_primary, theme.accent);
             assert_eq!(theme.button_primary_foreground, theme.primary_foreground);
             assert_eq!(theme.button_primary, theme.primary);
             assert_eq!(theme.ring, theme.accent);
@@ -99,7 +104,7 @@ fn component_tokens_follow_palette_after_theme_round_trip(cx: &mut gpui_kit::Tes
                     ("失败状态", theme.danger),
                 ] {
                     let ratio =
-                        contrast_ratio_over_backdrop(color, color.opacity(0.12), background);
+                        contrast_ratio_over_backdrop(color, translucent(color, 0.12), background);
                     assert!(
                         ratio >= 4.5,
                         "{mode:?} {name} 在 {background:?} 上的对比不足：{ratio}"
@@ -185,11 +190,11 @@ fn neutral_surface_tokens_match_in_both_modes(cx: &mut gpui_kit::TestAppContext)
     for (mode, expected) in [
         (
             Mode::Light,
-            [0xffffff, 0xfafafa, 0xf4f4f4, 0x171717, 0x656565],
+            [0xf4f7fb, 0xffffff, 0xeaf0f7, 0x1c2b3a, 0x506174],
         ),
         (
             Mode::Dark,
-            [0x07131f, 0x101d2b, 0x162638, 0xedf6ff, 0x9bb0c1],
+            [0x101a27, 0x182535, 0x203044, 0xe8f0fa, 0xa3b4c5],
         ),
     ] {
         cx.update(|app| {
@@ -201,13 +206,11 @@ fn neutral_surface_tokens_match_in_both_modes(cx: &mut gpui_kit::TestAppContext)
             assert_eq!(palette.raised, rgb(expected[2]).into());
             assert_eq!(palette.text, rgb(expected[3]).into());
             assert_eq!(palette.muted, rgb(expected[4]).into());
-            let (border_rgb, accent, primary, hover, selected) = if mode == Mode::Light {
-                (0xe4e4e4, 0x175cbb, 0x171717, 0xeeeeee, 0xf4f4f4)
+            let (border_rgb, accent, hover, selected, input_border) = if mode == Mode::Light {
+                (0xdce3eb, 0x2967a9, 0xe8eef5, 0xdce9fa, 0x738295)
             } else {
-                (0x223b51, 0x82b9ff, 0xedf6ff, 0x1b3044, 0x19344b)
+                (0x304358, 0x86afe2, 0x21364b, 0x254361, 0x63819a)
             };
-            let mut primary_hover: Hsla = rgb(primary).into();
-            primary_hover.a = 0.88;
             let (success, warning, danger) = if mode == Mode::Light {
                 (0x176f46, 0x885913, 0xb92525)
             } else {
@@ -224,20 +227,24 @@ fn neutral_surface_tokens_match_in_both_modes(cx: &mut gpui_kit::TestAppContext)
             }
             assert_eq!(palette.border.a, 1.0);
             assert_eq!(palette.selected, rgb(selected).into());
-            assert_eq!(theme.primary, rgb(primary).into());
+            assert_eq!(theme.primary, rgb(accent).into());
             assert_eq!(theme.accent, rgb(accent).into());
             assert_eq!(theme.ring, theme.accent);
-            assert_eq!(theme.input, palette.background);
+            assert_eq!(theme.input, rgb(input_border).into());
+            for background in [theme.background, theme.secondary, theme.popover] {
+                let ratio = contrast_ratio(theme.input, background);
+                assert!(ratio >= 3.0, "{mode:?} 输入框边界对比不足：{ratio}");
+            }
             assert_eq!(theme.popover, palette.surface);
             assert_eq!(theme.muted, rgb(hover).into());
             assert_eq!(theme.list_active, palette.selected);
             assert_eq!(theme.list_active_border, palette.border);
-            assert_eq!(theme.button_primary, palette.text);
+            assert_eq!(theme.button_primary, theme.accent);
             assert_eq!(theme.success, rgb(success).into());
             assert_eq!(theme.warning, rgb(warning).into());
             assert_eq!(theme.danger, rgb(danger).into());
-            assert_eq!(theme.button_primary_hover, primary_hover);
-            assert_eq!(theme.button_primary_active, theme.button_primary_hover);
+            assert_ne!(theme.button_primary_hover, theme.button_primary);
+            assert_ne!(theme.button_primary_active, theme.button_primary_hover);
             assert_eq!(
                 theme.button_primary_foreground,
                 rgb(if mode == Mode::Light {
@@ -259,6 +266,29 @@ fn shared_error_text_color_follows_the_active_theme(cx: &mut gpui_kit::TestAppCo
             apply_theme(mode, app);
             let theme = Theme::global(app);
             assert_eq!(crate::error_text_color(theme), theme.danger);
+        });
+    }
+}
+
+#[gpui_kit::test]
+fn resize_handles_use_neutral_colors_separate_from_focus(cx: &mut gpui_kit::TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    for mode in [Mode::Light, Mode::Dark] {
+        cx.update(|app| {
+            apply_theme(mode, app);
+            let theme = Theme::global(app);
+            let color = theme.drag_border.to_rgb();
+            assert!((color.r - color.g).abs() < 0.001);
+            assert!((color.g - color.b).abs() < 0.001);
+            assert_ne!(theme.drag_border, theme.ring);
+            let contrast = contrast_ratio(theme.drag_border, theme.background);
+            assert!(
+                (2.0..4.0).contains(&contrast),
+                "{mode:?} 分隔条对比：{contrast}"
+            );
+            let base = gpui_kit::base::Theme::global(app);
+            assert_eq!(base.resizable.handle, Some(theme.border));
+            assert_eq!(base.resizable.active_handle, Some(theme.drag_border));
         });
     }
 }

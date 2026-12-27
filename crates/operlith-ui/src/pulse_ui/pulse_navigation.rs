@@ -1,4 +1,8 @@
-use gpui_kit::component::{ActiveTheme as _, Sizable as _, button::ButtonVariants as _, h_flex};
+use gpui_kit::component::{
+    ActiveTheme as _, Sizable as _,
+    button::{ButtonCustomVariant, ButtonVariants as _},
+    h_flex,
+};
 use gpui_kit::{
     Div, InteractiveElement as _, ParentElement as _, SharedString, Styled as _, Window, div,
     prelude::FluentBuilder as _, px,
@@ -11,6 +15,37 @@ pub struct PulseTab {
     pub title: SharedString,
 }
 
+/// 页签和设备入口共享选中、悬停及按下状态。键盘焦点由按钮自身绘制。
+fn navigation_button(
+    id: String,
+    label: SharedString,
+    selected: bool,
+    cx: &gpui_kit::App,
+) -> gpui_kit::component::button::Button {
+    let theme = cx.theme();
+    let hover = if selected {
+        theme.list_active
+    } else {
+        theme.list_hover
+    };
+    let foreground = if selected {
+        theme.foreground
+    } else {
+        theme.muted_foreground
+    };
+    crate::clickable_button(id)
+        .small()
+        .custom(
+            ButtonCustomVariant::new(cx)
+                .foreground(foreground)
+                .hover_foreground(theme.foreground)
+                .hover(hover)
+                .active(theme.list_active),
+        )
+        .label(label)
+        .when(selected, |button| button.bg(theme.list_active))
+}
+
 /// 创建窄窗口可换行的页签带，点击后把稳定 ID 交回调用方。
 pub fn pulse_tabs(
     tabs: &[PulseTab],
@@ -20,7 +55,6 @@ pub fn pulse_tabs(
     on_select: impl Fn(SharedString, &mut Window, &mut gpui_kit::App) + 'static,
 ) -> Div {
     let compact = f32::from(window.viewport_size().width) < 720.0;
-    let theme = cx.theme();
     let on_select = std::rc::Rc::new(on_select);
     let mut row = h_flex()
         .debug_selector(|| "pulse-tabs".into())
@@ -33,21 +67,15 @@ pub fn pulse_tabs(
         let callback = on_select.clone();
         let id = tab.id.clone();
         let selector = format!("pulse-tab-{index}");
-        let button = crate::clickable_button(format!("pulse-tab-{index}"))
-            .debug_selector(move || selector.clone())
-            .small()
-            .max_w(px(220.0))
-            .label(tab.title.clone())
-            .when(selected, |button| {
-                button
-                    .bg(theme.list_active)
-                    .text_color(theme.foreground)
-                    .border_color(theme.list_active_border)
-            })
-            .when(!selected, |button| {
-                button.ghost().text_color(theme.muted_foreground)
-            })
-            .on_click(move |_, window, cx| callback(id.clone(), window, cx));
+        let button = navigation_button(
+            format!("pulse-tab-{index}"),
+            tab.title.clone(),
+            selected,
+            cx,
+        )
+        .debug_selector(move || selector.clone())
+        .max_w(px(220.0))
+        .on_click(move |_, window, cx| callback(id.clone(), window, cx));
         row = row.child(button);
     }
     row
@@ -81,21 +109,11 @@ pub fn pulse_device_selector(
         let selector = format!("pulse-device-{index}");
         let id = id.clone();
         let callback = callback.clone();
-        let button = crate::clickable_button(format!("pulse-device-{index}"))
-            .debug_selector(move || selector.clone())
-            .small()
-            .max_w(px(280.0))
-            .label(label.clone())
-            .when(selected, |button| {
-                button
-                    .bg(theme.list_active)
-                    .text_color(theme.foreground)
-                    .border_color(theme.list_active_border)
-            })
-            .when(!selected, |button| {
-                button.ghost().text_color(theme.muted_foreground)
-            })
-            .on_click(move |_, window, cx| callback(id.clone(), window, cx));
+        let button =
+            navigation_button(format!("pulse-device-{index}"), label.clone(), selected, cx)
+                .debug_selector(move || selector.clone())
+                .max_w(px(280.0))
+                .on_click(move |_, window, cx| callback(id.clone(), window, cx));
         row = row.child(button);
     }
     row

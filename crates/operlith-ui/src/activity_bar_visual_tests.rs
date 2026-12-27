@@ -350,11 +350,16 @@ fn activity_bar_compact_workbench_layout_obeys_width_boundaries(cx: &mut TestApp
                 .is_some(),
             "未选中的数据库入口应保留普通选择器"
         );
+        let marker = visual
+            .debug_bounds("activity-selected-marker-tool-api")
+            .expect("选中入口应显示位置指示");
+        assert!(marker.left() >= api_button.left() && marker.right() <= api_button.right());
+        assert!(marker.top() >= api_button.top() && marker.bottom() <= api_button.bottom());
+        assert!(marker.size.height < api_button.size.height);
         assert!(
             visual
-                .debug_bounds("activity-selected-marker-tool-api")
-                .is_none(),
-            "选中入口不应再绘制独立竖线"
+                .debug_bounds("activity-selected-marker-tool-dbclient")
+                .is_none()
         );
         let api_icon = visual
             .debug_bounds("activity-entry-icon-tool-api")

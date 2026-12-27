@@ -284,13 +284,8 @@ pub(super) fn activity_item(
     } = decoration;
     let transparent = hsla(0.0, 0.0, 0.0, 0.0);
     let selected_bg = cx.theme().list_active;
-    let mut hover_bg = cx.theme().muted;
-    hover_bg.a = 0.72;
-    let active_bg = if is_selected {
-        selected_bg
-    } else {
-        cx.theme().list_active
-    };
+    let hover_bg = cx.theme().list_hover;
+    let pressed_bg = cx.theme().list_active;
     let foreground = if is_selected {
         cx.theme().foreground
     } else {
@@ -349,7 +344,27 @@ pub(super) fn activity_item(
     }
     // 选中入口在悬停时仍保留强调底色，避免与普通入口混淆。
     item = item.hover(move |item| item.bg(if is_selected { selected_bg } else { hover_bg }));
-    item = item.active(move |item| item.bg(active_bg));
+    item = item.active(move |item| item.bg(pressed_bg));
+    if is_selected {
+        let marker_selector = format!("activity-selected-marker-{id}");
+        let marker_color = cx.theme().accent;
+        let marker_left = if label_visible {
+            2.0
+        } else {
+            (item_width - 32.0) / 2.0 + 2.0
+        };
+        item = item.child(
+            div()
+                .debug_selector(move || marker_selector.clone())
+                .absolute()
+                .left(px(marker_left))
+                .top(px((height - 14.0) / 2.0))
+                .w(px(3.0))
+                .h(px(14.0))
+                .rounded(px(2.0))
+                .bg(marker_color),
+        );
+    }
     if let Some(drag) = tool_drag {
         let Some(source_index) = source_index else {
             return item;

@@ -18,7 +18,7 @@ fn pulse_palette_and_application_theme_share_the_same_surfaces(cx: &mut TestAppC
             let theme = gpui_kit::component::Theme::global(app);
             assert_eq!(palette.background, theme.background);
             assert_eq!(palette.surface, theme.secondary);
-            assert_eq!(palette.background, theme.input);
+            assert_ne!(palette.background, theme.input);
             assert_eq!(palette.surface, theme.popover);
             assert_eq!(palette.selected, theme.list_active);
             assert_eq!(palette.selected, theme.selection);
@@ -30,9 +30,9 @@ fn pulse_palette_and_application_theme_share_the_same_surfaces(cx: &mut TestAppC
             assert_eq!(
                 theme.muted,
                 if mode == crate::theme::Mode::Dark {
-                    gpui_kit::rgb(0x1b3044).into()
+                    gpui_kit::rgb(0x21364b).into()
                 } else {
-                    gpui_kit::rgb(0xeeeeee).into()
+                    gpui_kit::rgb(0xe8eef5).into()
                 }
             );
         });

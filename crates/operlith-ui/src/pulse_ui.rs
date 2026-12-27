@@ -80,34 +80,34 @@ pub fn pulse_palette(cx: &gpui_kit::App) -> PulsePalette {
 pub(crate) fn pulse_palette_for_mode(mode: crate::theme::Mode) -> PulsePalette {
     if mode == crate::theme::Mode::Dark {
         PulsePalette {
-            // 深色工作台使用蓝黑背景，避免长时间操作时内容层级塌缩成纯黑。
-            background: rgb(0x07131f).into(),
-            surface: rgb(0x101d2b).into(),
-            raised: rgb(0x162638).into(),
-            border: rgb(0x223b51).into(),
-            text: rgb(0xedf6ff).into(),
-            muted: rgb(0x9bb0c1).into(),
-            selected: rgb(0x19344b).into(),
+            // 深色工作台用石板蓝区分背景、表面和浮起区域。
+            background: rgb(0x101a27).into(),
+            surface: rgb(0x182535).into(),
+            raised: rgb(0x203044).into(),
+            border: rgb(0x304358).into(),
+            text: rgb(0xe8f0fa).into(),
+            muted: rgb(0xa3b4c5).into(),
+            selected: rgb(0x254361).into(),
         }
     } else {
         PulsePalette {
-            background: rgb(0xffffff).into(),
-            surface: rgb(0xfafafa).into(),
-            raised: rgb(0xf4f4f4).into(),
-            border: rgb(0xe4e4e4).into(),
-            text: rgb(0x171717).into(),
+            background: rgb(0xf4f7fb).into(),
+            surface: rgb(0xffffff).into(),
+            raised: rgb(0xeaf0f7).into(),
+            border: rgb(0xdce3eb).into(),
+            text: rgb(0x1c2b3a).into(),
             // 选中项和常用小字在最浅表面上仍须通过对比检查。
-            muted: rgb(0x656565).into(),
-            selected: rgb(0xf4f4f4).into(),
+            muted: rgb(0x506174).into(),
+            selected: rgb(0xdce9fa).into(),
         }
     }
 }
 
-/// Draws the shared System Tool display face at a caller-selected hierarchy size.
+/// 使用界面字体显示系统监控标题，使标题与其他工作区保持一致。
 pub fn pulse_display_heading(text: impl Into<SharedString>, size: f32, cx: &gpui_kit::App) -> Div {
     div()
         .text_size(px(size * 0.86))
-        .font_family("Michroma")
+        .font_family(cx.theme().font_family.clone())
         .font_weight(gpui_kit::FontWeight::MEDIUM)
         .text_color(pulse_palette(cx).text)
         .child(text.into())
@@ -131,7 +131,6 @@ pub fn pulse_workbench_header(title: impl Into<SharedString>, cx: &gpui_kit::App
         .bg(theme.background)
         .border_b_1()
         .border_color(theme.border.opacity(0.65))
-        .shadow_sm()
         .child(
             div()
                 .debug_selector(|| "pulse-workbench-brand".into())
@@ -176,7 +175,6 @@ pub fn pulse_panel(cx: &gpui_kit::App) -> Div {
         // 共享面板沿用主题半径，保证各工具遵守统一的 6px 圆角边界。
         .rounded(theme.radius)
         .bg(theme.secondary)
-        .shadow_sm()
 }
 
 /// 创建带标签、主读数、单位和可选说明的指标卡。
@@ -190,7 +188,6 @@ pub fn pulse_metric_card(
     let theme = cx.theme();
     let muted = theme.muted_foreground;
     let foreground = theme.foreground;
-    let accent = theme.accent;
     pulse_panel(cx)
         .debug_selector(|| "pulse-metric-card".into())
         .flex_1()
@@ -208,7 +205,7 @@ pub fn pulse_metric_card(
                         .child(value.into()),
                 )
                 .when_some(unit, |row, unit| {
-                    row.child(div().text_sm().text_color(accent).child(unit.into()))
+                    row.child(div().text_sm().text_color(muted).child(unit.into()))
                 }),
         )
         .when_some(detail, |card, detail| {

@@ -117,7 +117,6 @@ pub fn workbench_panel(cx: &gpui_kit::App) -> Div {
         .border_color(theme.border.opacity(0.82))
         .rounded(theme.radius)
         .bg(theme.secondary)
-        .shadow_sm()
 }
 
 /// 创建统一的面板标题，允许调用方继续添加右侧操作。

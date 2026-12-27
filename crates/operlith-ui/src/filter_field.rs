@@ -12,6 +12,7 @@ pub fn filter_field(id: impl Into<SharedString>, focus: &FocusHandle, cx: &App) 
     let selector = id.to_string();
     let theme = cx.theme();
     let ring = theme.ring;
+    let hover_border = theme.muted_foreground;
     h_flex()
         .id(id)
         .debug_selector(move || selector.clone())
@@ -21,9 +22,10 @@ pub fn filter_field(id: impl Into<SharedString>, focus: &FocusHandle, cx: &App) 
         .items_center()
         .bg(theme.background)
         .border_1()
-        .border_color(theme.border)
-        .rounded(px(6.0))
+        .border_color(theme.input)
+        .rounded(theme.radius)
         .track_focus(focus)
+        .hover(move |style| style.border_color(hover_border))
         // `in_focus` 会把父级工作区获得焦点也算作输入框聚焦，导致多个输入框同时亮起。
         // `focus` 只匹配当前输入的 FocusHandle，确保未选中的输入框保持普通边框。
         .focus(move |style| style.border_color(ring))

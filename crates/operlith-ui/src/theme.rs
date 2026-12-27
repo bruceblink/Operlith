@@ -71,6 +71,12 @@ fn normalize_component_palette(theme: &mut Theme) {
     theme.secondary_hover = theme.muted;
     theme.secondary_active = theme.list_active;
     theme.ring = theme.accent;
+    // GPUI 分隔条在拖动时读取 drag_border，和键盘焦点色独立。
+    theme.drag_border = if theme.is_dark() {
+        rgb(0x707070).into()
+    } else {
+        rgb(0x999999).into()
+    };
     theme.accordion = theme.secondary;
     theme.sidebar_foreground = theme.foreground;
     theme.sidebar_border = theme.border;
@@ -100,7 +106,7 @@ fn normalize_component_palette(theme: &mut Theme) {
     normalize_button_palette(theme);
 }
 
-/// 主按钮使用中性色；状态按钮保留各自的状态色。
+/// 主按钮使用强调色，次要按钮保持中性，状态按钮保留各自的状态色。
 fn normalize_button_palette(theme: &mut Theme) {
     theme.button = theme.secondary;
     theme.button_hover = theme.muted;
@@ -217,7 +223,12 @@ fn normalized_editor_highlight_theme(
     source: &HighlightTheme,
 ) -> HighlightTheme {
     let mut hl = source.clone();
+    let palette = crate::pulse_ui::pulse_palette_for_mode(mode);
     hl.style.editor_background = Some(bg);
+    hl.style.editor_gutter_background = Some(bg);
+    hl.style.editor_active_line = Some(palette.raised);
+    hl.style.editor_line_number = Some(palette.muted);
+    hl.style.editor_active_line_number = Some(palette.text);
     if matches!(mode, Mode::Light) {
         let comment = hl.style.syntax.string;
         hl.style.syntax.comment = comment;
@@ -237,18 +248,18 @@ pub fn current_mode(cx: &App) -> Mode {
 /// 深色工作区使用蓝黑承载层次，蓝色继续用于焦点、选中和动作。
 fn apply_dark_palette(theme: &mut Theme) {
     let pulse = crate::pulse_ui::pulse_palette_for_mode(Mode::Dark);
-    let accent = rgb(0x82b9ff).into();
-    let accent_hover = hsl(209.0, 100.0, 78.0);
-    let accent_active = hsl(209.0, 100.0, 72.0);
-    let primary: Hsla = rgb(0xedf6ff).into();
-    let primary_hover = primary.opacity(0.88);
-    let row_hover = rgb(0x1b3044).into();
+    let accent = rgb(0x86afe2).into();
+    let accent_hover = rgb(0x9abce7).into();
+    let accent_active = rgb(0x6897d0).into();
+    let primary = accent;
+    let primary_hover = rgb(0x9bc6ff).into();
+    let row_hover = rgb(0x21364b).into();
 
     theme.accent = accent;
     theme.accent_foreground = rgb(0x07131f).into();
     theme.primary = primary;
     theme.primary_hover = primary_hover;
-    theme.primary_active = primary_hover;
+    theme.primary_active = accent_active;
     theme.primary_foreground = rgb(0x07131f).into();
 
     theme.link = accent_hover;
@@ -262,7 +273,8 @@ fn apply_dark_palette(theme: &mut Theme) {
     theme.title_bar_border = pulse.border;
 
     theme.border = pulse.border;
-    theme.input = pulse.background;
+    // GPUI 的 input 令牌同时用于输入框边框和深色输入框填充。
+    theme.input = rgb(0x63819a).into();
 
     theme.foreground = pulse.text;
     theme.muted = row_hover;
@@ -306,18 +318,18 @@ fn apply_dark_palette(theme: &mut Theme) {
 /// VSCode Light+ 配色
 fn apply_light_palette(theme: &mut Theme) {
     let pulse = crate::pulse_ui::pulse_palette_for_mode(Mode::Light);
-    let accent = rgb(0x175cbb).into();
-    let accent_hover = rgb(0x124b98).into();
-    let accent_active = rgb(0x0e3c7a).into();
-    let primary: Hsla = rgb(0x171717).into();
-    let primary_hover = primary.opacity(0.88);
-    let row_hover = rgb(0xeeeeee).into();
+    let accent = rgb(0x2967a9).into();
+    let accent_hover = rgb(0x20558e).into();
+    let accent_active = rgb(0x194578).into();
+    let primary = accent;
+    let primary_hover = accent_hover;
+    let row_hover = rgb(0xe8eef5).into();
 
     theme.accent = accent;
     theme.accent_foreground = hsl(0.0, 0.0, 100.0);
     theme.primary = primary;
     theme.primary_hover = primary_hover;
-    theme.primary_active = primary_hover;
+    theme.primary_active = accent_active;
     theme.primary_foreground = hsl(0.0, 0.0, 100.0);
 
     theme.link = accent;
@@ -331,7 +343,8 @@ fn apply_light_palette(theme: &mut Theme) {
     theme.title_bar_border = pulse.border;
 
     theme.border = pulse.border;
-    theme.input = pulse.background;
+    // 输入框边框需要在页面和白色表面上都清晰可辨。
+    theme.input = rgb(0x738295).into();
 
     theme.foreground = pulse.text;
     theme.muted = row_hover;
@@ -378,17 +391,6 @@ fn hsl(h: f32, s: f32, l: f32) -> Hsla {
     hsla(h / 360.0, s / 100.0, l / 100.0, 1.0)
 }
 
-trait Opacity {
-    fn opacity(self, alpha: f32) -> Self;
-}
-
-impl Opacity for Hsla {
-    fn opacity(mut self, alpha: f32) -> Self {
-        self.a = alpha.clamp(0.0, 1.0);
-        self
-    }
-}
-
 #[cfg(test)]
 #[path = "theme_palette_tests.rs"]
 mod palette_tests;
@@ -413,6 +415,14 @@ mod tests {
         let normalized = normalized_editor_highlight_theme(Mode::Light, bg, &source);
 
         assert_eq!(normalized.style.editor_background, Some(bg));
+        let palette = crate::pulse_ui::pulse_palette_for_mode(Mode::Light);
+        assert_eq!(normalized.style.editor_gutter_background, Some(bg));
+        assert_eq!(normalized.style.editor_active_line, Some(palette.raised));
+        assert_eq!(normalized.style.editor_line_number, Some(palette.muted));
+        assert_eq!(
+            normalized.style.editor_active_line_number,
+            Some(palette.text)
+        );
         assert_eq!(
             normalized.style.syntax.comment,
             normalized.style.syntax.string
@@ -426,8 +436,20 @@ mod tests {
     #[test]
     fn dark_editor_keeps_existing_comment_style() {
         let source = HighlightTheme::default_dark();
-        let normalized =
-            normalized_editor_highlight_theme(Mode::Dark, hsl(0.0, 0.0, 12.0), &source);
+        let palette = crate::pulse_ui::pulse_palette_for_mode(Mode::Dark);
+        let normalized = normalized_editor_highlight_theme(Mode::Dark, palette.background, &source);
+
+        assert_eq!(normalized.style.editor_background, Some(palette.background));
+        assert_eq!(
+            normalized.style.editor_gutter_background,
+            Some(palette.background)
+        );
+        assert_eq!(normalized.style.editor_active_line, Some(palette.raised));
+        assert_eq!(normalized.style.editor_line_number, Some(palette.muted));
+        assert_eq!(
+            normalized.style.editor_active_line_number,
+            Some(palette.text)
+        );
 
         assert_eq!(normalized.style.syntax.comment, source.style.syntax.comment);
         assert_eq!(

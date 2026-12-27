@@ -119,7 +119,7 @@ pub(super) fn render(
                     .child(v_flex().size_full().items_center().child(
                         div().w(px(API_SIDEBAR_DIVIDER_LINE_WIDTH)).h_full().bg(
                             if view.sidebar_drag_start.is_some() {
-                                theme.link
+                                theme.drag_border
                             } else {
                                 theme.border
                             },
@@ -401,7 +401,7 @@ fn render_request_workbench(
                     .w(px(API_REQUEST_RESPONSE_DIVIDER_LINE_WIDTH))
                     .h_full()
                     .bg(if view.request_response_drag_start.is_some() {
-                        theme.link
+                        theme.drag_border
                     } else {
                         theme.border
                     }),
