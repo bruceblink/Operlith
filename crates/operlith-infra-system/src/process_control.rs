@@ -109,23 +109,6 @@ fn checked_action_error(error: ActionError) -> String {
     }
 }
 
-#[cfg(test)]
-mod checked_action_tests {
-    use super::*;
-
-    #[test]
-    fn permission_denial_explains_current_rights_without_claiming_success() {
-        assert_eq!(
-            checked_action_error(ActionError::PermissionDenied),
-            "权限不足，系统拒绝了结束请求。"
-        );
-        assert_eq!(
-            checked_action_error("identity changed".into()),
-            "identity changed"
-        );
-    }
-}
-
 /// Returns an exact identity plus its sysinfo-compatible Unix-second value.
 #[cfg(any(target_os = "macos", target_os = "windows", test))]
 pub(crate) fn native_start_time_with_unix_seconds(pid: u32) -> Option<(u64, u64)> {
@@ -436,5 +419,22 @@ mod tests {
             );
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod checked_action_tests {
+    use super::*;
+
+    #[test]
+    fn permission_denial_explains_current_rights_without_claiming_success() {
+        assert_eq!(
+            checked_action_error(ActionError::PermissionDenied),
+            "权限不足，系统拒绝了结束请求。"
+        );
+        assert_eq!(
+            checked_action_error("identity changed".into()),
+            "identity changed"
+        );
     }
 }
