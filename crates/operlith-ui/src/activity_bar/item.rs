@@ -199,7 +199,7 @@ pub(super) fn activity_brand_row(
     narrow_drawer: bool,
     inline_compact: bool,
     foreground: gpui_kit::Hsla,
-    border: gpui_kit::Hsla,
+    mode: crate::theme::Mode,
 ) -> gpui_kit::Stateful<gpui_kit::Div> {
     let mut row = h_flex()
         .id("activity-brand")
@@ -224,6 +224,10 @@ pub(super) fn activity_brand_row(
                 .child("全部工具"),
         );
     } else {
+        let mark = match mode {
+            crate::theme::Mode::Dark => crate::icons::operlith_header_mark(),
+            crate::theme::Mode::Light => crate::icons::operlith_header_mark_light(),
+        };
         row = row.child(
             div()
                 .id("activity-brand-mark")
@@ -231,15 +235,10 @@ pub(super) fn activity_brand_row(
                 .flex()
                 .items_center()
                 .justify_center()
-                .size(px(28.0))
+                .size(px(32.0))
                 .flex_none()
-                .border_1()
-                .border_color(border)
-                .rounded(px(6.0))
-                .text_size(px(16.0))
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                .text_color(foreground)
-                .child("R"),
+                .aria_label("Operlith")
+                .child(gpui_kit::img(mark).size(px(32.0))),
         );
         if !inline_compact {
             row = row.child(

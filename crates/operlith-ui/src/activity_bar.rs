@@ -430,7 +430,7 @@ impl Render for ActivityBar {
             viewport_width <= crate::shell::SHELL_NARROW_BREAKPOINT,
             inline_compact,
             foreground,
-            border,
+            crate::theme::current_mode(cx),
         );
         let mut brand_block = v_flex()
             .id("activity-brand-block")

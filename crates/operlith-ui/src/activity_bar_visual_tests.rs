@@ -264,7 +264,7 @@ fn activity_bar_compact_workbench_layout_obeys_prototype_width_boundaries(cx: &m
         if !narrow_drawer {
             assert_eq!(
                 visual.debug_bounds("activity-brand-mark").unwrap().size,
-                size(px(28.0), px(28.0))
+                size(px(32.0), px(32.0))
             );
         }
         assert_eq!(

@@ -60,6 +60,11 @@ impl AssetSource for OperlithAssets {
                 "../../../scripts/icons/operlith-mark-dark.svg"
             ))));
         }
+        if path == crate::icons::operlith_header_mark_light() {
+            return Ok(Some(Cow::Borrowed(include_bytes!(
+                "../../../scripts/icons/operlith-mark-light.svg"
+            ))));
+        }
         if let Some(file) = LocalAssets::get(path) {
             return Ok(Some(file.data));
         }
@@ -85,6 +90,9 @@ impl AssetSource for OperlithAssets {
         }
         if crate::icons::operlith_header_mark().starts_with(path) {
             out.push(crate::icons::operlith_header_mark().into());
+        }
+        if crate::icons::operlith_header_mark_light().starts_with(path) {
+            out.push(crate::icons::operlith_header_mark_light().into());
         }
         if let Ok(icons) = CompactNavigationIcons.list(path) {
             out.extend(icons);
@@ -153,15 +161,19 @@ mod tests {
 
     #[test]
     fn embeds_prototype_header_mark() {
-        let loaded = OperlithAssets
-            .load(crate::icons::operlith_header_mark())
-            .ok()
-            .flatten();
-        assert_eq!(
-            loaded.as_deref(),
-            Some(include_bytes!("../../../scripts/icons/operlith-mark-dark.svg").as_slice()),
-            "the workbench header should use the prototype mark"
-        );
+        for (path, expected) in [
+            (
+                crate::icons::operlith_header_mark(),
+                include_bytes!("../../../scripts/icons/operlith-mark-dark.svg").as_slice(),
+            ),
+            (
+                crate::icons::operlith_header_mark_light(),
+                include_bytes!("../../../scripts/icons/operlith-mark-light.svg").as_slice(),
+            ),
+        ] {
+            let loaded = OperlithAssets.load(path).ok().flatten();
+            assert_eq!(loaded.as_deref(), Some(expected), "incorrect mark: {path}");
+        }
     }
 
     #[test]

@@ -165,6 +165,12 @@ pub fn operlith_header_mark() -> &'static str {
     "icons/operlith-header.svg"
 }
 
+/// 浅色工作台页眉使用适合浅色背景的 Facet 标志。
+#[inline]
+pub fn operlith_header_mark_light() -> &'static str {
+    "icons/operlith-header-light.svg"
+}
+
 /// Native SSH terminal icon; kept separate from generic server and console icons.
 #[inline]
 pub fn terminal() -> Icon {
