@@ -37,6 +37,26 @@ where
         .map_err(|error| DomainError::Other(format!("SQL Tokio task 异常退出：{error}")))?
 }
 
+/// 可取消查询的调用方退出时，停止其 Tokio 任务，避免排队查询稍后执行。
+pub async fn run_cancellable_in_tokio<F, T>(future: F) -> Result<T>
+where
+    F: Future<Output = Result<T>> + Send + 'static,
+    T: Send + 'static,
+{
+    struct AbortOnDrop<T>(tokio::task::JoinHandle<T>);
+
+    impl<T> Drop for AbortOnDrop<T> {
+        fn drop(&mut self) {
+            self.0.abort();
+        }
+    }
+
+    let mut task = AbortOnDrop(tokio_runtime()?.spawn(future));
+    (&mut task.0)
+        .await
+        .map_err(|error| DomainError::Other(format!("SQL Tokio task 异常退出：{error}")))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

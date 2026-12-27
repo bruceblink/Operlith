@@ -24,7 +24,7 @@ pub use backend::{
     test_connection_impl,
 };
 pub use pool::PoolCache;
-pub use runtime::run_in_tokio;
+pub use runtime::{run_cancellable_in_tokio, run_in_tokio};
 pub use server_objects::list_server_objects_impl;
 pub use transaction::{MAX_ACTIVE_TRANSACTIONS_PER_CONNECTION, TransactionStore};
 pub use virtual_views::list_virtual_views_impl;

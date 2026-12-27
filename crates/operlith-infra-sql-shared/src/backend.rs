@@ -104,6 +104,35 @@ where
     ) {
     }
 
+    /// 在查询开始前注册取消目标。返回的对象在查询结束后释放。
+    async fn begin_query_cancellation(
+        &self,
+        conn: &mut PoolConnection<Self::Db>,
+        _config: &ConnectionConfig,
+        handle: &CancelHandle,
+    ) -> Result<Option<Box<dyn Send>>> {
+        self.record_backend_id(conn, handle).await;
+        Ok(None)
+    }
+
+    /// 查询结束后移除连接上的取消处理。失败时调用方丢弃连接。
+    async fn finish_query_cancellation(
+        &self,
+        _conn: &mut PoolConnection<Self::Db>,
+        _handle: &CancelHandle,
+        _result: &Result<()>,
+    ) -> Result<()> {
+        Ok(())
+    }
+
+    /// 默认通过独立连接发送数据库的取消语句。
+    async fn cancel_query_by_id(&self, config: &ConnectionConfig, backend_id: u64) -> Result<()>
+    where
+        Self: Sized,
+    {
+        cancel_query_impl(self, config, backend_id).await
+    }
+
     /// Prepares a pooled connection for one-shot execution. Interactive
     /// transactions intentionally bypass this hook and keep their own state.
     async fn prepare_for_auto_commit(

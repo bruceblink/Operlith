@@ -1,5 +1,6 @@
 //! 执行单次查询的语句批次，并管理自动提交连接的生命周期。
 
+use std::ops::{Deref, DerefMut};
 use std::time::Instant;
 
 use operlith_domain::entities::{ConnectionConfig, Query, QueryResult, Warning};
@@ -18,6 +19,34 @@ use crate::sql::{
     MAX_SQL_STATEMENTS, first_keyword, inject_limit_if_needed, is_query_returning_rows,
     is_write_statement, split_statements_bounded, sql_has_no_limit_marker,
 };
+
+/// 可取消查询被提前丢弃时，不把仍带有查询状态的连接放回池。
+struct QueryConnection<Db: Database> {
+    connection: PoolConnection<Db>,
+    discard_if_abandoned: bool,
+}
+
+impl<Db: Database> Deref for QueryConnection<Db> {
+    type Target = PoolConnection<Db>;
+
+    fn deref(&self) -> &Self::Target {
+        &self.connection
+    }
+}
+
+impl<Db: Database> DerefMut for QueryConnection<Db> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        &mut self.connection
+    }
+}
+
+impl<Db: Database> Drop for QueryConnection<Db> {
+    fn drop(&mut self) {
+        if self.discard_if_abandoned {
+            self.connection.close_on_drop();
+        }
+    }
+}
 
 /// 收集批量语句结果，并记录执行结束后是否应关闭当前连接。
 pub(super) struct BatchResults {
@@ -61,15 +90,14 @@ where
     query.validate()?;
     let start = Instant::now();
     let pool = get_pool(b, config).await?;
-    let mut conn: PoolConnection<B::Db> = pool.acquire().await.map_err(|e| map_err(b, e))?;
+    let mut conn = QueryConnection {
+        connection: pool.acquire().await.map_err(|e| map_err(b, e))?,
+        discard_if_abandoned: handle.is_some(),
+    };
 
     b.prepare_for_auto_commit(&mut conn)
         .await
         .map_err(|e| map_err(b, e))?;
-    if let Some(h) = &handle {
-        b.record_backend_id(&mut conn, h).await;
-    }
-
     if let Some(schema) = query.default_schema.as_deref().filter(|s| !s.is_empty())
         && let Some(use_sql) = b.use_database_sql(schema)
     {
@@ -91,8 +119,28 @@ where
         });
     }
     validate_statements(config, &statements)?;
+    let cancellation = match &handle {
+        Some(handle) => {
+            b.begin_query_cancellation(&mut conn, config, handle)
+                .await?
+        }
+        None => None,
+    };
     let mut batch = BatchResults::new();
     let result = execute_batch(b, &mut conn, query, &statements, &mut batch).await;
+    if let Some(handle) = &handle
+        && let Err(error) = b
+            .finish_query_cancellation(&mut conn, handle, &result)
+            .await
+    {
+        conn.close_on_drop();
+        if result.is_ok() {
+            return Err(error);
+        }
+    }
+    // 释放注册记录前，连接上的取消处理必须已移除或连接已标记关闭。
+    drop(cancellation);
+    conn.discard_if_abandoned = false;
     if batch.discard_connection {
         // 不重放查询。下次请求可取得新连接。
         conn.close_on_drop();

@@ -1,5 +1,6 @@
 //! SQLite 驱动：以本地数据库文件为连接目标，复用 SQL 共享执行与事务实现。
 
+mod cancellation;
 pub mod metadata;
 pub mod pool;
 pub mod types;
@@ -9,18 +10,20 @@ use async_trait::async_trait;
 use operlith_domain::entities::{
     Column, ConnectionConfig, DriverKind, ForeignKey, Index, Schema, Table, Trigger, Value,
 };
-use operlith_domain::error::Result;
+use operlith_domain::error::{DomainError, Result};
+use operlith_domain::traits::CancelHandle;
 use operlith_infra_sql_shared::sql::SplitOptions;
 use operlith_infra_sql_shared::{PoolCache, SqlBackend, TransactionStore};
 use sqlx::sqlite::{Sqlite, SqlitePool, SqliteQueryResult, SqliteRow};
 use sqlx::{Column as _, Executor as _, Row as _, Statement as _, TypeInfo as _};
 use tracing::warn;
 
-/// SQLite 不提供跨连接的远程查询取消；查询仍可使用共享执行器，但取消按钮会明确报不支持。
+/// SQLite 使用连接上的进度处理取消查询。
 #[derive(Clone, Default)]
 pub struct SqliteDriver {
     pools: PoolCache<Sqlite>,
     transactions: TransactionStore<Sqlite>,
+    cancellations: std::sync::Arc<cancellation::Registry>,
 }
 
 impl SqliteDriver {
@@ -53,8 +56,35 @@ impl SqlBackend for SqliteDriver {
         DriverKind::Sqlite.quote_identifier(ident)
     }
 
-    fn supports_query_cancellation(&self) -> bool {
-        false
+    async fn begin_query_cancellation(
+        &self,
+        conn: &mut sqlx::pool::PoolConnection<Sqlite>,
+        config: &ConnectionConfig,
+        handle: &CancelHandle,
+    ) -> Result<Option<Box<dyn Send>>> {
+        self.cancellations.begin(conn, config, handle).await
+    }
+
+    async fn finish_query_cancellation(
+        &self,
+        conn: &mut sqlx::pool::PoolConnection<Sqlite>,
+        handle: &CancelHandle,
+        result: &Result<()>,
+    ) -> Result<()> {
+        self.cancellations.finish(conn, handle, result).await
+    }
+
+    async fn cancel_query_by_id(&self, config: &ConnectionConfig, backend_id: u64) -> Result<()> {
+        self.cancellations.cancel(config, backend_id).await
+    }
+
+    fn map_database_error(&self, error: &sqlx::Error) -> Option<DomainError> {
+        error
+            .as_database_error()
+            .and_then(|error| error.code())
+            .and_then(|code| code.parse::<u32>().ok())
+            .filter(|code| code & 0xff == 9)
+            .map(|_| DomainError::Cancelled("SQLite 查询已取消".into()))
     }
 
     fn cancel_query_sql(&self, _backend_id: u64) -> String {

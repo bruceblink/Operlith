@@ -57,7 +57,7 @@ macro_rules! impl_driver_for {
                 let this = <$ty as ::std::clone::Clone>::clone(self);
                 let config = config.clone();
                 let query = query.clone();
-                $crate::run_in_tokio(async move {
+                $crate::run_cancellable_in_tokio(async move {
                     $crate::execute_impl(&this, &config, &query, ::std::option::Option::Some(handle))
                         .await
                 })
@@ -176,7 +176,7 @@ macro_rules! impl_driver_for {
                 let this = <$ty as ::std::clone::Clone>::clone(self);
                 let config = config.clone();
                 $crate::run_in_tokio(async move {
-                    $crate::cancel_query_impl(&this, &config, thread_id).await
+                    <$ty as $crate::SqlBackend>::cancel_query_by_id(&this, &config, thread_id).await
                 })
                 .await
             }
