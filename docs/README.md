@@ -19,8 +19,10 @@
 | 07 | [Kafka 工作台说明](07-kafka-workbench.md) | 工作台、传输、指标和验收边界 |
 | 08 | [性能报告](08-performance.md) | 历史测量及环境限制，不作为当前性能保证 |
 | 09 | [本地能力安全合同](09-local-capability-security.md) | 独立资源授权、进程所有权、真实回收、实际 J1 证据与未决条件；不再保留联合开发队列 |
-| 10 | [VNext 产品设计与参考源码研究](10-vnext-product-design.md) | 新产品体验、工具工作流、三个固定源码参考及性能比较方法；排期只在 01 维护 |
-| 11 | [V0 现有工具用例盘点](11-v0-tool-inventory.md) | 现有入口、资源和操作影响、取舍建议及验收依据 |
+| 10 | [VNext 产品设计](10-vnext-product-design.md) | 产品定位、品牌、工具工作流、跨工具交互规则、三个固定源码参考及性能比较方法 |
+| 11 | [V0 现有工具用例盘点](11-v0-tool-inventory.md) | 现有入口、资源和操作影响、已确认的取舍与[Mac ARM64 实窗复验](11-v0-tool-inventory.md#mac-arm64-实窗复验)证据 |
+
+[PR #127 单文件交互原型](prototypes/operlith-v0.5/Operlith-V0.5-Interactive.html)是唯一视觉参考。HTML 内嵌 CSS 和 JavaScript，可离线打开。原型使用合成数据，真实窗口和业务操作须单独验收。
 
 ## 历史证据与版本
 

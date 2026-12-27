@@ -37,13 +37,15 @@ Operlith 自主管理本地资源、授权、执行、数据、凭据、安装�
 
 2026-12-26 已确定 Operlith 产品名称与 Facet 品牌标识。应用标识为 `app.likanug.operlith`。数据目录使用 `ProjectDirs::from("app", "likanug", "operlith")`，凭据使用独立的 Operlith 名称。程序不迁移旧版本数据。历史 Release 和用户数据继续保留。
 
-VNext 将重新设计产品信息架构、工具工作流和界面，旧版保留为可运行的回归基线。新方案优先吸收 Arke、Argus 与 Tabletist 的交互、性能和人机共用能力经验，具体源码依据及验收边界见 [VNext 产品设计](docs/10-vnext-product-design.md)。
+VNext 重新设计产品信息架构、工具工作流和界面。已发布的 v0.11.0 保留为可运行的回归基线。用户已确认 PR #127 原型和 V0 用例范围，Mac ARM64 关键实窗复验已通过。复验覆盖 Home/Git、SQLite 拒写与重试、SFTP 断线后手动恢复和系统进程退出状态，详见[实窗证据与限制](docs/11-v0-tool-inventory.md#mac-arm64-实窗复验)。
+
+V1 使用 GPUI Kit 和 GPUI 开发独立原生候选。首页预览使用合成资源，默认桌面入口保持现有功能。产品设计、跨工具交互规则与源码参考见[VNext 产品设计](docs/10-vnext-product-design.md)。开发任务、进度和验收顺序只在[主线开发计划](docs/01-development-plan.md)维护。
 
 目前 v0.11.0 已正式发布。J1-A 已取得受限的系统摘要采样和 Linux 执行测试程序证据，生产启动、完整回收、跨平台能力接口、CLI/API/MCP 尚未交付。详见[独立工作站架构](docs/02-architecture.md#独立开发者工作站架构)和[唯一主线开发计划](docs/01-development-plan.md)。本地能力与验收边界见[本地能力安全规范](docs/09-local-capability-security.md)。旧联合路线已退役，历史可从固定提交查阅。
 
 Operlith is an independent local developer workstation. Existing GPUI tools remain available to people. Authorized AI clients may later access versioned capabilities through CLI, local API or MCP. Production capability endpoints have yet to ship.
 
-The [interactive prototype](docs/prototypes/operlith-v0.5/Operlith-V0.5-Interactive.html) opens offline as one HTML file with embedded CSS and JavaScript. The native Home preview uses GPUI and synthetic resources.
+The [PR #127 interactive prototype](docs/prototypes/operlith-v0.5/Operlith-V0.5-Interactive.html) opens offline as one HTML file with embedded CSS and JavaScript. The independent native Home preview uses GPUI and synthetic resources. The default desktop entry remains unchanged.
 
 | 可验证交付 | 当前状态 |
 |---|---|
@@ -59,14 +61,14 @@ Operlith is under active independent development. Contributions, reproducible fe
 
 ## 原生工作台首页预览
 
-以 PR #127 的交互原型为参考，独立预览首页资源搜索、选择、详情、打开与返回，以及主题和密度设置。预览使用进程内合成数据，不连接数据库、远程主机或凭据库。当前默认桌面入口保持原有功能。当前桌面继续使用 GPUI Kit 和 GPUI。
+以 PR #127 的交互原型为参考，独立预览首页资源搜索、选择、详情、打开与返回，以及主题和密度设置。预览使用进程内合成数据，不连接数据库、远程主机或凭据库。V1 候选和当前桌面均使用 GPUI Kit 和 GPUI。默认桌面入口保持原有功能。
 
 ```bash
 cargo run --locked -p operlith-ui --example operlith-home
 cargo run --locked -p operlith-ui --example operlith-home -- --size 360x640
 ```
 
-可使用 `1024x768` 和 `1440x900` 检查桌面布局。PR #132 的 Git 工作台候选已完成 Mac 本机局部暂存和撤回验收。该候选的复验步骤与限制见[现有工具用例盘点](docs/11-v0-tool-inventory.md#git-原生候选验收)。Mac 本地交互验收和当前限制见[主线开发计划](docs/01-development-plan.md)。
+可使用 `1024x768` 和 `1440x900` 检查桌面布局。PR #132 的 Git 工作台候选已完成 Mac 本机局部暂存和撤回验收。复验步骤与限制见[现有工具用例盘点](docs/11-v0-tool-inventory.md#git-原生候选验收)和[Mac ARM64 实窗复验](docs/11-v0-tool-inventory.md#mac-arm64-实窗复验)。当前开发任务与验收顺序见[主线开发计划](docs/01-development-plan.md)。
 
 ## 项目关系 / Project relationship
 
