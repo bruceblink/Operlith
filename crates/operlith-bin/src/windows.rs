@@ -344,11 +344,30 @@ pub(super) fn open_main_window(deps: AppDeps, cx: &mut App) {
                     None => create_container_view(container_service.clone(), window, cx),
                 };
                 let system_view = if ui_test_mode {
-                    operlith_tool_system::create_process_workload_view(
-                        operlith_tool_system::ProcessWorkloadSize::OneThousand,
-                        window,
-                        cx,
-                    )
+                    #[cfg(all(debug_assertions, target_os = "macos"))]
+                    let owned_view = if std::env::var_os("OPERLITH_UI_TEST_OWNED_PROCESSES")
+                        .as_deref()
+                        == Some(std::ffi::OsStr::new("1"))
+                    {
+                        match operlith_tool_system::create_owned_process_acceptance_view(window, cx) {
+                            Ok(view) => Some(view),
+                            Err(error) => {
+                                eprintln!("{error}");
+                                None
+                            }
+                        }
+                    } else {
+                        None
+                    };
+                    #[cfg(not(all(debug_assertions, target_os = "macos")))]
+                    let owned_view = None;
+                    owned_view.unwrap_or_else(|| {
+                        operlith_tool_system::create_process_workload_view(
+                            operlith_tool_system::ProcessWorkloadSize::OneThousand,
+                            window,
+                            cx,
+                        )
+                    })
                 } else {
                     create_system_view(window, cx)
                 };

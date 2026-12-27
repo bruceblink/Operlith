@@ -66,10 +66,13 @@ impl WorkspaceView {
 
     fn accept_snapshot_optional(
         &mut self,
-        snapshot: Snapshot,
+        mut snapshot: Snapshot,
         window: Option<&mut Window>,
         cx: &mut Context<Self>,
     ) {
+        if let Some(owned) = &mut self.owned_processes {
+            owned.filter(&mut snapshot.processes);
+        }
         let model_started = self
             .diagnostics
             .as_ref()

@@ -91,6 +91,19 @@ pub fn create_process_workload_view(
     cx.new(|cx| SystemView::new_workload(size, window, cx))
 }
 
+/// Create a Debug-only native acceptance view restricted to its own child processes.
+#[cfg(all(debug_assertions, target_os = "macos"))]
+pub fn create_owned_process_acceptance_view(
+    window: &mut Window,
+    cx: &mut App,
+) -> Result<Entity<SystemView>, String> {
+    let owned = workspace::owned_process_acceptance::OwnedProcessAcceptance::start()?;
+    if let Err(error) = assets::install(cx) {
+        eprintln!("{error}");
+    }
+    Ok(cx.new(|cx| SystemView::new_owned_process_acceptance(owned, window, cx)))
+}
+
 /// 系统工具在 Operlith 工具注册表中的元数据。
 pub struct SystemTool {
     meta: ToolMeta,

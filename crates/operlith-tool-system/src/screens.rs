@@ -4,17 +4,21 @@ use crate::{
     panel::MonitorPanel,
     screen_data,
     screen_style::{self, palette},
-    workspace::{Command, Shared, WorkspaceView},
+    workspace::{Command, Shared},
 };
 use gpui_kit::base::{ElementExt, Scrollbar, ScrollbarMode, Tab};
 use gpui_kit::component::{
     ActiveTheme, Disableable, Sizable,
-    button::Button,
+    button::{Button, ButtonVariants},
     menu::{DropdownMenu, PopupMenuItem},
 };
 use gpui_kit::{prelude::FluentBuilder, *};
 use std::collections::BTreeMap;
 use system_pulse_model::Screen;
+
+#[path = "screens/application_view.rs"]
+mod application_view;
+pub use application_view::ApplicationView;
 
 pub(crate) struct DevicePickerState {
     pub(crate) choices: Vec<screen_data::DeviceChoice>,
@@ -76,85 +80,6 @@ pub(crate) fn device_picker_state(
     }
 }
 
-pub struct ApplicationView {
-    // Own the sampler, persistence tasks and the legacy layout compatibility state.
-    _workspace: Entity<WorkspaceView>,
-    pub(crate) screens: Entity<ScreenView>,
-}
-
-impl ApplicationView {
-    pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let workspace = cx.new(|cx| WorkspaceView::new(window, cx));
-        Self::from_workspace(workspace, window, cx)
-    }
-
-    pub(crate) fn new_workload(
-        size: crate::workload::ProcessWorkloadSize,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let workspace = cx.new(|cx| WorkspaceView::new_workload(size, window, cx));
-        Self::from_workspace(workspace, window, cx)
-    }
-
-    /// Preserve monitoring and saved preferences after the native window closes.
-    pub fn detach_window(&mut self, cx: &mut Context<Self>) {
-        self._workspace
-            .update(cx, |workspace, cx| workspace.detach_window(cx));
-    }
-
-    /// Recreate controls against the new native window, retaining sampled history.
-    pub fn attach_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self._workspace
-            .update(cx, |workspace, cx| workspace.attach_window(window, cx));
-        let shared = self._workspace.read(cx).shared.clone();
-        self.screens = cx.new(|cx| ScreenView::new(shared, window, cx));
-        self._workspace.update(cx, |workspace, _| {
-            workspace.screen_view = Some(self.screens.downgrade())
-        });
-        cx.notify();
-    }
-
-    pub fn cpu_samples(&self, cx: &App) -> Vec<system_pulse_model::Sample> {
-        self._workspace
-            .read(cx)
-            .shared
-            .borrow()
-            .history
-            .samples("cpu:host", "cpu:host/usage")
-            .map(|samples| samples.iter().cloned().collect())
-            .unwrap_or_default()
-    }
-
-    fn from_workspace(
-        workspace: Entity<WorkspaceView>,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) -> Self {
-        let shared = workspace.read(cx).shared.clone();
-        let screens = cx.new(|cx| ScreenView::new(shared, window, cx));
-        workspace.update(cx, |workspace, _| {
-            workspace.screen_view = Some(screens.downgrade())
-        });
-        Self {
-            _workspace: workspace,
-            screens,
-        }
-    }
-
-    #[cfg(test)]
-    pub(crate) fn new_fixture(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let workspace = cx.new(|cx| WorkspaceView::new_fixture(window, cx));
-        Self::from_workspace(workspace, window, cx)
-    }
-}
-
-impl Render for ApplicationView {
-    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div().size_full().child(self.screens.clone())
-    }
-}
-
 pub(crate) struct ScreenView {
     pub(crate) shared: Shared,
     pub(crate) processes: Entity<MonitorPanel>,
@@ -162,6 +87,9 @@ pub(crate) struct ScreenView {
     pub(crate) focus: BTreeMap<Screen, FocusEntry>,
     scrolls: BTreeMap<Screen, ScrollHandle>,
     tab_scroll: ScrollHandle,
+    summary_process_focus: BTreeMap<operlith_infra_system::ProcessIdentity, FocusHandle>,
+    summary_origin: Option<operlith_infra_system::ProcessIdentity>,
+    restore_summary_focus: Option<operlith_infra_system::ProcessIdentity>,
     rendered_screen: Screen,
     // The Operlith shell occupies part of the native window; breakpoints use this
     // measured tool width instead of the entire window's viewport.
@@ -169,6 +97,28 @@ pub(crate) struct ScreenView {
 }
 
 impl ScreenView {
+    /// Open the exact process represented by the summary row if it still exists.
+    pub(crate) fn open_summary_process(
+        &mut self,
+        identity: operlith_infra_system::ProcessIdentity,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let opened = self
+            .processes
+            .update(cx, |panel, cx| panel.reveal_process(identity, window, cx));
+        if opened {
+            self.summary_origin = self.processes.read(cx).selected.clone();
+            self.select(Screen::Processes, window, cx);
+        }
+    }
+
+    /// Return to the retained summary scroll position and the originating row.
+    fn return_to_summary(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.restore_summary_focus = self.summary_origin.take();
+        self.select(Screen::Summary, window, cx);
+    }
+
     fn new(shared: Shared, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let monitor = crate::live::presentations()
             .into_iter()
@@ -204,11 +154,16 @@ impl ScreenView {
             content_width: None,
             scrolls,
             tab_scroll: ScrollHandle::default(),
+            summary_process_focus: BTreeMap::new(),
+            summary_origin: None,
+            restore_summary_focus: None,
         }
     }
 
     pub(crate) fn refresh(&mut self, cx: &mut Context<Self>) {
         let identities = self.shared.borrow().process_identities();
+        crate::live::reconcile_selection(&mut self.summary_origin, &identities);
+        crate::live::reconcile_selection(&mut self.restore_summary_focus, &identities);
         let active = self.shared.borrow().session.workspace.screens.active;
         self.processes.update(cx, |panel, cx| {
             crate::live::reconcile_selection(&mut panel.selected, &identities);
@@ -224,6 +179,13 @@ impl ScreenView {
     }
 
     pub(crate) fn select(&mut self, screen: Screen, window: &mut Window, cx: &mut Context<Self>) {
+        if screen != Screen::Processes {
+            if screen == Screen::Summary && self.summary_origin.is_some() {
+                self.restore_summary_focus = self.summary_origin.take();
+            } else {
+                self.summary_origin = None;
+            }
+        }
         let owner = self.shared.borrow().owner.clone();
         if let Some(owner) = owner {
             let _ = owner.update(cx, |owner, cx| {
@@ -387,7 +349,23 @@ impl Render for ScreenView {
             // Preset restoration can remove the input that currently owns focus.
             // Move it into the newly visible screen once, without stealing it on ticks.
             self.rendered_screen = active;
-            self.focus[&active].handle.focus(window, cx);
+            let restored = if active == Screen::Summary {
+                self.restore_summary_focus.take().and_then(|identity| {
+                    let visible = crate::screen_summary::top_processes(&self.shared.borrow())
+                        .iter()
+                        .any(|row| row.identity == identity);
+                    visible
+                        .then(|| self.summary_process_focus.get(&identity).cloned())
+                        .flatten()
+                })
+            } else {
+                None
+            };
+            if let Some(handle) = restored {
+                handle.focus(window, cx);
+            } else {
+                self.focus[&active].handle.focus(window, cx);
+            }
         }
 
         let navigation = self.navigation(cx);
@@ -408,8 +386,27 @@ impl Render for ScreenView {
         let status_text = crate::workload::status(&data, cx);
         let current = crate::workload::is_current(&data);
         let ui_font = cx.theme().font_family.clone();
+        if active == Screen::Summary {
+            let visible: Vec<_> = crate::screen_summary::top_processes(&data)
+                .iter()
+                .map(|row| row.identity.clone())
+                .collect();
+            self.summary_process_focus
+                .retain(|id, _| visible.contains(id));
+            for identity in visible {
+                self.summary_process_focus
+                    .entry(identity)
+                    .or_insert_with(|| cx.focus_handle());
+            }
+        }
         let page = match active {
-            Screen::Summary => crate::screen_summary::render(&data, width, cx),
+            Screen::Summary => crate::screen_summary::render(
+                &data,
+                width,
+                cx.entity().downgrade(),
+                &self.summary_process_focus,
+                cx,
+            ),
             Screen::Processes => self.processes.clone().into_any_element(),
             Screen::Settings => self.settings.clone().into_any_element(),
             _ => crate::screen_pages::render(active, &data, width, cx),
@@ -427,6 +424,21 @@ impl Render for ScreenView {
             .py_3()
             .flex_none()
             .child(screen_style::heading(active.title(), 32., cx))
+            .when(
+                active == Screen::Processes && self.summary_origin.is_some(),
+                |header| {
+                    header.child(
+                        Button::new("return-to-summary")
+                            .small()
+                            .ghost()
+                            .label("返回概览")
+                            .debug_selector(|| "return-to-summary".into())
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                this.return_to_summary(window, cx);
+                            })),
+                    )
+                },
+            )
             .when_some(picker, |view, picker| view.child(picker));
         #[cfg(target_os = "windows")]
         let temperatures_enabled = owner

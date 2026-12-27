@@ -5,7 +5,11 @@ use crate::{
     screen_style::{accent, heading, palette, section},
     workspace::Data,
 };
-use gpui_kit::component::{ActiveTheme, tooltip::Tooltip};
+use gpui_kit::component::{
+    ActiveTheme, Sizable,
+    button::{Button, ButtonVariants},
+    tooltip::Tooltip,
+};
 use gpui_kit::{prelude::FluentBuilder, *};
 use system_pulse_model::{PhysicalUnit, Quantity, Screen};
 
@@ -221,7 +225,25 @@ fn memory_status_channel(data: &Data, suffix: &str) -> Option<Channel> {
     })
 }
 
-pub(crate) fn render(state: &Data, width: f32, cx: &App) -> AnyElement {
+pub(crate) fn top_processes(state: &Data) -> Vec<&crate::live::ProcessView> {
+    let mut rows: Vec<_> = state.processes.iter().collect();
+    rows.sort_by(|a, b| {
+        b.numeric[0]
+            .unwrap_or(-1.)
+            .total_cmp(&a.numeric[0].unwrap_or(-1.))
+            .then_with(|| a.identity.cmp(&b.identity))
+    });
+    rows.truncate(8);
+    rows
+}
+
+pub(crate) fn render(
+    state: &Data,
+    width: f32,
+    target: WeakEntity<crate::screens::ScreenView>,
+    focus: &std::collections::BTreeMap<operlith_infra_system::ProcessIdentity, FocusHandle>,
+    cx: &App,
+) -> AnyElement {
     let cpu = data::find(state, "cpu:host", "usage");
     let clock = data::highest_current(
         state,
@@ -295,13 +317,7 @@ pub(crate) fn render(state: &Data, width: f32, cx: &App) -> AnyElement {
     } else {
         width
     };
-    let mut top_processes: Vec<_> = state.processes.iter().collect();
-    top_processes.sort_by(|a, b| {
-        b.numeric[0]
-            .unwrap_or(-1.)
-            .total_cmp(&a.numeric[0].unwrap_or(-1.))
-            .then_with(|| a.identity.cmp(&b.identity))
-    });
+    let top_processes = top_processes(state);
     let processes =
         section(cx)
             .gap_2()
@@ -347,6 +363,10 @@ pub(crate) fn render(state: &Data, width: f32, cx: &App) -> AnyElement {
                         .take(8)
                         .enumerate()
                         .map(|(index, row)| {
+                            let target = target.clone();
+                            let identity = row.identity.clone();
+                            let handle = focus.get(&identity).cloned();
+                            let name = row.cells.get(1).cloned().unwrap_or_default();
                             let cpu = row.cells.get(2).cloned().unwrap_or_default();
                             let id = format!(
                                 "summary-process:{}:{}",
@@ -372,15 +392,34 @@ pub(crate) fn render(state: &Data, width: f32, cx: &App) -> AnyElement {
                                     .font_family(cx.theme().mono_font_family.clone()),
                                 )
                                 .child(
-                                    crate::meters::metric_label(
-                                        name_id.clone(),
-                                        row.cells.get(1).cloned().unwrap_or_default(),
-                                    )
+                                    Button::new(SharedString::from(format!(
+                                        "summary-process-open:{}:{}",
+                                        identity.pid, identity.start_time_ticks
+                                    )))
+                                    .small()
+                                    .ghost()
+                                    .when_some(handle.as_ref(), |button, handle| {
+                                        button.track_focus(handle)
+                                    })
+                                    .label(name.clone())
+                                    .accessibility_label(format!(
+                                        "查看 {name}（PID {}）",
+                                        identity.pid
+                                    ))
                                     .debug_selector(move || name_id.clone())
                                     .flex_1()
                                     .min_w_0()
-                                    .overflow_hidden()
-                                    .text_ellipsis(),
+                                    .on_click(
+                                        move |_, window, cx| {
+                                            let _ = target.update(cx, |view, cx| {
+                                                view.open_summary_process(
+                                                    identity.clone(),
+                                                    window,
+                                                    cx,
+                                                );
+                                            });
+                                        },
+                                    ),
                                 )
                                 .child(
                                     crate::meters::metric_label(format!("{id}:cpu"), cpu)

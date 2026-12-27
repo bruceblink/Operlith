@@ -1,7 +1,7 @@
 use super::*;
 impl WorkspaceView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self::construct(false, None, window, cx)
+        Self::construct(false, None, None, window, cx)
     }
 
     pub(crate) fn new_workload(
@@ -9,21 +9,32 @@ impl WorkspaceView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        Self::construct(false, Some(size), window, cx)
+        Self::construct(false, Some(size), None, window, cx)
+    }
+
+    #[cfg(all(debug_assertions, target_os = "macos"))]
+    pub(crate) fn new_owned_process_acceptance(
+        owned: owned_process_acceptance::OwnedProcessAcceptance,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::construct(false, None, Some(owned), window, cx)
     }
 
     #[cfg(test)]
     pub(crate) fn new_fixture(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self::construct(true, None, window, cx)
+        Self::construct(true, None, None, window, cx)
     }
 
     fn construct(
         fixture_mode: bool,
         workload: Option<crate::workload::ProcessWorkloadSize>,
+        owned_processes: Option<owned_process_acceptance::OwnedProcessAcceptance>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let live = !fixture_mode && workload.is_none();
+        let owned_mode = owned_processes.is_some();
+        let live = !fixture_mode && workload.is_none() && !owned_mode;
         let initial = initial_catalog(fixture_mode);
         let mut workspace = if fixture_mode {
             Workspace::new(
@@ -89,14 +100,14 @@ impl WorkspaceView {
             live::catalog(&session.workspace)
         };
         live::discover(&mut session.workspace, &catalog);
-        session.workspace.interval_ms = if workload.is_some() {
+        session.workspace.interval_ms = if workload.is_some() || owned_mode {
             session.workspace.screens.active = system_pulse_model::Screen::Processes;
             crate::workload::INTERVAL_MS
         } else {
             Self::effective_interval_ms(session.workspace.interval_ms, cx)
         };
         let interval = Duration::from_millis(session.workspace.interval_ms);
-        let service = if live {
+        let service = if live || owned_mode {
             match SamplingService::start(interval) {
                 Ok(service) => Some(service),
                 Err(e) => {
@@ -133,7 +144,7 @@ impl WorkspaceView {
             workload_rows: Cell::new((0, 0)),
             process_presentation_stale: None,
             process_widths: live::PROCESS_WIDTHS,
-            allow_process_actions: live && !fixture_mode,
+            allow_process_actions: live || owned_mode,
             process_action: crate::panel::ProcessActionState::default(),
             snapshot: None,
             live: LiveState::default(),
@@ -164,6 +175,7 @@ impl WorkspaceView {
             initial_layout_pending: live && !has_saved_workspace && !read_blocked,
             service,
             workload_sampler,
+            owned_processes,
             monitor_settings_subscription: None,
             accepted_unix_ns: 0,
             accepted_model_timing: None,
@@ -179,7 +191,7 @@ impl WorkspaceView {
             confirm_layout_reset: false,
             cancel_layout_reset_focus: cx.focus_handle(),
         };
-        if workload.is_none() {
+        if workload.is_none() && !owned_mode {
             view.monitor_settings_subscription = Some(
                 cx.observe_global::<operlith_ui::MonitorSettingsGlobal>(|this, cx| {
                     this.sync_monitor_settings(cx);
@@ -190,7 +202,7 @@ impl WorkspaceView {
         if fixture_mode {
             view.advance(cx);
         }
-        if live || workload.is_some() {
+        if live || workload.is_some() || owned_mode {
             view.timer = Some(Self::sampling_timer(cx));
         }
         if live {

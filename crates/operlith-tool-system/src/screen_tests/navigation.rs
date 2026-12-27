@@ -3,6 +3,45 @@ use super::*;
 use crate::test_support::TestUnwrapExt;
 
 #[gpui_kit::test]
+fn summary_process_opens_matching_detail(cx: &mut TestAppContext) {
+    let (view, cx) = populated(cx);
+    let bounds = cx
+        .debug_bounds("summary-process:401:40100:name")
+        .test_unwrap();
+    cx.simulate_click(bounds.center(), Modifiers::default());
+    draw(cx);
+    cx.read(|cx| {
+        let screen = view.read(cx);
+        assert_eq!(
+            screen.shared.borrow().session.workspace.screens.active,
+            Screen::Processes
+        );
+        let selected = screen.processes.read(cx).selected.as_ref().test_unwrap();
+        assert_eq!((selected.pid, selected.start_time_ticks), (401, 40100));
+    });
+    let back = cx.debug_bounds("return-to-summary").test_unwrap();
+    cx.simulate_click(back.center(), Modifiers::default());
+    draw(cx);
+    assert_eq!(active(&view, cx), Screen::Summary);
+    assert!(cx.debug_bounds("return-to-summary").is_none());
+}
+
+#[gpui_kit::test]
+fn reused_pid_clears_summary_origin_and_selection(cx: &mut TestAppContext) {
+    let (view, cx) = populated(cx);
+    let bounds = cx
+        .debug_bounds("summary-process:401:40100:name")
+        .test_unwrap();
+    cx.simulate_click(bounds.center(), Modifiers::default());
+    draw(cx);
+    let mut next = fixture::snapshot(6);
+    next.processes[0].identity.start_time_ticks += 1;
+    accept(&view, next, cx);
+    cx.read(|cx| assert!(view.read(cx).processes.read(cx).selected.is_none()));
+    assert!(cx.debug_bounds("return-to-summary").is_none());
+}
+
+#[gpui_kit::test]
 fn summary_top_cpu_processes_follow_live_snapshots(cx: &mut TestAppContext) {
     let (view, cx) = populated(cx);
     cx.read(|cx| {

@@ -1,3 +1,5 @@
+#[path = "workspace/owned_process_acceptance.rs"]
+pub(crate) mod owned_process_acceptance;
 #[path = "presets.rs"]
 pub(crate) mod presets;
 #[path = "window_lifetime.rs"]
@@ -317,6 +319,7 @@ pub struct WorkspaceView {
     initial_layout_pending: bool,
     service: Option<SamplingService>,
     workload_sampler: Option<crate::workload::ProcessSampler>,
+    owned_processes: Option<owned_process_acceptance::OwnedProcessAcceptance>,
     monitor_settings_subscription: Option<Subscription>,
     accepted_unix_ns: u64,
     accepted_model_timing: Option<(u64, u64)>,
