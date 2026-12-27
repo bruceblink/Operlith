@@ -54,6 +54,17 @@ const COMPACT_BAR_WIDTH: f32 = 62.0;
 const COMPACT_CONTENT_WIDTH: f32 = 54.0;
 const WORKBENCH_COMPACT_MAX_WIDTH: f32 = 1100.0;
 
+/// 所有工作区共用同一侧栏宽度，窄窗口使用抽屉。
+pub(crate) fn sidebar_width(viewport_width: f32) -> f32 {
+    if viewport_width <= crate::shell::SHELL_NARROW_BREAKPOINT {
+        crate::shell::navigation_drawer_width(viewport_width)
+    } else if viewport_width <= WORKBENCH_COMPACT_MAX_WIDTH {
+        COMPACT_BAR_WIDTH
+    } else {
+        BAR_WIDTH
+    }
+}
+
 pub struct ActivityBar {
     registry: Arc<ToolRegistry>,
     plugin_host: Arc<StaticPluginHost>,
@@ -208,17 +219,9 @@ impl Render for ActivityBar {
         } else {
             "主导航"
         };
-        let inline_compact = viewport_width > crate::shell::SHELL_NARROW_BREAKPOINT
-            && viewport_width <= WORKBENCH_COMPACT_MAX_WIDTH
-            && matches!(&selected, NavTarget::Tool(id) if id == "api" || id == "dbclient");
         let short_viewport = f32::from(window.viewport_size().height) < 360.0;
-        let sidebar_width = if viewport_width <= crate::shell::SHELL_NARROW_BREAKPOINT {
-            crate::shell::navigation_drawer_width(viewport_width)
-        } else if inline_compact {
-            COMPACT_BAR_WIDTH
-        } else {
-            BAR_WIDTH
-        };
+        let sidebar_width = sidebar_width(viewport_width);
+        let inline_compact = sidebar_width == COMPACT_BAR_WIDTH;
         let sidebar_content_width = if inline_compact {
             COMPACT_CONTENT_WIDTH
         } else {

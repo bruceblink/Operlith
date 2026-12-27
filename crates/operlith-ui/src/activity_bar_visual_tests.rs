@@ -180,7 +180,7 @@ fn activity_bar_footer_keeps_short_height_tools_and_actions_reachable(cx: &mut T
     assert!(last_tool.bottom() > scroll.bottom());
 }
 
-/// API 与数据库工作区只在 761–1100px 使用图标栏；更窄时抽屉显示完整文字。
+/// 所有工作区共用宽度断点，切换页面不改变侧栏几何。
 #[gpui_kit::test]
 fn activity_bar_compact_workbench_layout_obeys_width_boundaries(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
@@ -190,6 +190,9 @@ fn activity_bar_compact_workbench_layout_obeys_width_boundaries(cx: &mut TestApp
     }));
     registry.register(Arc::new(TestTool {
         meta: ToolMeta::new("dbclient", "数据库客户端", ""),
+    }));
+    registry.register(Arc::new(TestTool {
+        meta: ToolMeta::new("container", "容器管理", ""),
     }));
     let plugin_host = Arc::new(StaticPluginHost::new(registry.clone()));
     let mut bar_entity: Option<Entity<ActivityBar>> = None;
@@ -208,6 +211,10 @@ fn activity_bar_compact_workbench_layout_obeys_width_boundaries(cx: &mut TestApp
         (1099.0, super::COMPACT_BAR_WIDTH),
         (1100.0, super::COMPACT_BAR_WIDTH),
         (1101.0, super::BAR_WIDTH),
+        (1024.0, super::COMPACT_BAR_WIDTH),
+        (1008.0, super::COMPACT_BAR_WIDTH),
+        (1440.0, super::BAR_WIDTH),
+        (1024.0, super::COMPACT_BAR_WIDTH),
     ] {
         visual.simulate_resize(size(px(width), px(640.0)));
         visual.update(|_, cx| {
@@ -230,6 +237,27 @@ fn activity_bar_compact_workbench_layout_obeys_width_boundaries(cx: &mut TestApp
             .debug_bounds("activity-bar")
             .expect("活动栏应保持可见");
         assert_eq!(bounds.size.width, px(expected_width), "width {width}");
+        for target in [
+            crate::NavTarget::Tool("container".into()),
+            crate::NavTarget::Settings,
+            crate::NavTarget::Home,
+            crate::NavTarget::Tool("dbclient".into()),
+            crate::NavTarget::Tool("api".into()),
+        ] {
+            visual.update(|_, cx| {
+                bar.update(cx, |bar, cx| bar.set_selected(target.clone(), cx));
+            });
+            visual.run_until_parked();
+            assert_eq!(
+                visual
+                    .debug_bounds("activity-bar")
+                    .expect("活动栏应可见")
+                    .size
+                    .width,
+                px(expected_width),
+                "切换页面不应改变侧栏宽度：{width}, {target:?}"
+            );
+        }
         let brand = visual
             .debug_bounds("activity-brand")
             .expect("品牌或标题行应渲染");
@@ -414,8 +442,8 @@ fn activity_bar_compact_workbench_layout_obeys_width_boundaries(cx: &mut TestApp
     });
     visual.run_until_parked();
     assert!(
-        visual.debug_bounds("activity-sidebar-footer").is_some(),
-        "1024px 首页保留完整文字侧栏，应显示页脚"
+        visual.debug_bounds("activity-sidebar-footer").is_none(),
+        "1024px 首页与工具页面共用图标栏"
     );
 }
 

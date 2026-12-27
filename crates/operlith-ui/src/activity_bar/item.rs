@@ -1,8 +1,10 @@
 //! 活动栏入口的显示配置、图标映射和按钮交互。
 
 use gpui_kit::component::{
-    ActiveTheme, Icon, IconName, Sizable as _, badge::Badge, button::ButtonVariants as _, h_flex,
-    v_flex,
+    ActiveTheme, Icon, IconName, Sizable as _,
+    badge::Badge,
+    button::{ButtonCustomVariant, ButtonVariants as _},
+    h_flex, v_flex,
 };
 use gpui_kit::{
     ClickEvent, Context, ParentElement, SharedString, Styled, Window, div, hsla, prelude::*, px,
@@ -320,10 +322,8 @@ pub(super) fn activity_item(
     };
     let mut button = crate::clickable_button(id.clone())
         .debug_selector(move || button_selector.clone())
-        .ghost()
-        // 行容器统一绘制 hover/active 底色，避免 Ghost 单独留下白色 hover 字色。
-        .bg(transparent)
-        .text_color(foreground)
+        // 行容器绘制悬停和选中底色，按钮保持可读的文字和图标颜色。
+        .custom(ButtonCustomVariant::new(cx).foreground(foreground))
         .child(button_content);
     button = button
         .tooltip(tooltip)

@@ -217,7 +217,7 @@ fn home_content_width(window_width: f32) -> f32 {
     let sidebar_width = if window_width <= crate::shell::SHELL_NARROW_BREAKPOINT {
         0.0
     } else {
-        crate::activity_bar::BAR_WIDTH
+        crate::activity_bar::sidebar_width(window_width)
     };
     (window_width - sidebar_width - home_content_padding(window_width) * 2.0).max(0.0)
 }
@@ -438,8 +438,10 @@ mod tests {
             (720.0, 2),
             (760.0, 3),
             (761.0, 2),
-            (900.0, 2),
+            (900.0, 3),
             (1024.0, 3),
+            (1100.0, 4),
+            (1101.0, 3),
             (1200.0, 4),
             (1440.0, 5),
             (1689.0, 6),
@@ -458,7 +460,7 @@ mod tests {
         assert_eq!(home_content_width(360.0), 336.0);
         assert_eq!(home_content_width(720.0), 672.0);
         assert_eq!(home_content_width(760.0), 712.0);
-        assert_eq!(home_content_width(761.0), 517.0);
+        assert_eq!(home_content_width(761.0), 651.0);
         assert_eq!(home_content_width(1440.0), 1196.0);
     }
 
