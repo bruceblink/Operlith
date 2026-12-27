@@ -22,6 +22,8 @@ impl Workbench {
             .child(section_label(
                 if home {
                     "RESOURCE DETAILS"
+                } else if self.state.page == Page::Connect {
+                    "CONNECTION DETAILS"
                 } else if self.state.page == Page::Activity {
                     "EVENT DETAILS"
                 } else if self.state.page == Page::Settings {
@@ -91,6 +93,25 @@ impl Workbench {
                     p,
                 ))
                 .child(detail_line("Persistence", "None", p));
+        } else if self.state.page == Page::Connect {
+            details = details
+                .child(title(
+                    if self.connection.alias.trim().is_empty() {
+                        "Unnamed fixture"
+                    } else {
+                        &self.connection.alias
+                    },
+                    15.0,
+                    p.ink,
+                ))
+                .child(connection_detail_line("Target", "Synthetic fixture", p))
+                .child(connection_detail_line(
+                    "Lifecycle",
+                    self.connection.stage(),
+                    p,
+                ))
+                .child(connection_detail_line("Credentials", "None", p))
+                .child(connection_detail_line("Network", "Disabled", p));
         } else if self.state.page == Page::Develop {
             details = details.child(title("Selected file", 15.0, p.ink));
             if let Some(file) = self.develop.selected() {
@@ -167,9 +188,12 @@ impl Workbench {
                 p.muted,
             )));
         } else {
-            for event in &self.state.activity {
+            for (index, event) in self.state.activity.iter().enumerate() {
                 events = events.child(
                     div()
+                        .when(index == 0, |row| {
+                            row.debug_selector(|| "home-latest-event".into())
+                        })
                         .w_full()
                         .px(px(12.0))
                         .py(px(8.0))
@@ -352,6 +376,43 @@ pub(super) fn card_heading(
         .border_color(p.line)
         .child(title(label, 16.0, p.ink))
         .when_some(count, |row, count| row.child(text(count, 13.0, p.muted)))
+}
+
+fn connection_detail_line(
+    label: &'static str,
+    value: &str,
+    p: Palette,
+) -> impl IntoElement + use<> {
+    h_flex()
+        .w_full()
+        .min_w_0()
+        .items_start()
+        .gap(px(8.0))
+        .py(px(5.0))
+        .border_b_1()
+        .border_color(p.line)
+        .child(
+            div()
+                .when(label == "Lifecycle", |label| {
+                    label.debug_selector(|| "home-connection-detail-lifecycle-label".into())
+                })
+                .flex_none()
+                .whitespace_nowrap()
+                .text_size(px(13.0))
+                .text_color(p.muted)
+                .child(label),
+        )
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_size(px(13.0))
+                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .text_color(p.ink)
+                .text_right()
+                .whitespace_normal()
+                .child(value.to_owned()),
+        )
 }
 
 fn detail_line(label: &'static str, value: &str, p: Palette) -> impl IntoElement + use<> {

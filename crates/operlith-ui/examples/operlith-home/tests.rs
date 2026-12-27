@@ -23,6 +23,9 @@ mod shell_tests;
 #[path = "develop_ui_tests.rs"]
 mod develop_ui_tests;
 
+#[path = "connection_ui_tests.rs"]
+mod connection_ui_tests;
+
 #[path = "settings_tests.rs"]
 mod settings_tests;
 

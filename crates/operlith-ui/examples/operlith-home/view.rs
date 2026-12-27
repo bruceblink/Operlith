@@ -10,9 +10,11 @@ use gpui_kit::{
 
 use super::{
     FocusSearch, OpenCommands, Page, Resource, TaskKey, Workbench,
+    connection::Session,
     develop::{File, Scope},
 };
 
+mod connect;
 mod content;
 mod develop;
 mod shell;
@@ -39,6 +41,8 @@ pub(super) struct Palette {
 fn color(hex: u32) -> Hsla {
     rgb(hex).into()
 }
+
+pub(super) const PRIMARY_BG: u32 = 0x006b58;
 
 impl Palette {
     pub(super) fn new(dark: bool) -> Self {
@@ -89,6 +93,11 @@ enum UiAction {
     DevelopFile(File),
     WrapDiff,
     ReviewDiff,
+    ConnectionLifecycle,
+    InspectConnection,
+    OpenConnection,
+    CloseConnection,
+    ToggleConnectionPlans,
 }
 
 impl Workbench {
@@ -139,7 +148,38 @@ impl Workbench {
                 }
                 cx.notify();
             }
+            UiAction::ConnectionLifecycle => {
+                self.connection_anchor.scroll_to(window, cx);
+                self.connection_focus.focus(window, cx);
+                self.state.status = Some("Synthetic session lifecycle selected".into());
+                cx.notify();
+            }
+            UiAction::InspectConnection => {
+                if self.connection.inspect() {
+                    self.connection_feedback("Inspected connection fixture", cx);
+                }
+            }
+            UiAction::OpenConnection => {
+                if self.connection.open() {
+                    self.connection_feedback("Opened synthetic session · no transport", cx);
+                }
+            }
+            UiAction::CloseConnection => {
+                if self.connection.close() {
+                    self.connection_feedback("Closed synthetic session · no transport", cx);
+                }
+            }
+            UiAction::ToggleConnectionPlans => {
+                self.connection.planned_open = !self.connection.planned_open;
+                cx.notify();
+            }
         }
+    }
+
+    fn connection_feedback(&mut self, message: &str, cx: &mut Context<Self>) {
+        self.state.status = Some(message.into());
+        self.state.record(format!("Connect · {message}"));
+        cx.notify();
     }
 }
 
@@ -220,7 +260,7 @@ fn navigation_style(p: Palette, cx: &gpui_kit::App) -> ButtonCustomVariant {
 
 fn primary_style(cx: &gpui_kit::App) -> ButtonCustomVariant {
     ButtonCustomVariant::new(cx)
-        .color(color(0x006b58))
+        .color(color(PRIMARY_BG))
         .foreground(color(0xffffff))
         .hover(color(0x005747))
         .hover_foreground(color(0xffffff))

@@ -1,6 +1,7 @@
 //! Operlith 首页原生预览。运行 `cargo run --locked --example operlith-home`。
 //! 使用进程内示例数据，关闭窗口即退出。
 
+mod connection;
 mod develop;
 mod palette;
 mod state;
@@ -19,7 +20,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     Action, App, AppContext as _, Bounds, Context, Entity, FocusHandle, KeyBinding, Menu, MenuItem,
-    ScrollHandle, TitlebarOptions, Window, WindowBounds, WindowOptions, point, px, size,
+    ScrollAnchor, ScrollHandle, TitlebarOptions, Window, WindowBounds, WindowOptions, point, px,
+    size,
 };
 use operlith_ui::{Mode, OperlithAssets, apply_theme};
 use schemars::JsonSchema;
@@ -43,6 +45,10 @@ struct CloseWindow;
 struct Workbench {
     state: HomeState,
     develop: develop::DevelopState,
+    connection: connection::ConnectionState,
+    connection_alias: Entity<InputState>,
+    connection_anchor: ScrollAnchor,
+    connection_focus: FocusHandle,
     search: Entity<InputState>,
     workspace_focus: FocusHandle,
     main_scroll: ScrollHandle,
@@ -75,14 +81,38 @@ impl Workbench {
             },
         )
         .detach();
+        let connection_alias = cx.new(|cx| {
+            InputState::new(window, cx)
+                .validate(|value, _| value.chars().count() <= connection::ALIAS_LIMIT)
+                .default_value(connection::DEFAULT_ALIAS)
+                .placeholder("Display name")
+        });
+        cx.subscribe_in(
+            &connection_alias,
+            window,
+            |this, input, event: &InputEvent, _, cx| {
+                if matches!(event, InputEvent::Change) {
+                    this.connection.edit(input.read(cx).value().as_ref());
+                    cx.notify();
+                }
+            },
+        )
+        .detach();
+        let resource_scroll: [ScrollHandle; 4] = std::array::from_fn(|_| ScrollHandle::new());
+        let connection_anchor =
+            ScrollAnchor::for_handle(resource_scroll[Resource::Connection.index()].clone());
         Self {
             state: HomeState::default(),
             develop: develop::DevelopState::default(),
+            connection: connection::ConnectionState::default(),
+            connection_alias,
+            connection_anchor,
+            connection_focus: cx.focus_handle().tab_stop(false),
             search,
             workspace_focus: cx.focus_handle().tab_stop(false),
             main_scroll: ScrollHandle::new(),
             diff_scroll: ScrollHandle::new(),
-            resource_scroll: std::array::from_fn(|_| ScrollHandle::new()),
+            resource_scroll,
             tab_focus: std::array::from_fn(|_| cx.focus_handle()),
             running: Default::default(),
         }
@@ -108,6 +138,9 @@ impl Workbench {
 
     fn finish_navigation(&mut self, previous: Page, window: &mut Window, cx: &mut Context<Self>) {
         let page = self.state.page;
+        if previous == Page::Connect && page != Page::Connect {
+            self.connection.planned_open = false;
+        }
         if previous == Page::Home && page != Page::Home {
             self.search
                 .update(cx, |input, cx| input.set_value("", window, cx));
@@ -126,6 +159,9 @@ impl Workbench {
     fn close_resource(&mut self, resource: Resource, window: &mut Window, cx: &mut Context<Self>) {
         let was_active = self.state.active == Some(resource);
         self.state.close_resource(resource);
+        if was_active && resource == Resource::Connection {
+            self.connection.planned_open = false;
+        }
         self.resource_scroll[resource.index()].set_offset(point(px(0.0), px(0.0)));
         if was_active && let Some(active) = self.state.active {
             self.tab_focus[active.index()].focus(window, cx);

@@ -222,6 +222,9 @@ impl Workbench {
             )
             .w_full()
             .min_h(px(37.0))
+            .when(resource == Resource::Connection, |button| {
+                button.h(px(if width <= 156.0 { 58.0 } else { 44.0 }))
+            })
             .px(px(6.0))
             .py(px(4.0))
             .justify_start()
@@ -247,16 +250,59 @@ impl Workbench {
                 },
             )
             .accessibility_label(resource.title())
-            .child(
+            .child(if resource == Resource::Connection {
+                h_flex()
+                    .w_full()
+                    .min_w_0()
+                    .items_center()
+                    .gap(px(6.0))
+                    .child(div().flex_none().child(icon(
+                        page_icon(resource.route()),
+                        16.0,
+                        p.accent,
+                    )))
+                    .child(
+                        div()
+                            .debug_selector(|| "home-connection-resource-name".into())
+                            .flex_1()
+                            .min_w_0()
+                            .child(text(resource.title(), 13.0, p.ink)),
+                    )
+                    .into_any_element()
+            } else {
                 h_flex()
                     .items_center()
                     .gap(px(6.0))
                     .child(icon(page_icon(resource.route()), 16.0, p.accent))
-                    .child(text(resource.title(), 13.0, p.ink)),
-            );
+                    .child(text(resource.title(), 13.0, p.ink))
+                    .into_any_element()
+            });
             panel = panel.child(item);
             if resource == Resource::Repo && self.state.page == Page::Develop {
                 panel = panel.child(self.develop_scopes(p, cx));
+            } else if resource == Resource::Connection && self.state.page == Page::Connect {
+                panel = panel.child(
+                    control(
+                        "home-connection-lifecycle",
+                        "Session lifecycle",
+                        UiAction::ConnectionLifecycle,
+                        p,
+                        cx,
+                    )
+                    .w_full()
+                    .min_h(px(36.0))
+                    .pl(px(16.0))
+                    .justify_start()
+                    .bg(p.canvas)
+                    .text_color(p.ink)
+                    .child(
+                        h_flex()
+                            .items_center()
+                            .gap(px(6.0))
+                            .child(icon(ACCESS_ICON, 15.0, p.muted))
+                            .child(text("Session lifecycle", 12.0, p.ink)),
+                    ),
+                );
             }
         }
         panel.child(div().mt(px(8.0)).child(text(
@@ -308,6 +354,8 @@ impl Render for Workbench {
             content.child(self.home_content(p, cx))
         } else if self.state.page == Page::Develop {
             content.child(self.develop_content(p, cx))
+        } else if self.state.page == Page::Connect {
+            content.child(self.connect_content(p, cx))
         } else {
             content.child(self.secondary_content(p, cx))
         };
