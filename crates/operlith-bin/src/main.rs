@@ -28,13 +28,12 @@ use std::io::IsTerminal;
 use std::process::ExitCode;
 use std::sync::Arc;
 
-#[cfg(any(target_os = "macos", target_os = "windows"))]
-use gpui_kit::WindowKind;
 use gpui_kit::component::Root;
 use gpui_kit::{
-    Action, App, KeyBinding, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions,
-    prelude::*, px, size,
+    Action, App, KeyBinding, Menu, MenuItem, TitlebarOptions, WindowOptions, prelude::*, px, size,
 };
+#[cfg(any(target_os = "macos", target_os = "windows"))]
+use gpui_kit::{WindowBounds, WindowKind};
 use operlith_app::{
     ApiService, ClipboardService, ConnectionService, ContainerService, DataSyncGate,
     DataSyncService, KafkaService, MongoService, MqttService, ObjectStorageService,
