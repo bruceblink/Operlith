@@ -67,6 +67,25 @@ impl WindowBoundsPref {
     const MAX_ABS_COORDINATE: f32 = 1_000_000.0;
     const MAX_SIZE: f32 = 1_000_000.0;
 
+    /// macOS 的窗口边框包含标题栏，创建窗口时尺寸使用内容区。
+    fn windowed(
+        bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
+        viewport: gpui_kit::Size<gpui_kit::Pixels>,
+    ) -> Self {
+        let size = if cfg!(target_os = "macos") {
+            viewport
+        } else {
+            bounds.size
+        };
+        Self {
+            x: f32::from(bounds.origin.x),
+            y: f32::from(bounds.origin.y),
+            w: f32::from(size.width),
+            h: f32::from(size.height),
+            maximized: false,
+        }
+    }
+
     pub fn parse(json: &str) -> Result<Self, String> {
         if json.len() > Self::MAX_PREF_BYTES {
             return Err(format!("窗口位置数据过大：{} bytes", json.len()));
@@ -210,7 +229,7 @@ impl Shell {
         self.bounds_gen = self.bounds_gen.wrapping_add(1);
         let generation = self.bounds_gen;
         let maximized = window.is_maximized();
-        let b = window.bounds();
+        let windowed = WindowBoundsPref::windowed(window.bounds(), window.viewport_size());
         cx.spawn(async move |this, cx| {
             cx.background_executor()
                 .timer(std::time::Duration::from_millis(600))
@@ -247,21 +266,12 @@ impl Shell {
                         p
                     }
                     None => WindowBoundsPref {
-                        x: f32::from(b.origin.x),
-                        y: f32::from(b.origin.y),
-                        w: f32::from(b.size.width),
-                        h: f32::from(b.size.height),
                         maximized: true,
+                        ..windowed
                     },
                 }
             } else {
-                WindowBoundsPref {
-                    x: f32::from(b.origin.x),
-                    y: f32::from(b.origin.y),
-                    w: f32::from(b.size.width),
-                    h: f32::from(b.size.height),
-                    maximized: false,
-                }
+                windowed
             };
             let json = match serde_json::to_string(&pref) {
                 Ok(json) => json,

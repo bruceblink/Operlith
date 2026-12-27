@@ -3,13 +3,10 @@
 use super::*;
 use operlith_ui::SystemSettings;
 
-// Keep the native window large enough for the monitor shell and its responsive
-// page content; smaller layouts remain covered by headless component tests.
-// Preserve Pulse's 960x640 content area after Operlith's 48px rail and 32px header.
-const MAIN_WINDOW_MIN_WIDTH: f32 = 1008.0;
-const MAIN_WINDOW_MIN_HEIGHT: f32 = 672.0;
-const MAIN_WINDOW_DEFAULT_WIDTH: f32 = 1200.0;
-const MAIN_WINDOW_DEFAULT_HEIGHT: f32 = MAIN_WINDOW_DEFAULT_WIDTH / operlith_ui::GOLDEN_RATIO;
+mod geometry;
+use geometry::{
+    MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH, default_window_bounds, restore_window_bounds,
+};
 
 /// 主窗口重建时复用的依赖。
 #[derive(Clone)]
@@ -133,7 +130,7 @@ pub(super) fn open_main_window(deps: AppDeps, cx: &mut App) {
         .get("last_tool")
         .filter(|tool| !tool.is_empty())
         .cloned();
-    // 恢复窗口尺寸；无记录则居中创建黄金分割比窗口。
+    // 恢复窗口尺寸。无记录时按可用桌面创建宽屏窗口。
     let saved_bounds = window_preferences
         .get(operlith_ui::WindowBoundsPref::PREF_KEY)
         .and_then(|json| match operlith_ui::WindowBoundsPref::parse(json) {
@@ -239,41 +236,12 @@ pub(super) fn open_main_window(deps: AppDeps, cx: &mut App) {
             }
         })
         .unwrap_or_default();
-    let fallback = Bounds::centered(
-        None,
-        size(
-            px(MAIN_WINDOW_DEFAULT_WIDTH),
-            px(MAIN_WINDOW_DEFAULT_HEIGHT),
-        ),
-        cx,
-    );
-    let window_bounds = match &saved_bounds {
-        Some(p) => {
-            let b = Bounds::new(
-                gpui_kit::point(px(p.x), px(p.y)),
-                size(
-                    px(p.w.max(MAIN_WINDOW_MIN_WIDTH)),
-                    px(p.h.max(MAIN_WINDOW_MIN_HEIGHT)),
-                ),
-            );
-            // 显示器移除后回退居中，避免窗口恢复到屏幕外。
-            let title_pt = gpui_kit::point(b.origin.x + b.size.width / 2.0, b.origin.y + px(16.0));
-            let on_screen = cx.displays().iter().any(|d| d.bounds().contains(&title_pt));
-            if !on_screen {
-                info!(
-                    operation = "window_bounds_load",
-                    reason = "off_screen",
-                    "saved window position is off-screen; falling back to centered"
-                );
-                WindowBounds::Windowed(fallback)
-            } else if p.maximized {
-                WindowBounds::Maximized(b)
-            } else {
-                WindowBounds::Windowed(b)
-            }
-        }
-        None => WindowBounds::Windowed(fallback),
-    };
+    let fallback = default_window_bounds(cx);
+    let window_bounds = restore_window_bounds(saved_bounds.as_ref(), fallback, |title_point| {
+        cx.displays()
+            .iter()
+            .any(|display| display.bounds().contains(&title_point))
+    });
 
     cx.spawn(async move |cx| {
         let result = cx.open_window(
@@ -521,10 +489,7 @@ pub(super) fn spawn_instance_activation(
 
 #[cfg(test)]
 mod tests {
-    use super::{
-        MAIN_WINDOW_DEFAULT_HEIGHT, MAIN_WINDOW_DEFAULT_WIDTH, MAIN_WINDOW_MIN_HEIGHT,
-        MAIN_WINDOW_MIN_WIDTH, quit_mode_for_window_close, should_keep_running_in_tray,
-    };
+    use super::{quit_mode_for_window_close, should_keep_running_in_tray};
     use operlith_ui::SystemSettings;
 
     #[test]
@@ -571,21 +536,6 @@ mod tests {
         assert_eq!(
             quit_mode_for_window_close(true, SystemSettings::default()),
             gpui_kit::QuitMode::Default
-        );
-    }
-
-    #[test]
-    fn main_window_minimum_matches_compact_ui_acceptance_size() {
-        assert_eq!(MAIN_WINDOW_MIN_WIDTH, 1008.0);
-        assert_eq!(MAIN_WINDOW_MIN_HEIGHT, 672.0);
-    }
-
-    #[test]
-    fn main_window_default_follows_the_golden_ratio() {
-        assert!(
-            (MAIN_WINDOW_DEFAULT_WIDTH / MAIN_WINDOW_DEFAULT_HEIGHT - operlith_ui::GOLDEN_RATIO)
-                .abs()
-                < 0.001
         );
     }
 }

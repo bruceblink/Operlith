@@ -32,7 +32,7 @@ use std::sync::Arc;
 use gpui_kit::WindowKind;
 use gpui_kit::component::Root;
 use gpui_kit::{
-    Action, App, Bounds, KeyBinding, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions,
+    Action, App, KeyBinding, Menu, MenuItem, TitlebarOptions, WindowBounds, WindowOptions,
     prelude::*, px, size,
 };
 use operlith_app::{

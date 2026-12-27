@@ -56,6 +56,39 @@ fn window_bounds_reject_invalid_values() {
     assert!(WindowBoundsPref::parse(&" ".repeat(WindowBoundsPref::MAX_PREF_BYTES + 1)).is_err());
 }
 
+#[cfg(target_os = "macos")]
+#[test]
+fn window_bounds_save_content_size_without_accumulating_native_titlebar() {
+    let mut content_height = 810.0;
+    for _ in 0..4 {
+        let frame = gpui_kit::Bounds::new(
+            gpui_kit::point(px(80.0), px(60.0)),
+            size(px(1440.0), px(content_height + 32.0)),
+        );
+        let pref = WindowBoundsPref::windowed(frame, size(px(1440.0), px(content_height)));
+        assert_eq!(
+            (pref.x, pref.y, pref.w, pref.h),
+            (80.0, 60.0, 1440.0, 810.0)
+        );
+        assert!(!pref.maximized);
+        content_height = pref.h;
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn window_bounds_preserve_custom_content_dimensions() {
+    let frame = gpui_kit::Bounds::new(
+        gpui_kit::point(px(-120.0), px(35.0)),
+        size(px(1300.0), px(932.0)),
+    );
+    let pref = WindowBoundsPref::windowed(frame, size(px(1300.0), px(900.0)));
+    assert_eq!(
+        (pref.x, pref.y, pref.w, pref.h),
+        (-120.0, 35.0, 1300.0, 900.0)
+    );
+}
+
 #[gpui_kit::test]
 fn standard_entry_view_is_created_only_after_activation(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
