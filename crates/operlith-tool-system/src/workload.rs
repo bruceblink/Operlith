@@ -167,15 +167,43 @@ impl Drop for ProcessSampler {
     }
 }
 
+/// Calculate age in the collector's monotonic clock, including delivery delay.
+fn sample_age_ms_at(
+    snapshot: Option<&Snapshot>,
+    accepted_clock: Option<(Instant, u64)>,
+    now: Instant,
+) -> Option<u64> {
+    let (accepted, collector_ms) = accepted_clock?;
+    let snapshot = snapshot?;
+    let elapsed =
+        u64::try_from(now.saturating_duration_since(accepted).as_millis()).unwrap_or(u64::MAX);
+    Some(
+        collector_ms
+            .saturating_add(elapsed)
+            .saturating_sub(snapshot.capture_finished_ns / 1_000_000),
+    )
+}
+
+fn sample_age_label(data: &Data) -> String {
+    sample_age_ms_at(
+        data.snapshot.as_deref(),
+        data.accepted_clock,
+        Instant::now(),
+    )
+    .map_or_else(
+        || "采样时间未知".into(),
+        |age| format!("距最近采样 {:.1} 秒", age as f64 / 1000.),
+    )
+}
+
 pub(crate) fn is_current(data: &Data) -> bool {
     if data.workload.is_some() {
-        return match (data.snapshot.as_ref(), data.accepted_clock) {
-            (Some(snapshot), Some((accepted, clock))) => {
-                let now = clock.saturating_add(accepted.elapsed().as_millis() as u64);
-                now.saturating_sub(snapshot.capture_finished_ns / 1_000_000) <= INTERVAL_MS * 2
-            }
-            _ => false,
-        };
+        return sample_age_ms_at(
+            data.snapshot.as_deref(),
+            data.accepted_clock,
+            Instant::now(),
+        )
+        .is_some_and(|age| age <= INTERVAL_MS * 2);
     }
     data.history
         .latest("cpu:host", "cpu:host/usage")
@@ -202,7 +230,8 @@ pub(crate) fn status(data: &Data, cx: &App) -> String {
             .as_ref()
             .map_or(size.count(), |sample| sample.processes.len());
         return format!(
-            "合成进程负载 · {count} 个进程 · 每 1 秒采样 · {freshness} · 上次构造 {rows} 行"
+            "合成进程负载 · {count} 个进程 · 每 1 秒采样 · {freshness} · {} · 上次构造 {rows} 行",
+            sample_age_label(data)
         );
     }
     let interval = match operlith_ui::monitor_settings(cx).refresh_rate {
@@ -219,12 +248,20 @@ pub(crate) fn status(data: &Data, cx: &App) -> String {
     } else {
         "数据准备中或更新延迟"
     };
+    let age = if data.snapshot.is_some() {
+        format!(" · {}", sample_age_label(data))
+    } else {
+        String::new()
+    };
     format!(
-        "{status} · {} 个可读取进程 · 每 {interval} 秒更新",
+        "{status} · {} 个可读取进程 · 每 {interval} 秒更新{age}",
         data.process_count()
     )
 }
 
+#[cfg(test)]
+#[path = "workload/freshness_tests.rs"]
+mod freshness_tests;
 #[cfg(test)]
 #[path = "workload_tests.rs"]
 mod tests;

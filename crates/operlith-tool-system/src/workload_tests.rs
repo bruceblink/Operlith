@@ -92,6 +92,15 @@ fn sampler_keeps_running_without_a_consumer_and_replaces_the_slot() {
 
 #[gpui_kit::test]
 fn visible_table_bounds_and_hidden_screen_use_the_same_samples(cx: &mut TestAppContext) {
+    check_visible_table(cx, ProcessWorkloadSize::OneThousand);
+}
+
+#[gpui_kit::test]
+fn ten_thousand_visible_rows_keep_selection_and_recover(cx: &mut TestAppContext) {
+    check_visible_table(cx, ProcessWorkloadSize::TenThousand);
+}
+
+fn check_visible_table(cx: &mut TestAppContext, size: ProcessWorkloadSize) {
     cx.update(gpui_kit::component::init);
     let mut application = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
@@ -99,7 +108,7 @@ fn visible_table_bounds_and_hidden_screen_use_the_same_samples(cx: &mut TestAppC
         application = Some(app.clone());
         gpui_kit::component::Root::new(app, window, cx)
     });
-    let app = application.test_unwrap();
+    let app = application.test_unwrap_msg("application");
     let screens = cx.read(|cx| app.read(cx).screens.clone());
     let workspace = cx.read(|cx| {
         screens
@@ -108,18 +117,14 @@ fn visible_table_bounds_and_hidden_screen_use_the_same_samples(cx: &mut TestAppC
             .borrow()
             .owner
             .clone()
-            .test_unwrap()
+            .test_unwrap_msg("workspace owner")
             .upgrade()
-            .test_unwrap()
+            .test_unwrap_msg("live workspace owner")
     });
     cx.update(|window, cx| {
         workspace.update(cx, |workspace, cx| {
-            workspace.shared.borrow_mut().workload = Some(ProcessWorkloadSize::OneThousand);
-            workspace.accept_snapshot(
-                snapshot(ProcessWorkloadSize::OneThousand, 1, 10_000_000_000),
-                window,
-                cx,
-            );
+            workspace.shared.borrow_mut().workload = Some(size);
+            workspace.accept_snapshot(snapshot(size, 1, 10_000_000_000), window, cx);
         });
         screens.update(cx, |screen, cx| {
             screen.select(Screen::Processes, window, cx)
@@ -128,14 +133,19 @@ fn visible_table_bounds_and_hidden_screen_use_the_same_samples(cx: &mut TestAppC
     cx.run_until_parked();
     native_tests::draw(cx);
     let panel = cx.read(|cx| screens.read(cx).processes.clone());
-    let row = cx.debug_bounds("process-row:0").test_unwrap();
+    let row = cx
+        .debug_bounds("process-row:0")
+        .test_unwrap_msg("initial row");
     cx.simulate_click(row.center(), Modifiers::default());
     native_tests::draw(cx);
-    let selected = cx.read(|cx| panel.read(cx).selected.clone()).test_unwrap();
+    let selected = cx
+        .read(|cx| panel.read(cx).selected.clone())
+        .test_unwrap_msg("selected initial row");
     cx.read(|cx| {
         let data = workspace.read(cx).shared.borrow();
         assert!(is_current(&data));
         assert!(status(&data, cx).contains("采样新鲜"));
+        assert!(status(&data, cx).contains("距最近采样"));
     });
     cx.update(|_, cx| {
         workspace.update(cx, |view, _| {
@@ -147,9 +157,10 @@ fn visible_table_bounds_and_hidden_screen_use_the_same_samples(cx: &mut TestAppC
         let data = workspace.read(cx).shared.borrow();
         assert!(!is_current(&data));
         assert!(status(&data, cx).contains("数据过期"));
+        assert!(status(&data, cx).contains("距最近采样 3."));
     });
     let (builds, rows) = cx.read(|cx| workspace.read(cx).shared.borrow().workload_rows.get());
-    assert!(builds > 0 && rows > 0 && rows < 1_000);
+    assert!(builds > 0 && rows > 0 && rows < size.count());
     cx.update(|window, cx| {
         screens.update(cx, |screen, cx| screen.select(Screen::Summary, window, cx));
     });
@@ -158,11 +169,7 @@ fn visible_table_bounds_and_hidden_screen_use_the_same_samples(cx: &mut TestAppC
     let hidden = cx.read(|cx| workspace.read(cx).shared.borrow().workload_rows.get());
     cx.update(|window, cx| {
         workspace.update(cx, |workspace, cx| {
-            workspace.accept_snapshot(
-                snapshot(ProcessWorkloadSize::OneThousand, 2, 11_000_000_000),
-                window,
-                cx,
-            );
+            workspace.accept_snapshot(snapshot(size, 2, 11_000_000_000), window, cx);
         });
     });
     cx.run_until_parked();
@@ -183,4 +190,30 @@ fn visible_table_bounds_and_hidden_screen_use_the_same_samples(cx: &mut TestAppC
         Some(selected)
     );
     assert!(cx.read(|cx| workspace.read(cx).shared.borrow().workload_rows.get().0) > hidden.0);
+    cx.read(|cx| {
+        let data = workspace.read(cx).shared.borrow();
+        assert!(is_current(&data));
+        assert!(status(&data, cx).contains("采样新鲜"));
+    });
+    let heading = cx
+        .debug_bounds("process-sort:2")
+        .test_unwrap_msg("sort heading");
+    cx.simulate_click(heading.center(), Modifiers::none());
+    native_tests::draw(cx);
+    cx.simulate_event(gpui_kit::ScrollEvent {
+        position: row.center(),
+        delta: gpui_kit::ScrollDelta::Pixels(gpui_kit::point(
+            gpui_kit::px(0.),
+            gpui_kit::px(-2_000_000.),
+        )),
+        modifiers: Modifiers::none(),
+        touch_phase: gpui_kit::TouchPhase::Moved,
+        source: gpui_kit::ScrollSource::Pointer,
+    });
+    native_tests::draw(cx);
+    let last_row = match size {
+        ProcessWorkloadSize::OneThousand => "process-row:999",
+        ProcessWorkloadSize::TenThousand => "process-row:9999",
+    };
+    assert!(cx.debug_bounds(last_row).is_some());
 }
