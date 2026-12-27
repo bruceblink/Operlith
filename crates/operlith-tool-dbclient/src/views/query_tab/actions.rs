@@ -28,6 +28,9 @@ impl QueryTab {
         action: &str,
         cx: &mut Context<Self>,
     ) -> bool {
+        if !self.guard_manual_transaction_work(action, cx) {
+            return false;
+        }
         let result = self.result.read(cx);
         if result.dml_busy() {
             self.pending_notification = Some(
@@ -423,6 +426,9 @@ impl QueryTab {
                         );
                     }
                     Ok(formatted) if formatted != source_sql => {
+                        if !this.guard_manual_transaction_work("格式化 SQL", cx) {
+                            return;
+                        }
                         this.clear_pager(cx);
                         this.invalidate_query_context(cx);
                         this.editor.update(cx, |state, cx| {
@@ -475,6 +481,9 @@ impl QueryTab {
 
     /// 停止客户端等待，并请求取消服务端查询。
     pub(super) fn handle_cancel(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.guard_manual_transaction_work("取消查询", cx) {
+            return;
+        }
         cancellation::handle_cancel(self, window, cx);
     }
 

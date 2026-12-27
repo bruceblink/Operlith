@@ -84,6 +84,7 @@ impl QueryTab {
                 result_handle.update(cx, |result, cx| {
                     result.set_pagination_total(total, cx);
                 });
+                cx.notify();
             });
         }));
     }
@@ -268,7 +269,7 @@ impl QueryTab {
         plan_seq: Option<u64>,
         cx: &mut Context<Self>,
     ) {
-        if self.transaction_busy {
+        if self.transaction_busy || !self.guard_manual_transaction_work("运行查询", cx) {
             return;
         }
         self.running = true;
@@ -315,6 +316,7 @@ impl QueryTab {
         let active_schema = self.active_schema.clone();
         let transaction_id = self.transaction.as_ref().map(|session| session.id.clone());
         let transaction_active = transaction_id.is_some();
+        let editor_sql_at_start = transaction_active.then(|| self.current_sql(cx));
         let transaction_writes = transaction_id.is_some()
             && operlith_infra_sql_shared::sql::is_write_statement(&sql_to_run);
         // 结果的可编辑目标必须绑定到“发起查询时”的表，不能在回包时读取用户后来点击的表。
@@ -409,6 +411,12 @@ impl QueryTab {
                         if transaction_writes {
                             this.mark_transaction_dirty(cx);
                         }
+                        // 编辑器草稿变化后，旧查询结果仍可查看，但不能绑定到新草稿。
+                        let request_pinned_target = request_pinned_target.clone().filter(|_| {
+                            editor_sql_at_start
+                                .as_ref()
+                                .is_none_or(|sql| this.current_sql(cx) == *sql)
+                        });
                         let target_for_result = request_pinned_target
                             .as_ref()
                             .map(|(s, t)| (Some(s.clone()), t.clone()));

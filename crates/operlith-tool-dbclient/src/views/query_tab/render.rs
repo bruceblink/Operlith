@@ -44,6 +44,7 @@ impl Render for QueryTab {
         let count_cancelable = self.count_cancel_handle.is_some();
         let has_connection = self.connection.is_some();
         let transaction_active = self.transaction.is_some();
+        let manual_work_pending = self.manual_transaction_work_pending();
         let transaction_dirty = self.transaction_is_dirty();
         let transaction_savepoints = self.transaction_savepoints();
         let latest_savepoint = transaction_savepoints
@@ -102,6 +103,34 @@ impl Render for QueryTab {
         let warning = theme.warning;
         let query_tab_entity = cx.entity();
         let compact_toolbar = is_compact_session_width(f32::from(window.viewport_size().width));
+        let transaction_status = if transaction_error {
+            "请回滚或重试"
+        } else if manual_work_pending && self.manual_transaction_count_pending() {
+            if transaction_dirty {
+                "统计中·未提交"
+            } else {
+                "统计中"
+            }
+        } else if manual_work_pending {
+            if transaction_dirty {
+                "执行中·未提交"
+            } else {
+                "事务执行中"
+            }
+        } else if transaction_dirty {
+            "未提交"
+        } else {
+            "已开启"
+        };
+        let transaction_status_help = if manual_work_pending {
+            "手动事务的查询或分页统计仍可能在执行，无法取消。请等待结果后再提交或回滚。"
+        } else if transaction_error {
+            "事务操作失败，请回滚或重试。"
+        } else if transaction_dirty {
+            "事务包含尚未提交的修改。"
+        } else {
+            "手动事务已开启。"
+        };
         let transaction_controls = if transaction_active {
             h_flex()
                 .id("sql-transaction-controls")
@@ -123,6 +152,7 @@ impl Render for QueryTab {
                         .disabled(
                             self.transaction_busy
                                 || running
+                                || manual_work_pending
                                 || dml_busy
                                 || pending_cell_edit_count > 0,
                         )
@@ -141,6 +171,7 @@ impl Render for QueryTab {
                         .disabled(
                             self.transaction_busy
                                 || running
+                                || manual_work_pending
                                 || dml_busy
                                 || pending_cell_edit_count > 0,
                         )
@@ -152,7 +183,7 @@ impl Render for QueryTab {
                     query_tab_entity.clone(),
                     TransactionSavepointState {
                         transaction_busy: self.transaction_busy,
-                        running,
+                        running: running || manual_work_pending,
                         dml_busy,
                         pending_cell_edits: pending_cell_edit_count > 0,
                         savepoint_count: transaction_savepoints.len(),
@@ -163,22 +194,22 @@ impl Render for QueryTab {
                 ))
                 .child(
                     div()
+                        .id("sql-transaction-status")
+                        .debug_selector(|| "sql-transaction-status".into())
                         .flex_none()
                         .text_xs()
                         .text_color(if transaction_error {
                             danger
-                        } else if transaction_dirty {
+                        } else if transaction_dirty || manual_work_pending {
                             warning
                         } else {
                             muted_fg
                         })
-                        .child(if transaction_error {
-                            "请回滚或重试"
-                        } else if transaction_dirty {
-                            "未提交"
-                        } else {
-                            "已开启"
-                        }),
+                        .tooltip(move |window, cx| {
+                            gpui_kit::component::tooltip::Tooltip::new(transaction_status_help)
+                                .build(window, cx)
+                        })
+                        .child(transaction_status),
                 )
                 .into_any_element()
         } else {

@@ -34,6 +34,9 @@ mod error_feedback_tests;
 #[path = "count_cancellation_tests.rs"]
 mod count_cancellation_tests;
 
+#[path = "transaction_running_tests.rs"]
+mod transaction_running_tests;
+
 #[cfg(unix)]
 #[path = "sqlite_permission_feedback_tests.rs"]
 mod sqlite_permission_feedback_tests;

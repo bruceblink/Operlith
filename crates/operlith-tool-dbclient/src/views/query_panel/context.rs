@@ -1,9 +1,34 @@
+use gpui_kit::component::notification::Notification;
 use gpui_kit::{Context, Window};
 use operlith_domain::entities::ConnectionConfig;
 
 use super::QueryPanel;
 
 impl QueryPanel {
+    /// 数据库和 Schema 属于整个面板，切换前检查各标签中尚未返回的手动事务。
+    fn guard_manual_transaction_context(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
+        if !self
+            .tabs
+            .iter()
+            .any(|tab| tab.read(cx).manual_transaction_work_pending())
+        {
+            return true;
+        }
+        operlith_ui::push_responsive_notification(
+            window,
+            Notification::warning(
+                "手动事务的查询或分页统计仍可能在执行。请等待结果后再切换连接或 Schema。",
+            )
+            .autohide(true),
+            cx,
+        );
+        false
+    }
+
     /// Counts local result changes and open transactions before a context switch.
     /// The caller uses this snapshot to avoid silently discarding state from any tab.
     fn pending_context_change_message(&self, cx: &gpui_kit::App) -> Option<String> {
@@ -38,6 +63,9 @@ impl QueryPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.guard_manual_transaction_context(window, cx) {
+            return;
+        }
         if self.connection.as_ref().map(|current| &current.id)
             != conn.as_ref().map(|current| &current.id)
         {
@@ -65,6 +93,9 @@ impl QueryPanel {
         if self.connection.as_ref() == conn.as_ref() {
             return;
         }
+        if !self.guard_manual_transaction_context(window, cx) {
+            return;
+        }
         if let Some(message) = self.pending_context_change_message(cx) {
             let entity = cx.entity();
             operlith_ui::open_confirm(
@@ -86,9 +117,17 @@ impl QueryPanel {
     }
 
     /// Applies a Schema change after the user has accepted the context reset.
-    fn set_active_schema_inner(&mut self, schema: Option<String>, cx: &mut Context<Self>) {
+    fn set_active_schema_inner(
+        &mut self,
+        schema: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> bool {
         if self.active_schema == schema {
-            return;
+            return true;
+        }
+        if !self.guard_manual_transaction_context(window, cx) {
+            return false;
         }
         self.active_schema = schema.clone();
         for tab in self.tabs.iter() {
@@ -96,6 +135,7 @@ impl QueryPanel {
         }
         self.schedule_draft_persist(cx);
         cx.notify();
+        true
     }
 
     /// Changes Schema after confirmation and optionally continues the original action.
@@ -116,6 +156,9 @@ impl QueryPanel {
             on_applied(self, window, cx);
             return true;
         }
+        if !self.guard_manual_transaction_context(window, cx) {
+            return false;
+        }
         if let Some(message) = self.pending_context_change_message(cx) {
             let entity = cx.entity();
             operlith_ui::open_confirm(
@@ -125,8 +168,9 @@ impl QueryPanel {
                 true,
                 move |window, app| {
                     entity.update(app, |this, cx| {
-                        this.set_active_schema_inner(normalized, cx);
-                        on_applied(this, window, cx);
+                        if this.set_active_schema_inner(normalized, window, cx) {
+                            on_applied(this, window, cx);
+                        }
                     });
                 },
                 window,
@@ -134,9 +178,12 @@ impl QueryPanel {
             );
             return false;
         }
-        self.set_active_schema_inner(normalized, cx);
-        on_applied(self, window, cx);
-        true
+        if self.set_active_schema_inner(normalized, window, cx) {
+            on_applied(self, window, cx);
+            true
+        } else {
+            false
+        }
     }
 
     /// Changes Schema atomically across tabs and returns whether it was applied.

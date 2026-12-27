@@ -5,7 +5,7 @@ use super::QueryTab;
 impl QueryTab {
     /// Cancels a query that no longer belongs to the active SQL context.
     pub(super) fn cancel_inflight_query(&mut self, cx: &mut Context<Self>) {
-        if !self.running {
+        if !self.running || self.manual_transaction_work_pending() {
             return;
         }
         let query_task = self.current_task.take();
@@ -51,6 +51,9 @@ impl QueryTab {
 
     /// 丢弃旧 COUNT 结果，并请求数据库取消仍在执行的统计。
     pub(super) fn cancel_total_count(&mut self, cx: &mut Context<Self>) {
+        if self.manual_transaction_count_pending() {
+            return;
+        }
         self.count_seq = self.count_seq.wrapping_add(1);
         let count_task = self.count_task.take();
         let Some(handle) = self.count_cancel_handle.take() else {

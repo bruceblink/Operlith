@@ -11,6 +11,7 @@ mod sql_utils;
 mod subscriptions;
 mod toolbar;
 mod transaction;
+mod transaction_running;
 
 pub(crate) use examples::sql_examples;
 
@@ -364,6 +365,9 @@ impl QueryTab {
 
     /// Updates the pinned table target and invalidates stale query/plan state.
     pub fn set_pinned_target(&mut self, target: Option<(String, String)>, cx: &mut Context<Self>) {
+        if !self.guard_manual_transaction_work("替换表目标", cx) {
+            return;
+        }
         self.pinned_target = target;
         self.invalidate_query_context(cx);
     }
@@ -512,6 +516,9 @@ impl QueryTab {
     }
 
     pub(super) fn clear_pager(&mut self, cx: &mut Context<Self>) {
+        if self.manual_transaction_work_pending() {
+            return;
+        }
         self.cancel_total_count(cx);
         self.pager = None;
         self.result
@@ -522,6 +529,9 @@ impl QueryTab {
     /// Completed results remain visible, while a running placeholder is cleared so the tab
     /// cannot stay blocked by a request that no longer belongs to the current SQL context.
     pub(super) fn invalidate_query_context(&mut self, cx: &mut Context<Self>) {
+        if !self.guard_manual_transaction_work("切换查询上下文", cx) {
+            return;
+        }
         self.cancel_inflight_query(cx);
         self.cancel_total_count(cx);
         self.run_seq = self.run_seq.wrapping_add(1);

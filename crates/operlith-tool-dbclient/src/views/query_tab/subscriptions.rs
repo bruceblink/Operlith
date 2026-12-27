@@ -47,7 +47,9 @@ pub(super) fn subscribe(
                     result.clear_editable_target(cx);
                 });
             }
-            this.invalidate_query_context(cx);
+            if !this.manual_transaction_work_pending() {
+                this.invalidate_query_context(cx);
+            }
             this.schedule_column_prefetch(cx);
             cx.emit(QueryTabEvent::DraftChanged);
         },
