@@ -40,7 +40,7 @@ impl ProcessActionState {
             Ok(ProcessActionOutcome::TerminationPending) => format!(
                 "已请求终止 {name}（PID {pid}），但进程仍在运行。再次操作前请先查看进程列表。"
             ),
-            Err(error) => error,
+            Err(error) => format!("{name}（PID {pid}）· {error}"),
         };
     }
 

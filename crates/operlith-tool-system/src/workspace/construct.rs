@@ -145,6 +145,7 @@ impl WorkspaceView {
             process_presentation_stale: None,
             process_widths: live::PROCESS_WIDTHS,
             allow_process_actions: live || owned_mode,
+            current_process_permissions_only: owned_mode,
             process_action: crate::panel::ProcessActionState::default(),
             snapshot: None,
             live: LiveState::default(),

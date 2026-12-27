@@ -76,7 +76,7 @@ pub(super) enum Failure {
 impl std::fmt::Display for Failure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::PermissionDenied => "Windows denied the requested process action.",
+            Self::PermissionDenied => "Windows 拒绝了进程操作。进程未被修改。",
             Self::Protected => "This process is protected from task actions.",
             Self::IdentityChanged => "The selected process identity changed. Select the process again.",
             Self::TargetExited => "The selected process has already exited.",
@@ -84,7 +84,7 @@ impl std::fmt::Display for Failure {
             Self::CloseRefused => "The application did not close. It may need a response or have declined the request. Check its window before choosing Force quit.",
             Self::Cancelled => "Windows authorization was cancelled. No helper action was started.",
             Self::InvalidRequest => "The Windows process-action request was invalid.",
-            Self::UnknownOutcome => "The process-action helper did not confirm an outcome. Check the process list before trying again.",
+            Self::UnknownOutcome => "进程操作结果尚未确认。请先查看进程列表。",
             Self::OperatingSystem { operation, code } => return write!(f,
                 "{operation} failed (Windows error {code}). Check the process list before trying again."),
         })
@@ -207,10 +207,13 @@ mod tests {
         for code in [0, 1, 11, 12, 13, 259, u32::MAX] {
             assert_eq!(decode_result(code), Err(Failure::UnknownOutcome));
         }
-        assert!(
-            Failure::UnknownOutcome
-                .to_string()
-                .contains("Check the process list")
+        assert_eq!(
+            Failure::UnknownOutcome.to_string(),
+            "进程操作结果尚未确认。请先查看进程列表。"
+        );
+        assert_eq!(
+            Failure::PermissionDenied.to_string(),
+            "Windows 拒绝了进程操作。进程未被修改。"
         );
         for outcome in [
             ProcessActionOutcome::ExitObserved,
@@ -221,6 +224,19 @@ mod tests {
                 decode_result(encode_result(Ok(outcome)) as u32),
                 Ok(outcome)
             );
+        }
+        for (failure, code) in [
+            (Failure::PermissionDenied, 23),
+            (Failure::Protected, 24),
+            (Failure::IdentityChanged, 25),
+            (Failure::TargetExited, 26),
+            (Failure::GracefulUnavailable, 27),
+            (Failure::CloseRefused, 28),
+            (Failure::InvalidRequest, 29),
+            (Failure::Cancelled, 30),
+        ] {
+            assert_eq!(encode_result(Err(failure.clone())), code);
+            assert_eq!(decode_result(code as u32), Err(failure));
         }
         assert_eq!(
             decode_result(encode_result(Err(Failure::OperatingSystem {

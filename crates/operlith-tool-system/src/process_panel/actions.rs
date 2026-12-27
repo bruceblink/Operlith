@@ -60,6 +60,7 @@ impl MonitorPanel {
         self.shared.borrow_mut().process_action.notice =
             format!("正在向 {name}（PID {}）发送请求…", identity.pid);
         let shared = self.shared.clone();
+        let current_permissions_only = self.shared.borrow().current_process_permissions_only;
         let after_sequence = self
             .shared
             .borrow()
@@ -69,8 +70,14 @@ impl MonitorPanel {
         cx.spawn(async move |weak, cx| {
             let pid = identity.pid;
             let tracked_identity = identity.clone();
+            let expected_name = name.clone();
             let result = smol::unblock(move || {
-                process_control::send_signal_with_authentication(&identity, signal)
+                if current_permissions_only {
+                    process_control::send_signal_checked(&identity, &expected_name, signal)
+                        .map(|()| process_control::ProcessActionOutcome::SignalSent)
+                } else {
+                    process_control::send_signal_with_authentication(&identity, signal)
+                }
             })
             .await;
             let track_exit = matches!(

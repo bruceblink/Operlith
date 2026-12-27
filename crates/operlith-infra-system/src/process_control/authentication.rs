@@ -169,13 +169,13 @@ pub fn helper_entry(arguments: impl IntoIterator<Item = OsString>) -> Option<i32
 fn helper_result(code: Option<i32>) -> Result<(), String> {
     match code {
         Some(0) => Ok(()),
-        Some(11) => Err("The operating system denied this action even with administrative permission. The process was not changed.".into()),
-        Some(12) => Err("The selected process exited, changed identity, or could not be safely signaled. The process was not changed.".into()),
-        Some(13) => Err("The authenticated process-action request was invalid. The process was not changed.".into()),
-        Some(126) => Err("Authentication was cancelled. The process was not changed.".into()),
-        Some(127) => Err("Authentication failed or no system authentication agent is available. The process was not changed.".into()),
-        Some(code) if code < 0 => Err(format!("macOS authentication failed (error {code}). The process was not changed.")),
-        _ => Err("The system process-action helper did not complete. Check the process list before trying again.".into()),
+        Some(11) => Err("操作系统在授权后仍拒绝此操作。进程未被修改。".into()),
+        Some(12) => Err("进程已退出、身份发生变化，或无法安全发送请求。进程未被修改。".into()),
+        Some(13) => Err("授权后的进程操作请求无效。进程未被修改。".into()),
+        Some(126) => Err("已取消系统授权。进程未被修改。".into()),
+        Some(127) => Err("系统授权失败或没有可用的授权程序。进程未被修改。".into()),
+        Some(code) if code < 0 => Err(format!("macOS 授权失败（错误 {code}）。进程未被修改。")),
+        _ => Err("操作结果尚未确认。请先查看进程列表。".into()),
     }
 }
 
@@ -231,7 +231,7 @@ fn authenticate(
 ) -> Result<(), String> {
     let executable = std::env::current_exe()
         .and_then(std::fs::canonicalize)
-        .map_err(|error| format!("Locate the process-action helper: {error}"))?;
+        .map_err(|error| format!("无法定位进程操作程序：{error}"))?;
     let mut command = authentication_command(&executable, identity, expected_name, signal);
     // No terminal password fallback and no inherited diagnostic streams.
     command.stdin(Stdio::null()).stderr(Stdio::null());
@@ -245,9 +245,9 @@ fn authenticate(
     {
         let output = command
             .output()
-            .map_err(|error| format!("Start system authentication: {error}"))?;
+            .map_err(|error| format!("无法启动系统授权：{error}"))?;
         if !output.status.success() {
-            return Err("System authentication did not complete. Check the process list before trying again.".into());
+            return Err("系统授权程序未返回结果。请先查看进程列表。".into());
         }
         helper_result(
             std::str::from_utf8(&output.stdout)
@@ -311,7 +311,6 @@ mod tests {
             assert_eq!(result, Err("cancelled".into()));
         }
     }
-
     #[test]
     fn invalid_identity_never_dispatches_or_authenticates() {
         for request in [
@@ -378,14 +377,14 @@ mod tests {
             assert!(helper_result(code).is_err());
         }
         let cancellation = helper_result(Some(126));
-        assert!(matches!(cancellation, Err(error) if error.contains("cancelled")));
+        assert!(matches!(cancellation, Err(error) if error.contains("取消")));
     }
 
     #[test]
     fn native_authentication_error_retains_only_its_numeric_context() {
         assert_eq!(
             helper_result(Some(-60007)),
-            Err("macOS authentication failed (error -60007). The process was not changed.".into())
+            Err("macOS 授权失败（错误 -60007）。进程未被修改。".into())
         );
     }
 

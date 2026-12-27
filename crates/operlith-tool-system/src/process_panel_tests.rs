@@ -311,7 +311,31 @@ fn completion_releases_busy_state_without_claiming_unobserved_exit() {
         Err("Unknown outcome; check the process list".into()),
     );
     assert!(!state.busy);
-    assert_eq!(state.notice, "Unknown outcome; check the process list");
+    assert_eq!(
+        state.notice,
+        "owned target（PID 4242）· Unknown outcome; check the process list"
+    );
+}
+
+#[test]
+fn denied_and_unknown_outcomes_identify_the_target_without_claiming_exit() {
+    use super::ProcessActionState;
+
+    for reason in [
+        "权限不足，系统拒绝了结束请求。",
+        "操作结果尚未确认。请先查看进程列表。",
+    ] {
+        let mut state = ProcessActionState {
+            busy: true,
+            ..Default::default()
+        };
+        state.finish_action("sleep", 4242, Err(reason.into()));
+        assert!(!state.busy);
+        assert!(state.pending_exit.is_none());
+        assert!(state.notice.contains("sleep（PID 4242）"));
+        assert!(state.notice.contains(reason));
+        assert!(!state.notice.contains("已退出"));
+    }
 }
 
 #[test]
@@ -407,7 +431,7 @@ fn recreated_process_panel_cannot_resubmit_an_inflight_action(cx: &mut TestAppCo
             assert!(!this.shared.borrow().process_action.busy);
             assert_eq!(
                 this.shared.borrow().process_action.notice,
-                "Authorization cancelled"
+                "original target（PID 4242）· Authorization cancelled"
             );
             assert!(this.process_state.confirmation.is_none());
         });

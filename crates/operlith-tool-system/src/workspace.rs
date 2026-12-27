@@ -42,6 +42,8 @@ pub(crate) struct Data {
     process_presentation_stale: Option<bool>,
     pub(crate) process_widths: [f32; 8],
     pub(crate) allow_process_actions: bool,
+    /// 自建进程验收仅使用当前权限，禁止启动系统授权程序。
+    pub(crate) current_process_permissions_only: bool,
     pub(crate) process_action: crate::panel::ProcessActionState,
     pub(crate) snapshot: Option<std::sync::Arc<Snapshot>>,
     pub(crate) live: LiveState,

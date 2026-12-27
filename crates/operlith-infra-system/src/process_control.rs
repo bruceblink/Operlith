@@ -99,7 +99,31 @@ pub fn send_signal_checked(
     if expected_name.is_empty() || expected_name.contains('/') || expected_name.contains('\\') {
         return Err("The selected process name is invalid".into());
     }
-    send(identity, Some(expected_name), signal).map_err(|error| error.to_string())
+    send(identity, Some(expected_name), signal).map_err(checked_action_error)
+}
+
+fn checked_action_error(error: ActionError) -> String {
+    match error {
+        ActionError::PermissionDenied => "权限不足，系统拒绝了结束请求。".into(),
+        other => other.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod checked_action_tests {
+    use super::*;
+
+    #[test]
+    fn permission_denial_explains_current_rights_without_claiming_success() {
+        assert_eq!(
+            checked_action_error(ActionError::PermissionDenied),
+            "权限不足，系统拒绝了结束请求。"
+        );
+        assert_eq!(
+            checked_action_error("identity changed".into()),
+            "identity changed"
+        );
+    }
 }
 
 /// Returns an exact identity plus its sysinfo-compatible Unix-second value.
