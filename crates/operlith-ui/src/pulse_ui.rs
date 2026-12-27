@@ -2,7 +2,9 @@
 
 mod pulse_home;
 mod pulse_navigation;
-pub use pulse_home::{pulse_entry_header, pulse_home_frame, pulse_home_panel, pulse_home_toolbar};
+pub use pulse_home::{
+    pulse_entry_header, pulse_home_frame, pulse_home_panel, pulse_home_toolbar, pulse_page_title,
+};
 pub use pulse_navigation::{PulseTab, pulse_device_selector, pulse_tabs};
 
 use gpui_kit::component::{ActiveTheme as _, Icon, IconName, h_flex, v_flex};
@@ -159,35 +161,6 @@ pub fn pulse_workbench_header(title: impl Into<SharedString>, cx: &gpui_kit::App
                 })
                 .child(title),
         )
-}
-
-/// 创建页面标题区域；返回可继续添加按钮或状态的 `Div`。
-pub fn pulse_page_title(
-    title: impl Into<SharedString>,
-    subtitle: Option<impl Into<SharedString>>,
-    cx: &gpui_kit::App,
-) -> Div {
-    let theme = cx.theme();
-    let muted = theme.muted_foreground;
-    let title = title.into();
-    v_flex()
-        .debug_selector(|| "pulse-page-title".into())
-        .w_full()
-        .min_w_0()
-        .gap(px(4.0))
-        .child(
-            pulse_display_heading(title, 22.0, cx)
-                .debug_selector(|| "pulse-page-title-text".into()),
-        )
-        .when_some(subtitle, |this, subtitle| {
-            this.child(
-                div()
-                    .debug_selector(|| "pulse-page-subtitle".into())
-                    .text_sm()
-                    .text_color(muted)
-                    .child(subtitle.into()),
-            )
-        })
 }
 
 /// 创建边界克制的主题面板，内容可继续组合 GPUI 子元素。

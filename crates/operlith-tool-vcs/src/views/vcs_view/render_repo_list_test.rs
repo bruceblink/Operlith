@@ -1,6 +1,38 @@
-use super::super::{add_vcs_window, inject_diff_session, mock_repo};
+use super::super::{ActiveView, add_vcs_window, inject_diff_session, mock_repo};
 use gpui_kit::{Bounds, Pixels, TestAppContext, px, size};
 use std::rc::Rc;
+
+/// 无打开仓库时隐藏重复管理标签，保留已打开仓库的切换入口。
+#[gpui_kit::test]
+fn manager_tabs_follow_open_repositories(cx: &mut TestAppContext) {
+    let (view, cx) = add_vcs_window(cx);
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("vcs-tabs").is_none());
+
+    view.update(cx, |view, cx| {
+        super::super::inject_diff_session(view);
+        view.show_repo_list(cx);
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("vcs-tabs").is_some());
+    assert!(cx.debug_bounds("vcs-repo-tabs-scroll").is_some());
+    let tab = cx.debug_bounds("vcs-repo-tab-0").expect("仓库标签应可见");
+    cx.simulate_click(tab.center(), gpui_kit::Modifiers::default());
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |view, _| {
+        matches!(view.active_view, ActiveView::Session)
+    }));
+    view.update(cx, |view, cx| view.show_repo_list(cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("vcs-tabs").is_some());
+
+    view.update(cx, |view, cx| {
+        view.open_repos.clear();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("vcs-tabs").is_none());
+}
 
 /// 清空无结果的仓库筛选后恢复列表，并允许继续输入。
 #[gpui_kit::test]

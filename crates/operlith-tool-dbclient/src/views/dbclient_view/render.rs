@@ -246,6 +246,7 @@ impl Render for DbClientView {
         let on_picker_active = matches!(self.center, CenterMode::ConnectionPicker);
 
         let mut tab_bar = h_flex()
+            .debug_selector(|| "dbclient-tab-bar".into())
             .w_full()
             .flex_none()
             .border_b_1()
@@ -255,6 +256,7 @@ impl Render for DbClientView {
         let picker_btn_active = on_picker_active;
         let mut picker_tab = h_flex()
             .id("picker-tab")
+            .debug_selector(|| "dbclient-picker-tab".into())
             .items_center()
             .gap_2()
             .px_3()
@@ -447,7 +449,8 @@ impl Render for DbClientView {
             .size_full()
             .bg(bg)
             .text_color(fg)
-            .child(tab_bar)
+            // 管理页没有会话时无需重复显示同名标签，标题从页面顶部开始。
+            .when(!self.sessions.is_empty(), |view| view.child(tab_bar))
             .when_some(session_context_header, |view, header| view.child(header))
             .child(div().flex_1().min_h_0().child(center_view))
     }
@@ -519,3 +522,7 @@ impl DbClientView {
 #[cfg(test)]
 #[path = "render_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "picker_heading_tests.rs"]
+mod picker_heading_tests;

@@ -15,8 +15,6 @@ pub(super) use super::render_manager_helpers::{
     platform_badge, profile_matches_query, secondary_column,
 };
 
-const CONTENT_MAX_W: f32 = 1080.0;
-
 fn session_status_label(state: operlith_domain::entities::SshSessionState) -> &'static str {
     session_state_text(state)
 }
@@ -120,7 +118,6 @@ impl SshView {
             Some(format!("{total} 个连接 · 终端与 SFTP")),
             cx,
         )
-        .max_w(px(CONTENT_MAX_W))
         .id("ssh-manager-page-title")
         .debug_selector(|| "ssh-manager-page-title".into());
 

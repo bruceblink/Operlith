@@ -1,20 +1,59 @@
 //! Shared entry surfaces. Callers own content, column schemas and domain actions.
 
+use gpui_kit::component::ActiveTheme as _;
 use gpui_kit::component::v_flex;
-use gpui_kit::{Div, Styled as _, px};
+use gpui_kit::{
+    Div, InteractiveElement as _, ParentElement as _, SharedString, Styled as _, div,
+    prelude::FluentBuilder as _, px, rems,
+};
 
-use super::{pulse_palette, pulse_panel};
+use super::{pulse_display_heading, pulse_palette, pulse_panel};
+use crate::workbench::{WORKBENCH_PAGE_BOTTOM, WORKBENCH_PAGE_INSET, WORKBENCH_PAGE_TOP};
 
-/// Center entry content while keeping the list viewport flexible and bounded.
+/// 创建工具页面的标题和说明，使用与可编辑标题相同的行高和间距。
+pub fn pulse_page_title(
+    title: impl Into<SharedString>,
+    subtitle: Option<impl Into<SharedString>>,
+    cx: &gpui_kit::App,
+) -> Div {
+    use crate::workbench::{
+        WORKBENCH_SUBTITLE_LINE_HEIGHT, WORKBENCH_TITLE_FONT_SIZE, WORKBENCH_TITLE_GAP,
+        WORKBENCH_TITLE_LINE_HEIGHT,
+    };
+
+    v_flex()
+        .debug_selector(|| "pulse-page-title".into())
+        .w_full()
+        .min_w_0()
+        .gap(px(WORKBENCH_TITLE_GAP))
+        .child(
+            pulse_display_heading(title, 22.0, cx)
+                .text_size(px(WORKBENCH_TITLE_FONT_SIZE))
+                .line_height(rems(WORKBENCH_TITLE_LINE_HEIGHT))
+                .debug_selector(|| "pulse-page-title-text".into()),
+        )
+        .when_some(subtitle, |this, subtitle| {
+            this.child(
+                div()
+                    .debug_selector(|| "pulse-page-subtitle".into())
+                    .text_sm()
+                    .line_height(rems(WORKBENCH_SUBTITLE_LINE_HEIGHT))
+                    .text_color(cx.theme().muted_foreground)
+                    .child(subtitle.into()),
+            )
+        })
+}
+
+/// Align entry content to the shared page inset and keep the list viewport flexible.
 pub fn pulse_home_frame(cx: &gpui_kit::App) -> Div {
     v_flex()
         .size_full()
         .min_h_0()
         .min_w_0()
-        .items_center()
-        .px(px(24.0))
-        .pt(px(22.0))
-        .pb(px(16.0))
+        .items_stretch()
+        .px(px(WORKBENCH_PAGE_INSET))
+        .pt(px(WORKBENCH_PAGE_TOP))
+        .pb(px(WORKBENCH_PAGE_BOTTOM))
         .gap(px(14.0))
         .bg(pulse_palette(cx).background)
 }
@@ -22,7 +61,6 @@ pub fn pulse_home_frame(cx: &gpui_kit::App) -> Div {
 /// Keep toolbar, headings, rows and all loading/error/empty states on one surface.
 pub fn pulse_home_panel(cx: &gpui_kit::App) -> Div {
     pulse_panel(cx)
-        .max_w(px(1080.0))
         .flex_1()
         .min_h_0()
         .p_0()
@@ -57,10 +95,7 @@ pub fn pulse_entry_header(cx: &gpui_kit::App) -> Div {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_kit::{
-        Context, InteractiveElement as _, IntoElement, ParentElement as _, Render, TestAppContext,
-        Window, div, size,
-    };
+    use gpui_kit::{Context, IntoElement, Render, TestAppContext, Window, div, size};
 
     struct Entry;
 
@@ -69,8 +104,7 @@ mod tests {
             pulse_home_frame(cx)
                 .child(
                     super::super::pulse_page_title("数据源管理", Some("连接与对象工作区"), cx)
-                        .debug_selector(|| "home-test-title".into())
-                        .max_w(px(1080.0)),
+                        .debug_selector(|| "home-test-title".into()),
                 )
                 .child(
                     pulse_home_panel(cx)
@@ -119,7 +153,12 @@ mod tests {
                     );
                     crate::apply_theme(mode, app);
                 });
-                for (width, height) in [(360.0, 640.0), (1024.0, 768.0), (1440.0, 900.0)] {
+                for (width, height) in [
+                    (360.0, 640.0),
+                    (1008.0, 672.0),
+                    (1024.0, 768.0),
+                    (1440.0, 900.0),
+                ] {
                     cx.simulate_resize(size(px(width), px(height)));
                     cx.run_until_parked();
                     let title = cx.debug_bounds("home-test-title");
@@ -133,6 +172,10 @@ mod tests {
                     if let (Some(title), Some(panel), Some(toolbar), Some(body)) =
                         (title, panel, toolbar, body)
                     {
+                        assert_eq!(title.left(), panel.left());
+                        assert_eq!(title.right(), panel.right());
+                        assert_eq!(panel.left(), px(WORKBENCH_PAGE_INSET));
+                        assert_eq!(panel.right(), px(width - WORKBENCH_PAGE_INSET));
                         assert!(title.bottom() <= panel.origin.y);
                         assert!(panel.right() <= px(width) && panel.bottom() <= px(height));
                         assert!(

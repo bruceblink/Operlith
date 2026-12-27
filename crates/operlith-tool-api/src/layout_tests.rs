@@ -5,6 +5,12 @@ use gpui_kit::{
     VisualTestContext, point, px, size,
 };
 
+#[path = "layout_heading_tests.rs"]
+mod heading_tests;
+
+#[path = "layout_body_tests.rs"]
+mod body_layout_tests;
+
 fn drag_api_divider_to_x(
     cx: &mut VisualTestContext,
     start: gpui_kit::Point<gpui_kit::Pixels>,
@@ -306,12 +312,18 @@ fn api_workbench_reflows_request_editor_and_response_at_supported_widths(cx: &mu
         (360.0, 640.0),
         (640.0, 800.0),
         (720.0, 768.0),
+        (1008.0, 672.0),
+        (946.0, 613.0),
+        (962.0, 709.0),
         (1024.0, 768.0),
         (1202.0, 812.0),
         (1440.0, 900.0),
     ] {
         visual_cx.simulate_resize(size(px(width), px(height)));
         visual_cx.run_until_parked();
+        if width >= 946.0 && height >= 613.0 {
+            heading_tests::assert_heading_geometry(visual_cx);
+        }
         let root = visual_cx
             .debug_bounds("api-root")
             .expect("API 根节点应渲染");

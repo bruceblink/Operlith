@@ -9,6 +9,8 @@ use gpui_kit::{
     prelude::FluentBuilder as _, px,
 };
 
+use crate::workbench::{WORKBENCH_PAGE_BOTTOM, WORKBENCH_PAGE_INSET, WORKBENCH_PAGE_TOP};
+
 /// 工作区任务的可见状态。调用方提供具体原因与可执行的恢复动作。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WorkbenchFeedback {
@@ -49,6 +51,10 @@ pub fn workbench_feedback(
 #[path = "workbench_feedback_tests.rs"]
 mod feedback_tests;
 
+#[cfg(test)]
+#[path = "workbench_heading_tests.rs"]
+mod heading_tests;
+
 /// 创建可在窄窗口换行的通用工具栏。调用方可补充对齐方式和内边距。
 pub fn responsive_toolbar() -> Div {
     h_flex()
@@ -67,13 +73,13 @@ pub fn workbench_header(cx: &gpui_kit::App) -> Div {
         .debug_selector(|| "workbench-header".into())
         .w_full()
         .min_w_0()
-        .min_h(px(crate::workbench::WORKBENCH_TOOLBAR_HEIGHT))
         .flex_none()
         .flex_wrap()
         .items_center()
         .gap(px(12.0))
-        .px(px(18.0))
-        .py(px(10.0))
+        .px(px(WORKBENCH_PAGE_INSET))
+        .pt(px(WORKBENCH_PAGE_TOP))
+        .pb(px(WORKBENCH_PAGE_BOTTOM))
         .border_b_1()
         .border_color(theme.border.opacity(0.72))
         .bg(theme.background)

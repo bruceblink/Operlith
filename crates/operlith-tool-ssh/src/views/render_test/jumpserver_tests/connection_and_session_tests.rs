@@ -24,6 +24,9 @@ fn connection_manager_renders_without_openssh_side_effects(cx: &mut TestAppConte
     let title = cx
         .debug_bounds("ssh-manager-page-title")
         .expect("SSH 管理页应显示公共页面标题");
+    let panel = cx
+        .debug_bounds("ssh-manager-list-panel")
+        .expect("SSH 管理页应显示连接面板");
     let toolbar = cx
         .debug_bounds("ssh-profile-toolbar")
         .expect("SSH 管理页应显示响应式工具栏");
@@ -67,10 +70,15 @@ fn connection_manager_renders_without_openssh_side_effects(cx: &mut TestAppConte
         toolbar.origin.x >= px(0.0) && toolbar.right() <= px(1200.0),
         "响应式工具栏不能越出窗口：{toolbar:?}"
     );
-    assert!(
-        row.size.width <= px(1080.0),
-        "连接行应遵守限宽：{:?}",
-        row.size
+    assert_eq!(panel.left(), px(24.0), "面板应使用页面左边距");
+    assert_eq!(panel.right(), px(1176.0), "面板应使用页面右边距");
+    assert_eq!(title.left(), panel.left(), "标题应与面板左缘对齐");
+    assert_eq!(title.right(), panel.right(), "标题应与面板右缘对齐");
+    assert_eq!(row.left(), panel.left() + px(1.0), "连接行应位于面板边框内");
+    assert_eq!(
+        row.right(),
+        panel.right() - px(1.0),
+        "连接行应位于面板边框内"
     );
     assert!(
         row.size.height <= px(48.0),

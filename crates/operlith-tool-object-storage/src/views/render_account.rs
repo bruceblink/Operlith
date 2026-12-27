@@ -14,8 +14,6 @@ use super::account_sort::{
 };
 use super::model::ObjectStorageView;
 
-const CONTENT_MAX_W: f32 = 1080.0;
-
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum AccountRowDensity {
     Full,
@@ -107,7 +105,6 @@ impl ObjectStorageView {
             )),
             cx,
         )
-        .max_w(px(CONTENT_MAX_W))
         .id("object-account-page-title")
         .debug_selector(|| "object-account-page-title".into());
 

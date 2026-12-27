@@ -56,7 +56,7 @@ pub(crate) use request_editor::request_from_view;
 
 const FIELD_BYTES: usize = 64 * 1024;
 /// API 页面外边距；拖动宽度计算也扣除此尺寸。
-const API_PAGE_INSET: f32 = 16.0;
+const API_PAGE_INSET: f32 = operlith_ui::workbench::WORKBENCH_PAGE_INSET;
 /// 工作台边框内侧留白；宽度计算另加 1px 外框。
 const API_WORKBENCH_INSET: f32 = 1.0;
 /// 请求集合栏保持紧凑宽度，同时给长名称留出可滚动空间。
@@ -73,7 +73,7 @@ const API_REQUEST_RESPONSE_DIVIDER_LINE_WIDTH: f32 = 2.0;
 /// 可用宽度低于此值时，gRPC 目标字段改用窄屏最小宽度。
 const API_REQUEST_TARGET_COMPACT_BREAKPOINT: f32 = 560.0;
 /// 短视口让工作台可以纵向滚动。
-const API_COMPACT_HEIGHT: f32 = 700.0;
+const API_COMPACT_HEIGHT: f32 = 560.0;
 const API_COMPACT_CONTENT_HEIGHT: f32 = 520.0;
 const API_RESPONSE_PREVIEW_BYTES: usize = 16 * 1024;
 

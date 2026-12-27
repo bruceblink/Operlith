@@ -253,7 +253,10 @@ impl Render for SshView {
                 this.close_active_terminal_or_workspace(window, cx);
                 cx.stop_propagation();
             }))
-            .child(self.render_tabs(window, cx))
+            .when(
+                !self.workspaces.is_empty() || self.view_mode != ViewMode::Manager,
+                |view| view.child(self.render_tabs(window, cx)),
+            )
             .child(div().flex_1().min_h_0().child(body))
     }
 }

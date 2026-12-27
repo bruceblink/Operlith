@@ -63,6 +63,7 @@ pub(super) fn render(
             .id("api-content")
             .debug_selector(|| "api-content".into())
             .flex_1()
+            .min_h_0()
             .min_w_0()
             .items_stretch()
             .on_mouse_move(cx.listener(|view, event: &MouseMoveEvent, window, cx| {
@@ -137,7 +138,8 @@ pub(super) fn render(
         .min_w_0()
         .min_h_0()
         .gap(px(14.0))
-        .p(px(API_PAGE_INSET))
+        .px(px(API_PAGE_INSET))
+        .pb(px(operlith_ui::workbench::WORKBENCH_PAGE_BOTTOM))
         .bg(theme.background)
         .when(compact_height, |root| {
             root.overflow_y_scroll()
@@ -151,7 +153,13 @@ pub(super) fn render(
         .when(compact && !view.collection_dialog_open, |root| {
             root.children(render_workspace_load_status(view, cx, &theme))
         })
-        .child(operlith_ui::workbench_panel(cx).p_0().child(content))
+        .child(
+            operlith_ui::workbench_panel(cx)
+                .p_0()
+                .flex_1()
+                .when(compact_height, |panel| panel.flex_none())
+                .child(content),
+        )
         .into_any_element()
 }
 

@@ -34,9 +34,18 @@ pub(super) fn render_http_body(
         .min_h_0()
         .min_w_0()
         .gap(px(5.0))
-        .child(Editor::new(&view.http_body).flex_1().min_h(px(180.0)))
+        .child(
+            v_flex()
+                .id("api-http-body-editor")
+                .debug_selector(|| "api-http-body-editor".into())
+                .flex_1()
+                .min_h(px(180.0))
+                .child(Editor::new(&view.http_body).flex_1().min_h_0()),
+        )
         .child(
             h_flex()
+                .id("api-http-body-options")
+                .debug_selector(|| "api-http-body-options".into())
                 .flex_wrap()
                 .items_center()
                 .gap(px(6.0))

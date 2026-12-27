@@ -50,8 +50,8 @@ pub(super) fn render(
                 .debug_selector(|| "api-request-editor".into())
                 .w_full()
                 .min_w_0()
-                .flex_1()
-                .min_h_0()
+                .flex_auto()
+                .flex_shrink_0()
                 .child(request_editor),
         );
     let pane = v_flex()

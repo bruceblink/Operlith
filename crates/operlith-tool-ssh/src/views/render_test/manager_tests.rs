@@ -1,5 +1,43 @@
 use super::*;
 
+/// 管理页没有打开工作区时不显示重复标签，打开工作区后保留管理标签。
+#[gpui_kit::test]
+fn manager_tabs_follow_open_workspaces(cx: &mut TestAppContext) {
+    let profile = profile();
+    let (view, cx) = add_ssh_window(cx, service(Vec::new(), None));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("ssh-workspace-tabs").is_none());
+
+    view.update(cx, |view, cx| {
+        let mut workspace =
+            super::super::model::SshWorkspace::placeholder(profile, "/home/alice".into());
+        workspace.connection_started = true;
+        view.workspaces.push(workspace);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("ssh-workspace-tabs").is_some());
+    let tab = cx
+        .debug_bounds("ssh-workspace-tab-0")
+        .expect("工作区标签应可见");
+    cx.simulate_click(tab.center(), gpui_kit::Modifiers::default());
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |view, _| view.view_mode),
+        ViewMode::Workspace
+    );
+    view.update(cx, |view, cx| view.show_manager(cx));
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("ssh-workspace-tabs").is_some());
+
+    view.update(cx, |view, cx| {
+        view.workspaces.clear();
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("ssh-workspace-tabs").is_none());
+}
+
 #[gpui_kit::test]
 fn manager_rows_show_connection_status_inside_supported_widths(cx: &mut TestAppContext) {
     let profile = profile();

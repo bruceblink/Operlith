@@ -12,6 +12,11 @@ use super::vcs_view::VcsView;
 
 impl VcsView {
     pub(super) fn render_tabs(&self, window: &Window, cx: &mut Context<Self>) -> AnyElement {
+        let on_list = matches!(self.active_view, ActiveView::RepoList);
+        // 没有打开仓库时，管理页无需显示重复的单个标签。
+        if on_list && self.open_repos.is_empty() {
+            return div().h_0().into_any_element();
+        }
         let theme = cx.theme();
         let fg = theme.foreground;
         let muted_fg = theme.muted_foreground;
@@ -19,7 +24,6 @@ impl VcsView {
         let tab_bar_bg = theme.tab_bar;
         let muted_bg = theme.muted;
         let accent = theme.accent;
-        let on_list = matches!(self.active_view, ActiveView::RepoList);
         let compact = f32::from(window.viewport_size().width) < 720.0;
         let title_limit = if compact { 16 } else { 28 };
         let title_width = if compact { 150.0 } else { 240.0 };
@@ -64,12 +68,13 @@ impl VcsView {
 
         let mut strip = h_flex()
             .id("vcs-repo-tabs-scroll")
+            .debug_selector(|| "vcs-repo-tabs-scroll".into())
             .flex_1()
             .min_w_0()
             .overflow_x_scroll()
             .track_scroll(&self.repos_scroll)
             .horizontal_scrollbar(&self.repos_scroll);
-        for repo in &self.open_repos {
+        for (index, repo) in self.open_repos.iter().enumerate() {
             let is_active = !on_list
                 && self
                     .repo
@@ -111,6 +116,7 @@ impl VcsView {
                 .child(
                     h_flex()
                         .id(label_id)
+                        .debug_selector(move || format!("vcs-repo-tab-{index}"))
                         .items_center()
                         .gap(px(6.0))
                         .px(px(12.0))

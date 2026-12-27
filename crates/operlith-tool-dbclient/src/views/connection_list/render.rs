@@ -56,7 +56,6 @@ impl Render for ConnectionListPanel {
         };
         let header = operlith_ui::pulse_ui::pulse_page_title("数据源管理", Some(count), cx)
             .id("connection-list-page-title")
-            .max_w(px(1080.0))
             .debug_selector(|| "connection-list-page-title".into());
         let toolbar = operlith_ui::workbench_toolbar(cx)
             .debug_selector(|| "connection-list-toolbar".into())
@@ -205,7 +204,6 @@ impl Render for ConnectionListPanel {
                     .id("connection-list-panel")
                     .debug_selector(|| "connection-list-panel".into())
                     .flex_1()
-                    .max_w(px(1080.0))
                     .min_h_0()
                     .p_0()
                     .overflow_hidden()

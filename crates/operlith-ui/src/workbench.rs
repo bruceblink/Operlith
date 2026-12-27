@@ -14,6 +14,17 @@ pub const WORKBENCH_NAV_MAX_WIDTH: f32 = 520.0;
 pub const WORKBENCH_COMPACT_BREAKPOINT: f32 = 720.0;
 /// 紧凑 IDE 工具栏的高度。
 pub const WORKBENCH_TOOLBAR_HEIGHT: f32 = 32.0;
+/// 工具页面标题和主体共用的水平留白。
+pub const WORKBENCH_PAGE_INSET: f32 = 24.0;
+/// 页面顶部和标题起点之间的距离。
+pub const WORKBENCH_PAGE_TOP: f32 = 22.0;
+/// 标题区底部留白。
+pub const WORKBENCH_PAGE_BOTTOM: f32 = 16.0;
+/// 工具页面标题的字号和行高。行高使用根字体单位以支持界面字号设置。
+pub const WORKBENCH_TITLE_FONT_SIZE: f32 = 22.0 * 0.86;
+pub const WORKBENCH_TITLE_LINE_HEIGHT: f32 = 1.625;
+pub const WORKBENCH_SUBTITLE_LINE_HEIGHT: f32 = 1.25;
+pub const WORKBENCH_TITLE_GAP: f32 = 4.0;
 /// 标签栏的高度。
 pub const WORKBENCH_TAB_HEIGHT: f32 = 30.0;
 /// 树行、结果行和状态行共用的密集行高基准。
