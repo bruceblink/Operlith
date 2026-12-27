@@ -1,6 +1,250 @@
 use super::*;
 use operlith_domain::entities::SshPortForward;
 
+fn record_review_source(service: &SshService, id: &TransferId, profile: &SshProfile, path: &Path) {
+    let source = futures::executor::block_on(transfer_review::UploadReviewSource::capture(
+        profile, profile, "/target", path,
+    ))
+    .unwrap();
+    service
+        .transfers
+        .state
+        .lock()
+        .reviews
+        .insert(id.clone(), source);
+}
+
+#[test]
+fn unknown_upload_requires_readback_before_retry_or_removal() {
+    use std::io::Write as _;
+
+    for (contents, matches_remote) in [
+        (b"preview".as_slice(), true),
+        (b"changed".as_slice(), false),
+    ] {
+        let mut source = tempfile::NamedTempFile::new().unwrap();
+        source.write_all(contents).unwrap();
+        let profile = SshProfile::new("test", "server.example");
+        let service = SshService::new(Arc::new(TerminalDriver), Arc::new(NoopStorage::default()));
+        futures::executor::block_on(service.save_profile(&profile)).unwrap();
+        let id = service
+            .enqueue_upload(&profile, source.path(), "/target")
+            .unwrap();
+        service.transfers.begin(&id).unwrap();
+        record_review_source(&service, &id, &profile, source.path());
+        service.transfers.finish(
+            &id,
+            &Err(DomainError::SftpCommitUnknown("结果未知".into())),
+            Vec::new(),
+        );
+        assert!(service.retry_transfer(&id).is_err());
+        service.clear_finished_transfers();
+        assert_eq!(service.transfer_tasks().len(), 1);
+        assert_eq!(
+            futures::executor::block_on(service.review_upload_commit(&id)).unwrap(),
+            matches_remote
+        );
+        let task = service.transfer_tasks().remove(0);
+        if matches_remote {
+            assert_eq!(task.status, TransferStatus::Completed);
+            assert!(service.retry_transfer(&id).is_err());
+        } else {
+            assert_eq!(task.commit_review, Some(SftpCommitReview::Different));
+            service.clear_finished_transfers();
+            assert_eq!(service.transfer_tasks().len(), 1);
+            assert!(service.retry_transfer(&id).is_ok());
+        }
+    }
+}
+
+#[test]
+fn failed_upload_review_keeps_retry_blocked() {
+    let source = tempfile::NamedTempFile::new().unwrap();
+    let path = source.path().to_path_buf();
+    let profile = SshProfile::new("test", "server.example");
+    let service = SshService::new(Arc::new(TerminalDriver), Arc::new(NoopStorage::default()));
+    futures::executor::block_on(service.save_profile(&profile)).unwrap();
+    let id = service.enqueue_upload(&profile, &path, "/target").unwrap();
+    service.transfers.begin(&id).unwrap();
+    record_review_source(&service, &id, &profile, &path);
+    service.transfers.finish(
+        &id,
+        &Err(DomainError::SftpCommitUnknown("结果未知".into())),
+        Vec::new(),
+    );
+    drop(source);
+    assert!(futures::executor::block_on(service.review_upload_commit(&id)).is_err());
+    assert_eq!(
+        service.transfer_tasks()[0].commit_review,
+        Some(SftpCommitReview::Required)
+    );
+    assert!(service.retry_transfer(&id).is_err());
+}
+
+#[test]
+fn changed_source_or_host_cannot_confirm_upload() {
+    for change_host in [false, true] {
+        let source = tempfile::NamedTempFile::new().unwrap();
+        let profile = SshProfile::new("test", "server.example");
+        let service = SshService::new(Arc::new(TerminalDriver), Arc::new(NoopStorage::default()));
+        futures::executor::block_on(service.save_profile(&profile)).unwrap();
+        let id = service
+            .enqueue_upload(&profile, source.path(), "/target")
+            .unwrap();
+        service.transfers.begin(&id).unwrap();
+        record_review_source(&service, &id, &profile, source.path());
+        service.transfers.finish(
+            &id,
+            &Err(DomainError::SftpCommitUnknown("结果未知".into())),
+            Vec::new(),
+        );
+        if change_host {
+            let mut changed = profile.clone();
+            changed.host = "other.example".into();
+            futures::executor::block_on(service.save_profile(&changed)).unwrap();
+        } else {
+            std::fs::write(source.path(), b"changed").unwrap();
+        }
+        assert!(futures::executor::block_on(service.review_upload_commit(&id)).is_err());
+        assert!(service.retry_transfer(&id).is_err());
+    }
+}
+
+#[test]
+fn remote_editor_rejects_changed_connection_before_read_or_save() {
+    let profile = SshProfile::new("server", "server.example");
+    let service = SshService::new(Arc::new(TerminalDriver), Arc::new(NoopStorage::default()));
+    futures::executor::block_on(service.save_profile(&profile)).unwrap();
+    let mut changed = profile.clone();
+    changed.host = "other.example".into();
+    futures::executor::block_on(service.save_profile(&changed)).unwrap();
+
+    assert!(matches!(
+        futures::executor::block_on(service.read_file_preview(&profile, "/readme.txt")),
+        Err(DomainError::Forbidden(_))
+    ));
+    assert!(matches!(
+        futures::executor::block_on(service.read_file_chunk(
+            &profile,
+            "/readme.txt",
+            RemoteFileChunkPosition::Tail
+        )),
+        Err(DomainError::Forbidden(_))
+    ));
+    assert!(matches!(
+        futures::executor::block_on(service.save_file(
+            &profile,
+            "/readme.txt",
+            b"preview",
+            b"draft"
+        )),
+        Err(DomainError::Forbidden(_))
+    ));
+}
+
+#[test]
+fn different_upload_retry_rejects_changed_source_or_host() {
+    for change_host in [false, true] {
+        let source = tempfile::NamedTempFile::new().unwrap();
+        std::fs::write(source.path(), b"original").unwrap();
+        let profile = SshProfile::new("test", "server.example");
+        let service = SshService::new(Arc::new(TerminalDriver), Arc::new(NoopStorage::default()));
+        futures::executor::block_on(service.save_profile(&profile)).unwrap();
+        let id = service
+            .enqueue_upload(&profile, source.path(), "/target")
+            .unwrap();
+        service.transfers.begin(&id).unwrap();
+        record_review_source(&service, &id, &profile, source.path());
+        service.transfers.finish(
+            &id,
+            &Err(DomainError::SftpCommitUnknown("结果未知".into())),
+            Vec::new(),
+        );
+        assert!(!futures::executor::block_on(service.review_upload_commit(&id)).unwrap());
+        let retry = service.retry_transfer(&id).unwrap();
+        if change_host {
+            let mut changed = profile.clone();
+            changed.host = "other.example".into();
+            // 模拟其他进程修改已保存配置，避免本进程主动取消排队任务。
+            futures::executor::block_on(service.storage.save_ssh_profile(&changed)).unwrap();
+        } else {
+            std::fs::write(source.path(), b"replacement").unwrap();
+        }
+        assert!(
+            futures::executor::block_on(
+                service.execute_transfer(&retry, OverwritePolicy::Overwrite)
+            )
+            .is_err()
+        );
+        assert_eq!(
+            service
+                .transfer_tasks()
+                .iter()
+                .find(|task| task.id == retry)
+                .unwrap()
+                .status,
+            TransferStatus::Failed
+        );
+        assert!(service.retry_transfer(&retry).is_err());
+    }
+}
+
+#[test]
+fn unknown_records_survive_clear_until_explicit_local_removal() {
+    let profile = SshProfile::new("test", "server.example");
+    let service = SshService::new(Arc::new(TerminalDriver), Arc::new(NoopStorage::default()));
+    let id = service
+        .enqueue_upload(&profile, Path::new("/tmp/source"), "/target")
+        .unwrap();
+    service.transfers.begin(&id).unwrap();
+    service.transfers.finish(
+        &id,
+        &Err(DomainError::SftpCommitUnknown("结果未知".into())),
+        Vec::new(),
+    );
+    service.clear_finished_transfers();
+    assert_eq!(service.transfer_tasks().len(), 1);
+    service.transfers.state.lock().tasks[0].commit_review = Some(SftpCommitReview::Checking);
+    assert!(service.remove_unknown_transfer(&id).is_err());
+    service.transfers.state.lock().tasks[0].commit_review = Some(SftpCommitReview::Required);
+    service.remove_unknown_transfer(&id).unwrap();
+    assert!(service.transfer_tasks().is_empty());
+    assert!(service.remove_unknown_transfer(&id).is_err());
+}
+
+#[test]
+fn unresolved_transfers_reserve_history_capacity() {
+    let store = TransferStore::new();
+    let profile_id = SshProfileId::new();
+    for index in 0..MAX_TRANSFER_HISTORY {
+        let id = store
+            .enqueue(TransferTask::new(
+                profile_id.clone(),
+                TransferDirection::Upload,
+                format!("/tmp/{index}"),
+                format!("/remote/{index}"),
+            ))
+            .unwrap();
+        store.begin(&id).unwrap();
+        store.finish(
+            &id,
+            &Err(DomainError::SftpCommitUnknown("未知".into())),
+            Vec::new(),
+        );
+    }
+    assert!(
+        store
+            .enqueue(TransferTask::new(
+                profile_id,
+                TransferDirection::Upload,
+                "/tmp/new",
+                "/remote/new"
+            ))
+            .is_err()
+    );
+    assert_eq!(store.state.lock().tasks.len(), MAX_TRANSFER_HISTORY);
+}
+
 #[test]
 fn transfer_store_enforces_queue_and_terminal_history_bounds() {
     let store = TransferStore::new();

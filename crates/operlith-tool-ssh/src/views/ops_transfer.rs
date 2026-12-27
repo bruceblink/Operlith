@@ -301,6 +301,24 @@ impl SshView {
         }
     }
 
+    pub(super) fn review_upload_commit(&mut self, id: TransferId, cx: &mut Context<Self>) {
+        let service = self.service.clone();
+        self.notice = Some(Notice::info("正在回读远程目标…"));
+        cx.notify();
+        cx.spawn(async move |this, cx| {
+            let result = service.review_upload_commit(&id).await;
+            let _ = this.update(cx, |this, cx| {
+                this.notice = Some(match result {
+                    Ok(true) => Notice::info("回读内容与当前本地文件一致，请检查备份提示"),
+                    Ok(false) => Notice::info("回读内容不同或目标不存在，请检查备份后决定是否重试"),
+                    Err(error) => Notice::error(format!("回读失败，仍禁止重试：{error}")),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
     pub(super) fn retry_transfer(
         &mut self,
         id: TransferId,
@@ -363,6 +381,46 @@ impl SshView {
             move |_window, app| {
                 entity.update(app, |this, cx| {
                     this.retry_transfer(id, OverwritePolicy::Overwrite, cx)
+                });
+            },
+            window,
+            cx,
+        );
+    }
+
+    pub(super) fn confirm_remove_unknown_transfer(
+        &mut self,
+        id: TransferId,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let Some(task) = self
+            .service
+            .transfer_tasks()
+            .into_iter()
+            .find(|task| task.id == id)
+        else {
+            return;
+        };
+        let message = format!(
+            "仅移除此设备上的传输记录。远程目标、临时文件和备份不会删除，提交结果仍需手动确认。\n本地源：{}\n远程目标：{}\n{}",
+            task.local_path,
+            task.remote_path,
+            task.error.as_deref().unwrap_or_default()
+        );
+        let entity = cx.entity();
+        operlith_ui::open_confirm(
+            "移除未知结果记录？",
+            message,
+            "移除记录",
+            true,
+            move |_window, app| {
+                entity.update(app, |this, cx| {
+                    this.notice = Some(match this.service.remove_unknown_transfer(&id) {
+                        Ok(()) => Notice::info("本地记录已移除，远程文件未改动"),
+                        Err(error) => Notice::error(format!("移除失败：{error}")),
+                    });
+                    cx.notify();
                 });
             },
             window,

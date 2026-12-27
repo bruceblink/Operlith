@@ -1,6 +1,28 @@
 use super::*;
 
 impl SshService {
+    /// 打开编辑器前取得含模块设置的连接快照。
+    pub async fn editor_profile(&self, workspace: &SshProfile) -> Result<SshProfile> {
+        let current = self.current_profile(&workspace.id).await?;
+        if current != self.apply_module_settings(workspace) {
+            return Err(DomainError::Forbidden(
+                "SSH 配置已变化，请刷新工作区".into(),
+            ));
+        }
+        Ok(current)
+    }
+
+    // 编辑器必须继续使用打开时的连接，配置变化后应重新打开文件。
+    async fn current_editor_profile(&self, opened: &SshProfile) -> Result<SshProfile> {
+        let current = self.current_profile(&opened.id).await?;
+        if current != *opened {
+            return Err(DomainError::Forbidden(
+                "SSH 配置已变化，请重新打开文件；草稿仍保留在编辑器中".into(),
+            ));
+        }
+        Ok(current)
+    }
+
     pub async fn bootstrap_directory(
         &self,
         profile_id: &SshProfileId,
@@ -127,7 +149,7 @@ impl SshService {
         profile: &SshProfile,
         path: &str,
     ) -> Result<RemoteFilePreview> {
-        let profile = self.current_profile(&profile.id).await?;
+        let profile = self.current_editor_profile(profile).await?;
         validate_remote_path(path).map_err(DomainError::InvalidConfig)?;
         let capabilities = self.capabilities_for_profile(&profile, false).await?;
         let path = resolved_remote_path(&capabilities, path)?;
@@ -167,7 +189,7 @@ impl SshService {
         path: &str,
         position: RemoteFileChunkPosition,
     ) -> Result<RemoteFileChunk> {
-        let profile = self.current_profile(&profile.id).await?;
+        let profile = self.current_editor_profile(profile).await?;
         validate_remote_path(path).map_err(DomainError::InvalidConfig)?;
         let capabilities = self.capabilities_for_profile(&profile, false).await?;
         let path = resolved_remote_path(&capabilities, path)?;
@@ -209,7 +231,7 @@ impl SshService {
         expected: &[u8],
         contents: &[u8],
     ) -> Result<()> {
-        let profile = self.current_profile(&profile.id).await?;
+        let profile = self.current_editor_profile(profile).await?;
         ensure_sftp_writable(&profile)?;
         let capabilities = self.capabilities_for_profile(&profile, false).await?;
         ensure_remote_write_platform(&profile, &capabilities)?;

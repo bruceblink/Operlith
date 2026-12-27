@@ -9,7 +9,8 @@ use gpui_kit::{
     Window, div, prelude::*, px, relative,
 };
 use operlith_domain::entities::{
-    OverwritePolicy, TransferDirection, TransferStatus, TransferTask, format_bytes,
+    OverwritePolicy, SftpCommitReview, TransferDirection, TransferStatus, TransferTask,
+    format_bytes,
 };
 
 use super::SshView;
@@ -41,7 +42,11 @@ impl SshView {
         let write_available = workspace.remote_write_available();
         let mut rows = v_flex().w_full();
         for task in &tasks {
-            let can_retry = task.direction != TransferDirection::Upload || write_available;
+            let can_retry = (task.direction != TransferDirection::Upload || write_available)
+                && !matches!(
+                    task.commit_review,
+                    Some(SftpCommitReview::Required | SftpCommitReview::Checking)
+                );
             rows = rows.child(transfer_row(task.clone(), can_retry, cx));
         }
         v_flex()
@@ -174,6 +179,14 @@ fn transfer_row(
                             .child(error.lines().next().unwrap_or_default().to_owned()),
                     )
                 })
+                .when(
+                    task.commit_review == Some(SftpCommitReview::Different),
+                    |row| {
+                        row.child(div().text_xs().text_color(cx.theme().warning).child(
+                            "回读内容与当前本地文件不同或目标不存在。请检查备份后决定是否重试。",
+                        ))
+                    },
+                )
                 .when(!task.warnings.is_empty(), |row| {
                     row.child(
                         div()
@@ -207,6 +220,43 @@ fn transfer_row(
                 }),
             )
         })
+        .when(task.commit_review.is_some(), |row| {
+            let review_id = id.clone();
+            row.child(
+                operlith_ui::clickable_button(SharedString::from(format!(
+                    "review-ssh-transfer-{id}"
+                )))
+                .outline()
+                .xsmall()
+                .label("回读目标")
+                .disabled(task.commit_review == Some(SftpCommitReview::Checking))
+                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                    this.review_upload_commit(review_id.clone(), cx);
+                })),
+            )
+        })
+        .when(
+            matches!(
+                task.commit_review,
+                Some(SftpCommitReview::Required | SftpCommitReview::Different)
+            ),
+            |row| {
+                let remove_id = id.clone();
+                row.child(
+                    operlith_ui::clickable_button(SharedString::from(format!(
+                        "remove-unknown-ssh-transfer-{id}"
+                    )))
+                    .outline()
+                    .xsmall()
+                    .label("移除记录")
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, window, cx| {
+                            this.confirm_remove_unknown_transfer(remove_id.clone(), window, cx);
+                        },
+                    )),
+                )
+            },
+        )
         .when(!task.status.is_terminal(), |row| {
             row.child(
                 operlith_ui::clickable_button(SharedString::from(format!(

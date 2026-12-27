@@ -178,6 +178,7 @@ impl TransferEngine {
         }
         let outcome = match commit_remote(&session, &temporary, &remote_path, true).await {
             Ok(outcome) => outcome,
+            Err(error @ DomainError::SftpCommitUnknown(_)) => return Err(error),
             Err(error) => {
                 cleanup_remote(&session, &temporary).await;
                 return Err(error);
@@ -293,6 +294,7 @@ impl TransferEngine {
 
         let outcome = match commit_remote(&session, &temporary, &remote_path, existed).await {
             Ok(outcome) => outcome,
+            Err(error @ DomainError::SftpCommitUnknown(_)) => return Err(error.into()),
             Err(error) => {
                 cleanup_remote(&session, &temporary).await;
                 return Err(error.into());

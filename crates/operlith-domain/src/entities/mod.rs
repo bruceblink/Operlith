@@ -270,12 +270,12 @@ pub use ssh::{
     MAX_SSH_PROFILE_NAME_BYTES, MAX_SSH_PROFILES, MAX_SSH_TERMINALS_PER_WORKSPACE,
     MAX_SSH_USERNAME_BYTES, MAX_SSH_WORKSPACES, MAX_TRANSFER_HISTORY, OverwritePolicy,
     RemoteDirectory, RemoteEntry, RemoteEntryKind, RemoteFileChunk, RemoteFileChunkPosition,
-    RemoteFilePreview, SshAuthMode, SshCapability, SshLaunchCommand, SshModuleSettings,
-    SshPathFavorites, SshPortForward, SshPortForwardDirection, SshProfile, SshProfileId,
-    SshProfileOrigin, SshProgressFn, SshSessionState, SshTransferOutcome, SshWorkspacePreference,
-    SshWorkspaceState, TRANSFER_BUFFER_BYTES, TransferCancellation, TransferDirection, TransferId,
-    TransferStatus, TransferTask, join_remote_path, parent_remote_path,
-    validate_local_transfer_path, validate_remote_name, validate_remote_path,
+    RemoteFilePreview, SftpCommitReview, SshAuthMode, SshCapability, SshLaunchCommand,
+    SshModuleSettings, SshPathFavorites, SshPortForward, SshPortForwardDirection, SshProfile,
+    SshProfileId, SshProfileOrigin, SshProgressFn, SshSessionState, SshTransferOutcome,
+    SshWorkspacePreference, SshWorkspaceState, TRANSFER_BUFFER_BYTES, TransferCancellation,
+    TransferDirection, TransferId, TransferStatus, TransferTask, join_remote_path,
+    parent_remote_path, validate_local_transfer_path, validate_remote_name, validate_remote_path,
 };
 pub use ssh_diagnostic::{
     DEFAULT_DIAGNOSTIC_TIMEOUT_SECONDS, DiagnosticCancellation, DiagnosticErrorCode,

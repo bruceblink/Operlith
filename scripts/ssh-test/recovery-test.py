@@ -276,6 +276,25 @@ def run(arguments):
             stop_child(child)
 
 
+def preview(binary):
+    """启动一个隔离的原生编辑器；仅测试服务中创建可写样例。"""
+    executable = Path(binary).resolve(strict=True)
+    with isolated_service() as (_, root, env):
+        address = ["-p", env["OPERLITH_TEST_SSH_PORT"], "operlith@127.0.0.1"]
+        checked([str(root / "ssh"), *address,
+                 "printf 'original preview content\\n' > " + REMOTE_ROOT + "/edit-review.txt"])
+        env["HOME"] = str(root / "home")
+        env["TMPDIR"] = str(root / "tmp")
+        (root / "home").mkdir()
+        (root / "tmp").mkdir()
+        child = subprocess.Popen([str(executable), "sftp-unknown", "light", "1200", "800"],
+                                 env=env, start_new_session=True)
+        try:
+            return child.wait()
+        finally:
+            stop_child(child)
+
+
 def main():
     args = sys.argv[1:]
     if args[:1] == ["serve"]:
@@ -288,10 +307,12 @@ def main():
             print(json.dumps(control(root, args[0])))
     elif not args or args == ["run"]:
         return run([])
+    elif len(args) == 2 and args[0] == "preview":
+        return preview(args[1])
     elif args[:2] == ["run", "--"] and len(args) > 2 and args[2] == "cargo":
         return run(args[2:])
     else:
-        raise SystemExit("usage: recovery-test.py [run [-- cargo ...]]")
+        raise SystemExit("usage: recovery-test.py [run [-- cargo ...] | preview /path/to/ui-preview]")
     return 0
 
 

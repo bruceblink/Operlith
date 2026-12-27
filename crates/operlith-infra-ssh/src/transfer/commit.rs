@@ -79,24 +79,36 @@ where
     F: RemoteCommitFileSystem + ?Sized,
 {
     if !target_existed {
-        return file_system
+        file_system
             .rename(temporary.to_string(), target.to_string())
             .await
-            .map(|_| SshTransferOutcome::default())
-            .map_err(|error| map_sftp_error("提交远程上传文件", error));
+            .map_err(|error| commit_error("提交远程上传文件", error, target, temporary, None))?;
+        return Ok(SshTransferOutcome::default());
     }
     let backup = remote_sibling(target, "operlith-backup")?;
     file_system
         .rename(target.to_string(), backup.clone())
         .await
-        .map_err(|error| map_sftp_error("暂存被覆盖的远程文件", error))?;
+        .map_err(|error| {
+            commit_error(
+                "暂存被覆盖的远程文件",
+                error,
+                target,
+                temporary,
+                Some(&backup),
+            )
+        })?;
     let backup_metadata = file_system.lstat(backup.clone()).await;
     if !matches!(backup_metadata, Ok(ref metadata) if metadata.is_regular()) {
         let rollback = file_system.rename(backup.clone(), target.to_string()).await;
         return match (backup_metadata, rollback) {
-            (_, Err(rollback_error)) => Err(DomainError::Other(format!(
-                "远程目标类型发生变化且恢复原目标失败：{rollback_error}"
-            ))),
+            (_, Err(rollback_error)) => Err(recovery_required(
+                "恢复远程原目标",
+                rollback_error,
+                target,
+                temporary,
+                Some(&backup),
+            )),
             (Err(error), Ok(_)) => Err(map_sftp_error("再次确认远程覆盖目标", error)),
             (Ok(_), Ok(_)) => Err(DomainError::Forbidden(
                 "远程覆盖目标已不再是普通文件；已恢复原目标".into(),
@@ -107,13 +119,23 @@ where
         .rename(temporary.to_string(), target.to_string())
         .await
     {
+        let error = commit_error("提交远程上传文件", error, target, temporary, Some(&backup));
+        if matches!(error, DomainError::SftpCommitUnknown(_)) {
+            return Err(error);
+        }
         let rollback = file_system.rename(backup.clone(), target.to_string()).await;
-        cleanup_remote_with_file_system(file_system, temporary).await;
         return match rollback {
-            Ok(_) => Err(map_sftp_error("提交远程上传文件", error)),
-            Err(rollback_error) => Err(DomainError::Other(format!(
-                "提交远程上传文件失败且恢复原文件也失败：{error}；{rollback_error}"
-            ))),
+            Ok(_) => {
+                cleanup_remote_with_file_system(file_system, temporary).await;
+                Err(error)
+            }
+            Err(rollback_error) => Err(recovery_required(
+                "恢复远程原目标",
+                rollback_error,
+                target,
+                temporary,
+                Some(&backup),
+            )),
         };
     }
     match file_system.remove(backup.clone()).await {
@@ -133,6 +155,50 @@ where
             })
         }
     }
+}
+
+/// 只有收到明确的服务端拒绝才能安全重试。连接异常时保留所有路径供回读核查。
+fn commit_error(
+    operation: &str,
+    error: SftpError,
+    target: &str,
+    temporary: &str,
+    backup: Option<&str>,
+) -> DomainError {
+    let error = map_sftp_error(operation, error);
+    if matches!(error, DomainError::ConnectionFailed(_)) {
+        recovery_message(target, temporary, backup, &error.to_string())
+    } else {
+        error
+    }
+}
+
+fn recovery_required(
+    operation: &str,
+    error: SftpError,
+    target: &str,
+    temporary: &str,
+    backup: Option<&str>,
+) -> DomainError {
+    recovery_message(
+        target,
+        temporary,
+        backup,
+        &map_sftp_error(operation, error).to_string(),
+    )
+}
+
+fn recovery_message(
+    target: &str,
+    temporary: &str,
+    backup: Option<&str>,
+    error: &str,
+) -> DomainError {
+    let backup = backup.unwrap_or("无");
+    // 路径不允许控制字符。固定换行后的整段供编辑器保留，路径中的标点保持原样。
+    DomainError::SftpCommitUnknown(format!(
+        "远程提交结果未知或恢复未完成，请重连并回读目标后再决定是否重试。{error}\n目标：{target}；临时文件：{temporary}；备份：{backup}"
+    ))
 }
 
 pub(super) async fn cleanup_remote(session: &StructuredSftpSession, path: &str) {
@@ -241,6 +307,8 @@ mod tests {
         files: Arc<Mutex<HashMap<String, FileAttributes>>>,
         refuse_backup_remove: bool,
         refuse_target_replace: bool,
+        lose_rename_reply: Option<usize>,
+        rename_calls: Arc<Mutex<usize>>,
     }
 
     impl FakeRemote {
@@ -258,6 +326,8 @@ mod tests {
                 files: Arc::new(Mutex::new(files)),
                 refuse_backup_remove,
                 refuse_target_replace,
+                lose_rename_reply: None,
+                rename_calls: Arc::default(),
             }
         }
 
@@ -283,6 +353,8 @@ mod tests {
     #[async_trait]
     impl RemoteCommitFileSystem for FakeRemote {
         async fn rename(&self, old: String, new: String) -> std::result::Result<(), SftpError> {
+            let mut calls = self.rename_calls.lock().unwrap();
+            *calls += 1;
             if self.refuse_target_replace && old == "/temporary.txt" && new == "/target.txt" {
                 return Err(SftpError::Status(russh_sftp::protocol::Status {
                     id: 1,
@@ -301,6 +373,9 @@ mod tests {
                 })
             })?;
             files.insert(new, file);
+            if self.lose_rename_reply == Some(*calls) {
+                return Err(SftpError::Timeout);
+            }
             Ok(())
         }
 
@@ -365,5 +440,45 @@ mod tests {
         assert!(error.message().contains("提交远程上传文件"));
         assert_eq!(remote.target_size(), 3);
         assert_eq!(remote.backup_count(), 0);
+    }
+
+    #[test]
+    fn lost_rename_reply_preserves_files_and_reports_unknown_result() {
+        for step in [1, 2] {
+            let mut remote = FakeRemote::with_files(false, false);
+            remote.lose_rename_reply = Some(step);
+            let error = futures::executor::block_on(commit_remote_with_file_system(
+                &remote,
+                "/temporary.txt",
+                "/target.txt",
+                true,
+            ))
+            .unwrap_err();
+            assert!(error.message().contains("结果未知"), "step {step}: {error}");
+            assert_eq!(*remote.rename_calls.lock().unwrap(), step);
+            assert_eq!(remote.backup_count(), 1);
+            assert!(remote.files.lock().unwrap().contains_key(if step == 1 {
+                "/temporary.txt"
+            } else {
+                "/target.txt"
+            }));
+        }
+    }
+
+    #[test]
+    fn recovery_message_keeps_punctuated_paths_after_location_marker() {
+        let error = recovery_message(
+            "/home/日志。旧.txt",
+            "/tmp/临。时",
+            Some("/home/备。份"),
+            "连接中断",
+        );
+        let message = error.message();
+        let (_, locations) = message.rsplit_once("\n目标：").unwrap();
+        assert_eq!(
+            locations,
+            "/home/日志。旧.txt；临时文件：/tmp/临。时；备份：/home/备。份"
+        );
+        assert!(message.contains("连接中断"));
     }
 }

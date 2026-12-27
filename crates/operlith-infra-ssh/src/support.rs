@@ -300,7 +300,10 @@ pub(super) async fn invalidate_broken<T>(
     profile_id: &SshProfileId,
     result: &Result<T>,
 ) {
-    if matches!(result, Err(DomainError::ConnectionFailed(_))) {
+    if matches!(
+        result,
+        Err(DomainError::ConnectionFailed(_) | DomainError::SftpCommitUnknown(_))
+    ) {
         sessions.invalidate(profile_id).await;
     }
 }

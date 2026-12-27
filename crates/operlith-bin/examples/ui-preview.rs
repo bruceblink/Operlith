@@ -11,6 +11,7 @@
 //! 显式指定同一隔离集群的回环端口；METRICS_AUTH=fixture 启用测试指标认证。
 //! 插件诊断：plugin-empty 或 plugin-failure；两者只构造本次窗口的受控验收状态。
 //! 对象存储：object_storage；只读取 OPERLITH_OBJECT_PREVIEW_* 配置的本机回环测试服务。
+//! SFTP 提交回读：通过 scripts/ssh-test/recovery-test.py preview 启动隔离服务和此入口。
 //! 容器：container-local；只使用 OPERLITH_CONTAINER_PREVIEW_ENDPOINT 显式指定的本机只读 Docker 端点。
 //! OPERLITH_CONTAINER_PREVIEW_DELAY=3s 可延迟只读请求，用于检查切换平台或页面后的旧回调。
 //! 数据同步遮罩：sync-progress、sync-cancel、sync-failure 或 sync-summary；只注入门禁状态。
@@ -33,6 +34,10 @@ mod object_storage;
 mod offline_database;
 #[path = "ui_preview/preview_navigation.rs"]
 mod preview_navigation;
+#[path = "ui_preview/ssh_commit_review.rs"]
+mod ssh_commit_review;
+#[path = "ui_preview/sync_preview.rs"]
+mod sync_preview;
 #[path = "ui_preview/system_process.rs"]
 mod system_process;
 
@@ -43,13 +48,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use gpui_kit::component::Root;
 use gpui_kit::{App, AppContext as _, Bounds, WindowBounds, WindowOptions, px, size};
 use operlith_app::{
-    DataSyncExecutionContext, DataSyncGate, DataSyncPermit, PluginContext, PluginOperationError,
-    SshService, StaticPlugin, StaticPluginAdapter, StaticPluginHost, ToolRegistry,
+    PluginContext, PluginOperationError, SshService, StaticPlugin, StaticPluginAdapter,
+    StaticPluginHost, ToolRegistry,
 };
 use operlith_domain::{
-    PluginDescriptor, PluginId, Tool, ToolMeta,
-    entities::{ConnectionId, DataSyncProgress, DataSyncStage, DataSyncSummary, DataSyncTaskId},
-    traits::Storage,
+    PluginDescriptor, PluginId, Tool, ToolMeta, entities::ConnectionId, traits::Storage,
 };
 use operlith_infra_ssh::OpenSshDriver;
 use operlith_infra_storage::RedbStorage;
@@ -95,13 +98,6 @@ impl StaticPlugin for FailingPreviewPlugin {
         ))
     }
 }
-
-const SYNC_PREVIEW_MODES: [&str; 4] = [
-    "sync-progress",
-    "sync-cancel",
-    "sync-failure",
-    "sync-summary",
-];
 
 /// 为 SQLite 设计器验收独占一份临时目录；清理只会删除本次成功创建的目录。
 struct PreviewSqliteDirectory {
@@ -180,112 +176,9 @@ fn cleanup_preview_resources(
     }
 }
 
-/// 向共享门禁注入受控状态，供原生窗口检查同步遮罩；不会启动同步执行器。
-fn seed_sync_preview(page: &str, gate: &Arc<DataSyncGate>) -> Option<DataSyncPermit> {
-    if !SYNC_PREVIEW_MODES.contains(&page) {
-        return None;
-    }
-    let permit = gate.begin(
-        DataSyncTaskId::new(),
-        DataSyncExecutionContext {
-            source_connection: "UI 验收源".into(),
-            source_scope: "preview_source".into(),
-            target_connection: "UI 验收目标".into(),
-            target_scope: "preview_target".into(),
-        },
-    )?;
-    let progress = DataSyncProgress {
-        stage: DataSyncStage::Writing,
-        object: "orders".into(),
-        objects_done: 42,
-        objects_total: Some(100),
-        scanned: 42,
-        inserted: 36,
-        skipped: 4,
-        failed: 2,
-        warnings: 1,
-        bytes: 3 * 1024 * 1024,
-        elapsed_ms: 1_240,
-    };
-    gate.update_progress(&permit, progress);
-    match page {
-        "sync-failure" => {
-            let mut summary = DataSyncSummary {
-                objects: 42,
-                scanned: 42,
-                inserted: 36,
-                skipped: 4,
-                failed: 2,
-                bytes: 3 * 1024 * 1024,
-                elapsed_ms: 1_240,
-                ..DataSyncSummary::default()
-            };
-            summary.push_warning("UI 验收模拟：目标结构与源结构存在差异。");
-            gate.finish_failed(
-                &permit,
-                summary,
-                "UI 验收模拟同步失败：目标表 orders 的结构校验未通过，请检查目标结构后重试。",
-            );
-        }
-        "sync-summary" => {
-            let summary = DataSyncSummary {
-                objects: 100,
-                scanned: 100,
-                inserted: 82,
-                skipped: 16,
-                failed: 2,
-                bytes: 12 * 1024 * 1024,
-                elapsed_ms: 4_820,
-                ..DataSyncSummary::default()
-            };
-            gate.finish_completed(&permit, summary);
-        }
-        "sync-progress" | "sync-cancel" => {}
-        _ => return None,
-    }
-    Some(permit)
-}
-
 #[cfg(test)]
 #[path = "ui_preview/cleanup_tests.rs"]
 mod cleanup_tests;
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use operlith_app::DataSyncGatePhase;
-
-    #[test]
-    fn sync_preview_modes_seed_only_expected_gate_states() {
-        for mode in SYNC_PREVIEW_MODES {
-            let gate = Arc::new(DataSyncGate::default());
-            let permit = seed_sync_preview(mode, &gate).expect("预览模式应创建受控同步状态");
-            let snapshot = gate.snapshot().expect("预览状态应保持在门禁中");
-            match mode {
-                "sync-progress" | "sync-cancel" => {
-                    assert_eq!(snapshot.phase, DataSyncGatePhase::Running);
-                    assert_eq!(snapshot.progress.objects_total, Some(100));
-                }
-                "sync-failure" => {
-                    assert_eq!(snapshot.phase, DataSyncGatePhase::Failed);
-                    assert!(snapshot.error.is_some());
-                }
-                "sync-summary" => {
-                    assert_eq!(snapshot.phase, DataSyncGatePhase::Completed);
-                    assert!(snapshot.summary.is_some());
-                }
-                _ => unreachable!("未知同步预览模式"),
-            }
-            if snapshot.phase.terminal() {
-                assert!(gate.acknowledge_and_release(&permit));
-            } else {
-                assert!(gate.request_cancel(&permit));
-                assert!(gate.finish_cancelled(&permit, DataSyncSummary::default()));
-                assert!(gate.acknowledge_and_release(&permit));
-            }
-        }
-    }
-}
 
 /// 参数只选择预览页面、主题和窗口大小；数据始终来自本次新建的临时存储。
 fn main() -> anyhow::Result<()> {
@@ -411,11 +304,15 @@ fn main() -> anyhow::Result<()> {
     let object_storage_service = (page == "object_storage")
         .then(|| object_storage::service(storage.clone()))
         .transpose()?;
-    let sync_permit = seed_sync_preview(&page, &preview.gate);
-    let ssh = Arc::new(SshService::new(
-        Arc::new(OpenSshDriver::new()),
-        storage.clone(),
-    ));
+    let sync_permit = sync_preview::seed_sync_preview(&page, &preview.gate);
+    let ssh = if page == "sftp-unknown" {
+        ssh_commit_review::service(storage.clone())?
+    } else {
+        Arc::new(SshService::new(
+            Arc::new(OpenSshDriver::new()),
+            storage.clone(),
+        ))
+    };
     let mqtt = matches!(page.as_str(), "settings" | "mqtt")
         .then(|| mqtt::service(storage.clone(), page == "mqtt"))
         .transpose()?;

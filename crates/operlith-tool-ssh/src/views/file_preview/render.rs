@@ -194,6 +194,20 @@ impl Render for RemoteFileEditor {
                                         }),
                                 )
                             })
+                            .when(self.commit_unknown.is_some(), |actions| {
+                                actions.child(
+                                    operlith_ui::clickable_button("ssh-file-review-commit")
+                                        .outline()
+                                        .small()
+                                        .label("回读核查")
+                                        .disabled(self.saving)
+                                        .on_click(cx.listener(
+                                            |this, _: &ClickEvent, window, cx| {
+                                                this.review_commit(window, cx);
+                                            },
+                                        )),
+                                )
+                            })
                             .when(!read_only, |actions| {
                                 actions.child(
                                     operlith_ui::clickable_button("ssh-file-save")
@@ -201,7 +215,12 @@ impl Render for RemoteFileEditor {
                                         .small()
                                         .label("保存")
                                         .loading(self.saving)
-                                        .disabled(!dirty || self.saving || !write_available)
+                                        .disabled(
+                                            !dirty
+                                                || self.saving
+                                                || !write_available
+                                                || self.commit_unknown.is_some(),
+                                        )
                                         .on_click(cx.listener(
                                             |this, _: &ClickEvent, window, cx| {
                                                 this.save(window, cx);
@@ -211,6 +230,32 @@ impl Render for RemoteFileEditor {
                             }),
                     ),
             )
+            .when_some(
+                self.commit_unknown
+                    .as_ref()
+                    .filter(|_| self.commit_feedback.is_none()),
+                |view, (_, detail)| {
+                    view.child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().warning)
+                            .child(detail.clone()),
+                    )
+                },
+            )
+            .when_some(self.commit_feedback.as_ref(), |view, feedback| {
+                view.child(
+                    div()
+                        .debug_selector(|| "ssh-file-commit-review-feedback".into())
+                        .text_xs()
+                        .text_color(if self.commit_unknown.is_some() {
+                            cx.theme().warning
+                        } else {
+                            cx.theme().muted_foreground
+                        })
+                        .child(feedback.clone()),
+                )
+            })
             .child(
                 div()
                     .relative()

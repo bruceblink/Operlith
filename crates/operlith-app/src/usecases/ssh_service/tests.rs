@@ -519,5 +519,9 @@ fn workspace_preference_accepts_windows_drive_favorites() {
     );
 }
 
+mod editor_identity_tests;
 mod jumpserver_tests;
 mod transfer_tests;
+
+#[path = "tests/transfer_retry_tests.rs"]
+mod transfer_retry_tests;

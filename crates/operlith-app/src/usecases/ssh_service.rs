@@ -11,7 +11,7 @@ use operlith_domain::entities::{
     MAX_QUEUED_TRANSFERS, MAX_REMOTE_FILE_PREVIEW_BYTES, MAX_TRANSFER_HISTORY, OverwritePolicy,
     RemoteCapabilityState, RemoteDirectory, RemoteEntryKind, RemoteFileChunk,
     RemoteFileChunkPosition, RemoteFilePreview, RemoteOperatingSystem, RemotePath,
-    RemotePlatformPreference, RemoteShellKind, SftpNamespaceKind, SshCapability,
+    RemotePlatformPreference, RemoteShellKind, SftpCommitReview, SftpNamespaceKind, SshCapability,
     SshDiagnosticOperation, SshDiagnosticResult, SshLaunchCommand, SshModuleSettings, SshProfile,
     SshProfileId, SshRemoteCapabilities, SshWorkspacePreference, TransferCancellation,
     TransferDirection, TransferId, TransferStatus, TransferTask, infer_sftp_namespace,
@@ -26,6 +26,7 @@ mod jumpserver;
 mod remote;
 mod settings;
 mod transfer_ops;
+mod transfer_review;
 mod workspace;
 
 use helpers::{bounded_error, cancel_tasks, ensure_sftp_writable};
@@ -37,6 +38,7 @@ const TRANSFER_STOP_POLL: Duration = Duration::from_millis(25);
 struct TransferState {
     tasks: VecDeque<TransferTask>,
     cancellations: HashMap<TransferId, TransferCancellation>,
+    reviews: HashMap<TransferId, transfer_review::UploadReviewSource>,
 }
 
 impl TransferState {
@@ -44,6 +46,7 @@ impl TransferState {
         Self {
             tasks: VecDeque::new(),
             cancellations: HashMap::new(),
+            reviews: HashMap::new(),
         }
     }
 
@@ -51,12 +54,14 @@ impl TransferState {
         let mut finished = self
             .tasks
             .iter()
-            .filter(|task| task.status.is_terminal())
+            .filter(|task| task.status.is_terminal() && task.commit_review.is_none())
             .count();
         let mut index = 0usize;
         while finished > MAX_TRANSFER_HISTORY && index < self.tasks.len() {
-            if self.tasks[index].status.is_terminal() {
-                self.tasks.remove(index);
+            if self.tasks[index].status.is_terminal() && self.tasks[index].commit_review.is_none() {
+                if let Some(task) = self.tasks.remove(index) {
+                    self.reviews.remove(&task.id);
+                }
                 finished -= 1;
             } else {
                 index += 1;
@@ -83,7 +88,31 @@ impl TransferStore {
     }
 
     fn enqueue(&self, task: TransferTask) -> Result<TransferId> {
+        self.enqueue_with_review(task, None)
+    }
+
+    fn enqueue_with_review(
+        &self,
+        task: TransferTask,
+        review: Option<transfer_review::UploadReviewSource>,
+    ) -> Result<TransferId> {
         let mut state = self.state.lock();
+        let unresolved = state
+            .tasks
+            .iter()
+            .filter(|task| task.commit_review.is_some())
+            .count();
+        // Reserve room for every active transfer to become an unknown result.
+        let active = state
+            .tasks
+            .iter()
+            .filter(|task| !task.status.is_terminal())
+            .count();
+        if unresolved + active >= MAX_TRANSFER_HISTORY {
+            return Err(DomainError::Other(
+                "待核查和进行中的传输已达历史容量上限，请先核查结果".into(),
+            ));
+        }
         let queued = state
             .tasks
             .iter()
@@ -96,6 +125,9 @@ impl TransferStore {
         }
         state.prune_history();
         let id = task.id.clone();
+        if let Some(review) = review {
+            state.reviews.insert(id.clone(), review.bind_retry());
+        }
         state
             .cancellations
             .insert(id.clone(), TransferCancellation::default());
@@ -143,11 +175,26 @@ impl TransferStore {
         let mut state = self.state.lock();
         if let Some(task) = state.tasks.iter_mut().find(|task| &task.id == id) {
             let cancelled = matches!(result, Err(DomainError::Cancelled(_)));
+            if matches!(result, Err(DomainError::SftpCommitUnknown(_))) {
+                task.commit_review = Some(SftpCommitReview::Required);
+            }
             let result = result
                 .as_ref()
                 .map(|_| ())
                 .map_err(|error| bounded_error(error.to_string()));
             task.finish_with_warnings(result, warnings, cancelled);
+        }
+        let unresolved = state
+            .tasks
+            .iter()
+            .any(|task| &task.id == id && task.commit_review.is_some());
+        let retry_failed = result.is_err()
+            && state
+                .reviews
+                .get(id)
+                .is_some_and(|source| source.is_retry_bound());
+        if !unresolved && !retry_failed {
+            state.reviews.remove(id);
         }
         state.cancellations.remove(id);
         state.prune_history();

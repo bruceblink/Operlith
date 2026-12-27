@@ -237,6 +237,10 @@ pub enum DomainError {
     #[error("连接失败: {0}")]
     ConnectionFailed(String),
 
+    /// 服务端可能已执行文件替换，但客户端未收到提交响应。
+    #[error("{0}")]
+    SftpCommitUnknown(String),
+
     #[error("操作已取消: {0}")]
     Cancelled(String),
 
@@ -278,6 +282,7 @@ impl DomainError {
         match self {
             DomainError::InvalidConfig(m)
             | DomainError::ConnectionFailed(m)
+            | DomainError::SftpCommitUnknown(m)
             | DomainError::Cancelled(m)
             | DomainError::QueryFailed(m)
             | DomainError::Storage(m)

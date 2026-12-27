@@ -158,6 +158,35 @@ impl SshService {
             transfer_store.progress(&progress_id, transferred, total);
         });
         let local_path = PathBuf::from(&task.local_path);
+        if task.direction == TransferDirection::Upload {
+            let source = transfer_review::UploadReviewSource::capture(
+                &profile,
+                &effective_profile,
+                &remote_path,
+                &local_path,
+            )
+            .await;
+            let previous = self.transfers.state.lock().reviews.get(id).cloned();
+            if previous.as_ref().is_some_and(|previous| {
+                !source
+                    .as_ref()
+                    .is_some_and(|source| previous.matches_source(source))
+            }) {
+                let error =
+                    DomainError::Forbidden("重试前上传源或连接已变化，请重新发起上传".into());
+                self.finish_transfer_preflight_failure(id, &task, "retry_identity", &error);
+                return Err(error);
+            }
+            if previous.is_none()
+                && let Some(source) = source
+            {
+                self.transfers
+                    .state
+                    .lock()
+                    .reviews
+                    .insert(id.clone(), source);
+            }
+        }
         let (result, warnings) = match task.direction {
             TransferDirection::Upload => {
                 match self
@@ -262,16 +291,36 @@ impl SshService {
                 .find(|task| &task.id == id)
                 .cloned()
                 .ok_or_else(|| DomainError::NotFound(format!("传输任务 {id}")))?;
-            if !task.status.is_terminal() {
-                return Err(DomainError::Other("只能重试已结束的传输任务".into()));
+            if !matches!(
+                task.status,
+                TransferStatus::Failed | TransferStatus::Cancelled
+            ) {
+                return Err(DomainError::Other("只能重试失败或已取消的传输任务".into()));
+            }
+            if matches!(
+                task.commit_review,
+                Some(SftpCommitReview::Required | SftpCommitReview::Checking)
+            ) {
+                return Err(DomainError::Forbidden(
+                    "远程提交结果未知，请先回读目标后再决定是否重试".into(),
+                ));
+            }
+            let review = state.reviews.get(id).cloned();
+            if task.commit_review == Some(SftpCommitReview::Different) && review.is_none() {
+                return Err(DomainError::Forbidden(
+                    "缺少上传源和目标快照，请重新发起上传".into(),
+                ));
             }
             drop(state);
-            self.transfers.enqueue(TransferTask::new(
-                task.profile_id,
-                task.direction,
-                task.local_path,
-                task.remote_path,
-            ))
+            self.transfers.enqueue_with_review(
+                TransferTask::new(
+                    task.profile_id,
+                    task.direction,
+                    task.local_path,
+                    task.remote_path,
+                ),
+                review,
+            )
         })();
         match &result {
             Ok(retry_id) => tracing::debug!(
@@ -300,9 +349,39 @@ impl SshService {
 
     pub fn clear_finished_transfers(&self) {
         let mut state = self.transfers.state.lock();
-        state.tasks.retain(|task| !task.status.is_terminal());
+        state
+            .tasks
+            .retain(|task| !task.status.is_terminal() || task.commit_review.is_some());
+        let TransferState { tasks, reviews, .. } = &mut *state;
+        reviews.retain(|id, _| tasks.iter().any(|task| &task.id == id));
         drop(state);
         self.transfers.changed();
+    }
+
+    /// 仅移除已结束任务的本地未知记录，不操作远程文件。
+    pub fn remove_unknown_transfer(&self, id: &TransferId) -> Result<()> {
+        let mut state = self.transfers.state.lock();
+        let index = state
+            .tasks
+            .iter()
+            .position(|task| &task.id == id)
+            .ok_or_else(|| DomainError::NotFound(format!("传输任务 {id}")))?;
+        let task = &state.tasks[index];
+        if !task.status.is_terminal()
+            || !matches!(
+                task.commit_review,
+                Some(SftpCommitReview::Required | SftpCommitReview::Different)
+            )
+        {
+            return Err(DomainError::Forbidden("当前任务不能移除未知记录".into()));
+        }
+        state.tasks.remove(index);
+        state.reviews.remove(id);
+        drop(state);
+        self.transfers.changed();
+        tracing::info!(operation = "ssh_transfer_remove_unknown", task_id = %id,
+            "removed local unknown transfer record");
+        Ok(())
     }
 
     pub async fn disconnect(&self, profile_id: &SshProfileId) -> Result<()> {
@@ -347,6 +426,15 @@ impl SshService {
         stage: &'static str,
         error: &DomainError,
     ) {
+        // 已核查过的重试仍受原始快照约束，失败后不能变成普通重试。
+        {
+            let mut state = self.transfers.state.lock();
+            if state.reviews.contains_key(id)
+                && let Some(task) = state.tasks.iter_mut().find(|task| &task.id == id)
+            {
+                task.commit_review = Some(SftpCommitReview::Required);
+            }
+        }
         let failure = Err(DomainError::Other(error.message().into()));
         self.transfers.finish(id, &failure, Vec::new());
         tracing::warn!(
