@@ -91,8 +91,8 @@ pub(super) fn render_request_toolbar(
                 .gap(px(6.0))
                 .child(render_request_target(
                     view,
-                    ApiView::main_content_width(window) < API_REQUEST_TARGET_COMPACT_BREAKPOINT,
-                    ApiView::is_compact(window),
+                    view.main_content_width(window) < API_REQUEST_TARGET_COMPACT_BREAKPOINT,
+                    view.is_compact(window),
                 ))
                 .child(
                     h_flex()

@@ -31,6 +31,10 @@ mod context;
 mod grpc_proto;
 #[path = "history_operations.rs"]
 mod history_operations;
+#[path = "input_fields.rs"]
+mod input_fields;
+#[path = "layout.rs"]
+mod layout;
 #[path = "lifecycle.rs"]
 mod lifecycle;
 #[path = "operations.rs"]
@@ -47,12 +51,22 @@ mod render_helpers;
 mod render_page_heading;
 #[path = "request_editor.rs"]
 mod request_editor;
+#[path = "request_format.rs"]
+mod request_format;
+#[path = "response_text.rs"]
+mod response_text;
 #[path = "workspace.rs"]
 mod workspace;
 #[path = "workspace_save.rs"]
 mod workspace_save;
 
+use input_fields::{api_editor_input, api_input, api_textarea_input};
+pub(crate) use input_fields::{editor_value, field, input_value, row, textarea_value};
 pub(crate) use request_editor::request_from_view;
+pub(crate) use request_format::{
+    format_multipart_body, parse_http_headers, parse_http_query, parse_multipart_body,
+};
+pub(crate) use response_text::{body_format_label, body_preview, status_text};
 
 const FIELD_BYTES: usize = 64 * 1024;
 /// API 页面外边距；拖动宽度计算也扣除此尺寸。
@@ -281,6 +295,8 @@ pub struct ApiView {
     pub(crate) focus_handle: FocusHandle,
     pub(crate) layout_scroll: ScrollHandle,
     pub(crate) sidebar_scroll: ScrollHandle,
+    /// 窗口中由外层导航等组件占用的宽度。
+    pub(crate) outer_width: f32,
     pub(crate) sidebar_width: f32,
     compact_pane: ApiCompactPane,
     collection_dialog_open: bool,
@@ -464,6 +480,7 @@ impl ApiView {
             focus_handle: cx.focus_handle(),
             layout_scroll: ScrollHandle::new(),
             sidebar_scroll: ScrollHandle::new(),
+            outer_width: 0.0,
             sidebar_width: API_SIDEBAR_WIDTH,
             compact_pane: ApiCompactPane::Request,
             collection_dialog_open: false,
@@ -477,49 +494,6 @@ impl ApiView {
             _subscriptions: Vec::new(),
         }
     }
-
-    pub(crate) fn main_content_width(window: &Window) -> f32 {
-        f32::from(window.viewport_size().width)
-    }
-
-    pub(crate) fn is_compact(window: &Window) -> bool {
-        Self::main_content_width(window) <= operlith_ui::shell::SHELL_NARROW_BREAKPOINT
-    }
-
-    pub(crate) fn max_sidebar_width(window: &Window) -> f32 {
-        let page_inset = 2.0 * (API_PAGE_INSET + API_WORKBENCH_INSET + 1.0);
-        (Self::main_content_width(window)
-            - page_inset
-            - API_EDITOR_MIN_WIDTH
-            - API_SIDEBAR_DIVIDER_WIDTH)
-            .clamp(API_SIDEBAR_MIN_WIDTH, API_SIDEBAR_MAX_WIDTH)
-    }
-
-    pub(crate) fn workbench_width(&self, window: &Window) -> f32 {
-        let page_inset = 2.0 * (API_PAGE_INSET + API_WORKBENCH_INSET + 1.0);
-        (Self::main_content_width(window)
-            - page_inset
-            - self.sidebar_width
-            - API_SIDEBAR_DIVIDER_WIDTH)
-            .max(0.0)
-    }
-
-    pub(crate) fn max_request_pane_width(&self, window: &Window) -> f32 {
-        (self.workbench_width(window) - API_REQUEST_RESPONSE_DIVIDER_WIDTH - API_RESPONSE_MIN_WIDTH)
-            .max(API_REQUEST_PANE_MIN_WIDTH)
-    }
-
-    pub(crate) fn current_request_pane_width(&self, window: &Window) -> f32 {
-        let available_width = self.workbench_width(window) - API_REQUEST_RESPONSE_DIVIDER_WIDTH;
-        let default_width = (available_width * 0.45).clamp(
-            API_REQUEST_PANE_MIN_WIDTH,
-            self.max_request_pane_width(window),
-        );
-        self.request_pane_width.unwrap_or(default_width).clamp(
-            API_REQUEST_PANE_MIN_WIDTH,
-            self.max_request_pane_width(window),
-        )
-    }
 }
 
 impl Focusable for ApiView {
@@ -532,291 +506,6 @@ impl Render for ApiView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         render::render(self, window, cx)
     }
-}
-
-fn api_input(
-    window: &mut Window,
-    cx: &mut Context<ApiView>,
-    placeholder: &'static str,
-    default: &str,
-) -> Entity<InputState> {
-    cx.new(|cx| {
-        InputState::new(window, cx)
-            .validate(|value, _| value.len() <= FIELD_BYTES)
-            .placeholder(placeholder)
-            .default_value(default.to_string())
-    })
-}
-
-fn api_textarea_input(
-    window: &mut Window,
-    cx: &mut Context<ApiView>,
-    placeholder: &'static str,
-    default: &str,
-    _language: Option<&'static str>,
-    rows: usize,
-) -> Entity<TextareaState> {
-    let state = cx.new(|cx| {
-        TextareaState::new(window, cx)
-            .placeholder(placeholder)
-            .default_value(default.to_string())
-            .rows(rows)
-    });
-    let state_for_event = state.clone();
-    cx.subscribe_in(
-        &state,
-        window,
-        move |_, _, event: &InputEvent, window, cx| {
-            if matches!(event, InputEvent::Change) {
-                let _ = operlith_ui::clamp_textarea_input_value(
-                    &state_for_event,
-                    FIELD_BYTES,
-                    window,
-                    cx,
-                );
-            }
-        },
-    )
-    .detach();
-    state
-}
-
-fn api_editor_input(
-    window: &mut Window,
-    cx: &mut Context<ApiView>,
-    placeholder: &'static str,
-    default: &str,
-    language: Option<&'static str>,
-    _rows: usize,
-) -> Entity<EditorState> {
-    let state = cx.new(|cx| {
-        let mut state = EditorState::new(window, cx)
-            .placeholder(placeholder)
-            .default_value(default.to_string());
-        if let Some(language) = language {
-            state = state.language(language);
-        }
-        state
-    });
-    let state_for_event = state.clone();
-    cx.subscribe_in(
-        &state,
-        window,
-        move |_, _, event: &InputEvent, window, cx| {
-            if matches!(event, InputEvent::Change) {
-                let _ = operlith_ui::clamp_editor_input_value(
-                    &state_for_event,
-                    FIELD_BYTES,
-                    window,
-                    cx,
-                );
-            }
-        },
-    )
-    .detach();
-    state
-}
-
-pub(crate) fn input_value(field: &Entity<InputState>, cx: &App) -> String {
-    field.read(cx).value().trim().to_string()
-}
-
-pub(crate) fn textarea_value(field: &Entity<TextareaState>, cx: &App) -> String {
-    field.read(cx).value().trim().to_string()
-}
-
-pub(crate) fn editor_value(field: &Entity<EditorState>, cx: &App) -> String {
-    field.read(cx).value().trim().to_string()
-}
-
-pub(crate) fn field<E: IntoElement>(label: &'static str, input: E) -> gpui_kit::Div {
-    v_flex()
-        .flex_1()
-        .min_w(px(180.0))
-        .gap(px(5.0))
-        .child(
-            div()
-                .text_xs()
-                .text_color(gpui_kit::hsla(0.0, 0.0, 0.5, 1.0))
-                .child(label),
-        )
-        .child(div().w_full().min_w_0().child(input))
-}
-
-pub(crate) fn row() -> gpui_kit::Div {
-    h_flex()
-        .w_full()
-        .min_w_0()
-        .flex_wrap()
-        .items_end()
-        .gap(px(10.0))
-}
-
-pub(crate) fn status_text(snapshot: &ApiResponseSnapshot) -> String {
-    let status = match &snapshot.status {
-        ApiResponseStatus::Http { code } => format!("HTTP {code}"),
-        ApiResponseStatus::Grpc { code } => format!("gRPC {code}"),
-        ApiResponseStatus::TransportError => "传输错误".into(),
-    };
-    format!(
-        "{status} · {} ms · {} bytes",
-        snapshot.elapsed_millis, snapshot.size_bytes
-    )
-}
-
-pub(crate) fn body_preview(snapshot: &ApiResponseSnapshot) -> String {
-    let (text, _) = response_body_text(snapshot);
-    let mut preview = text
-        .chars()
-        .take(API_RESPONSE_PREVIEW_BYTES)
-        .collect::<String>();
-    if text.chars().count() > API_RESPONSE_PREVIEW_BYTES || snapshot.truncated {
-        preview.push_str("\n…响应正文已限制显示");
-    }
-    preview
-}
-
-/// 将 JSON 正文格式化为可读文本；解析失败时返回原文，避免隐藏服务端实际响应。
-fn response_body_text(snapshot: &ApiResponseSnapshot) -> (String, &'static str) {
-    let raw = String::from_utf8_lossy(&snapshot.body);
-    match serde_json::from_str::<serde_json::Value>(&raw) {
-        Ok(value) => serde_json::to_string_pretty(&value)
-            .map(|text| (text, "JSON"))
-            .unwrap_or_else(|_| (raw.into_owned(), "原文")),
-        Err(_) => (raw.into_owned(), "原文"),
-    }
-}
-
-pub(crate) fn body_format_label(snapshot: &ApiResponseSnapshot) -> &'static str {
-    response_body_text(snapshot).1
-}
-
-/// 把用户输入的逐行 `Name: Value` 文本转换成领域层请求头。
-pub(crate) fn parse_http_headers(value: &str) -> Result<Vec<ApiParameter>> {
-    let mut headers = Vec::new();
-    for (index, line) in value.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let Some((name, header_value)) = line.split_once(':') else {
-            return Err(DomainError::InvalidConfig(format!(
-                "请求头第 {} 行必须使用 Name: Value 格式",
-                index + 1
-            )));
-        };
-        let name = name.trim();
-        let header_value = header_value.trim();
-        if name.is_empty() || header_value.is_empty() {
-            return Err(DomainError::InvalidConfig(format!(
-                "请求头第 {} 行的名称和值都不能为空",
-                index + 1
-            )));
-        }
-        headers.push(ApiParameter::new(name, header_value, false));
-    }
-    Ok(headers)
-}
-
-/// 把用户输入的逐行 `name=value` 文本转换成领域层查询参数。
-pub(crate) fn parse_http_query(value: &str) -> Result<Vec<ApiParameter>> {
-    let mut query = Vec::new();
-    for (index, line) in value.lines().enumerate() {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let Some((name, query_value)) = line.split_once('=') else {
-            return Err(DomainError::InvalidConfig(format!(
-                "查询参数第 {} 行必须使用 name=value 格式",
-                index + 1
-            )));
-        };
-        let name = name.trim();
-        if name.is_empty() {
-            return Err(DomainError::InvalidConfig(format!(
-                "查询参数第 {} 行的名称不能为空",
-                index + 1
-            )));
-        }
-        query.push(ApiParameter::new(name, query_value.trim(), false));
-    }
-    Ok(query)
-}
-
-/// 解析 Multipart 编辑器的逐行格式：`text|字段|值[|secret]` 或
-/// `file|字段|路径[|文件名|Content-Type]`。
-pub(crate) fn parse_multipart_body(value: &str) -> Result<Vec<ApiMultipartPart>> {
-    let mut parts = Vec::new();
-    for (index, line) in value.lines().enumerate() {
-        let line_number = index + 1;
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
-        let fields = line.splitn(5, '|').collect::<Vec<_>>();
-        let kind = fields.first().copied().unwrap_or_default().trim();
-        let name = fields.get(1).copied().unwrap_or_default().trim();
-        let value = fields.get(2).copied().unwrap_or_default().trim();
-        if name.is_empty() || value.is_empty() {
-            return Err(DomainError::InvalidConfig(format!(
-                "Multipart 第 {line_number} 行必须包含类型、字段名称和值"
-            )));
-        }
-        let part = match kind.to_ascii_lowercase().as_str() {
-            "text" => {
-                let sensitive = fields
-                    .get(3)
-                    .is_some_and(|flag| flag.trim().eq_ignore_ascii_case("secret"));
-                ApiMultipartPart::text(name, value, sensitive)
-            }
-            "file" => {
-                let file_name = fields
-                    .get(3)
-                    .map(|file_name| file_name.trim().to_string())
-                    .filter(|file_name| !file_name.is_empty());
-                let content_type = fields
-                    .get(4)
-                    .map(|content_type| content_type.trim().to_string())
-                    .filter(|content_type| !content_type.is_empty());
-                ApiMultipartPart::file(name, value, file_name, content_type)
-            }
-            _ => {
-                return Err(DomainError::InvalidConfig(format!(
-                    "Multipart 第 {line_number} 行类型必须是 text 或 file"
-                )));
-            }
-        };
-        parts.push(part);
-    }
-    if parts.is_empty() {
-        return Err(DomainError::InvalidConfig(
-            "Multipart 至少需要一个字段".into(),
-        ));
-    }
-    Ok(parts)
-}
-
-pub(crate) fn format_multipart_body(parts: &[ApiMultipartPart]) -> String {
-    parts
-        .iter()
-        .map(|part| match &part.value {
-            ApiMultipartValue::Text { value } => format!(
-                "text|{}|{}{}",
-                part.name,
-                value,
-                if part.sensitive { "|secret" } else { "" }
-            ),
-            ApiMultipartValue::File { path, file_name } => format!(
-                "file|{}|{}|{}|{}",
-                part.name,
-                path,
-                file_name.as_deref().unwrap_or_default(),
-                part.content_type.as_deref().unwrap_or_default()
-            ),
-        })
-        .collect::<Vec<_>>()
-        .join("\n")
 }
 
 #[cfg(test)]

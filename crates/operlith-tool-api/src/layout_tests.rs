@@ -11,6 +11,9 @@ mod heading_tests;
 #[path = "layout_body_tests.rs"]
 mod body_layout_tests;
 
+#[path = "layout_width_tests.rs"]
+mod width_tests;
+
 fn drag_api_divider_to_x(
     cx: &mut VisualTestContext,
     start: gpui_kit::Point<gpui_kit::Pixels>,

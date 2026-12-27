@@ -5,6 +5,7 @@ use super::render_helpers::{
 use super::render_page_heading::render_request_heading;
 use super::*;
 use gpui_kit::ClickEvent;
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::scroll::{Scrollbar, ScrollbarMode};
 use gpui_kit::component::tab::{Tab, TabBar};
 
@@ -35,12 +36,12 @@ pub(super) fn render(
     cx: &mut Context<ApiView>,
 ) -> gpui_kit::AnyElement {
     let theme = cx.theme().clone();
-    let compact = ApiView::is_compact(window);
+    let compact = view.is_compact(window);
     let show_sidebar = !compact && !view.collection_dialog_open;
     if show_sidebar {
         view.sidebar_width = view
             .sidebar_width
-            .clamp(API_SIDEBAR_MIN_WIDTH, ApiView::max_sidebar_width(window));
+            .clamp(API_SIDEBAR_MIN_WIDTH, view.max_sidebar_width(window));
     }
     let compact_height = window.viewport_size().height < px(API_COMPACT_HEIGHT);
     if view.compact_height_layout != compact_height {
@@ -74,7 +75,7 @@ pub(super) fn render(
                 if let Some((start_x, start_width)) = view.sidebar_drag_start {
                     let delta = f32::from(event.position.x - start_x);
                     view.sidebar_width = (start_width + delta)
-                        .clamp(API_SIDEBAR_MIN_WIDTH, ApiView::max_sidebar_width(window));
+                        .clamp(API_SIDEBAR_MIN_WIDTH, view.max_sidebar_width(window));
                     changed = true;
                 }
                 if let Some((start_x, start_width)) = view.request_response_drag_start {
@@ -141,6 +142,7 @@ pub(super) fn render(
         .px(px(API_PAGE_INSET))
         .pb(px(operlith_ui::workbench::WORKBENCH_PAGE_BOTTOM))
         .bg(theme.background)
+        .on_prepaint(layout::observe_width(cx.weak_entity()))
         .when(compact_height, |root| {
             root.overflow_y_scroll()
                 .track_scroll(&view.layout_scroll)

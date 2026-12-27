@@ -98,7 +98,7 @@ impl ApiView {
 
     fn collection_dismissed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.collection_dialog_open = false;
-        if !Self::is_compact(window) {
+        if !self.is_compact(window) {
             cx.on_next_frame(window, |view, window, cx| {
                 if !view.collection_dialog_open && !window.has_active_dialog(cx) {
                     window.focus(&view.focus_handle, cx);
