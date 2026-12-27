@@ -9,18 +9,19 @@ use super::{
 fn resource_tabs_restore_context_and_close_to_neighbor() {
     let mut state = HomeState::default();
     state.open_resource(Resource::Repo);
+    state.details = true;
     state.open_resource(Resource::Database);
-    assert_eq!(state.selected, Some(Resource::Database));
+    assert!(!state.details);
     state.open_resource(Resource::Repo);
-    assert_eq!(state.selected, Some(Resource::Repo));
+    assert!(state.details);
     assert_eq!(state.tabs.len(), 2);
     assert_eq!(state.active, Some(Resource::Repo));
     state.navigate(Page::Activity);
     state.open_resource(Resource::Database);
-    assert_eq!(state.selected, Some(Resource::Database));
+    assert!(!state.details);
     state.close_resource(Resource::Database);
     assert_eq!(state.active, Some(Resource::Repo));
-    assert_eq!(state.selected, Some(Resource::Repo));
+    assert!(state.details);
     state.close_resource(Resource::Repo);
     assert_eq!(state.page, Page::Home);
     assert_eq!(state.active, None);

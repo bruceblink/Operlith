@@ -5,19 +5,12 @@ use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
     Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, img, prelude::*, px, relative, rgb,
+    StatefulInteractiveElement as _, Styled as _, Window, div, img, prelude::*, px, rgb,
 };
 
-use super::{
-    FocusSearch, OpenCommands, Page, Resource, TaskKey, Workbench,
-    connection::Session,
-    develop::{File, Scope},
-};
+use super::{FocusSearch, OpenCommands, Page, Resource, TaskKey, Workbench};
 
-mod connect;
 mod content;
-mod develop;
-mod shell;
 mod tabs;
 mod task_feedback;
 
@@ -41,8 +34,6 @@ pub(super) struct Palette {
 fn color(hex: u32) -> Hsla {
     rgb(hex).into()
 }
-
-pub(super) const PRIMARY_BG: u32 = 0x006b58;
 
 impl Palette {
     pub(super) fn new(dark: bool) -> Self {
@@ -82,6 +73,7 @@ enum UiAction {
     Theme,
     Density,
     Focus,
+    Details,
     Refresh,
     Recent,
     Commands,
@@ -89,15 +81,6 @@ enum UiAction {
     CloseResource(Resource),
     CancelTask(TaskKey),
     RetryTask(TaskKey),
-    DevelopScope(Scope),
-    DevelopFile(File),
-    WrapDiff,
-    ReviewDiff,
-    ConnectionLifecycle,
-    InspectConnection,
-    OpenConnection,
-    CloseConnection,
-    ToggleConnectionPlans,
 }
 
 impl Workbench {
@@ -110,6 +93,7 @@ impl Workbench {
             UiAction::Theme => self.toggle_theme(cx),
             UiAction::Density => self.toggle_density(cx),
             UiAction::Focus => self.toggle_focus(cx),
+            UiAction::Details => self.toggle_details(cx),
             UiAction::Refresh => self.refresh(cx),
             UiAction::Recent => self.toggle_recent(cx),
             UiAction::Commands => {
@@ -119,67 +103,7 @@ impl Workbench {
             UiAction::CloseResource(resource) => self.close_resource(resource, window, cx),
             UiAction::CancelTask(key) => self.cancel_refresh(key, cx),
             UiAction::RetryTask(key) => self.retry_refresh(key, cx),
-            UiAction::DevelopScope(scope) => {
-                self.develop.select_scope(scope);
-                self.diff_scroll
-                    .set_offset(gpui_kit::point(px(0.0), px(0.0)));
-                self.state.status = Some(format!("File scope selected: {}", scope.label()));
-                cx.notify();
-            }
-            UiAction::DevelopFile(file) => {
-                self.develop.select_file(file);
-                self.diff_scroll
-                    .set_offset(gpui_kit::point(px(0.0), px(0.0)));
-                self.state.status = Some(format!("Selected {}", file.path()));
-                cx.notify();
-            }
-            UiAction::WrapDiff => {
-                self.develop.wrap = !self.develop.wrap;
-                self.diff_scroll
-                    .set_offset(gpui_kit::point(px(0.0), px(0.0)));
-                cx.notify();
-            }
-            UiAction::ReviewDiff => {
-                self.develop.review();
-                if self.develop.reviewed.is_some() {
-                    self.state.status = Some("Reviewed synthetic diff · no changes applied".into());
-                    self.state
-                        .record("Reviewed synthetic diff · no changes applied".into());
-                }
-                cx.notify();
-            }
-            UiAction::ConnectionLifecycle => {
-                self.connection_anchor.scroll_to(window, cx);
-                self.connection_focus.focus(window, cx);
-                self.state.status = Some("Synthetic session lifecycle selected".into());
-                cx.notify();
-            }
-            UiAction::InspectConnection => {
-                if self.connection.inspect() {
-                    self.connection_feedback("Inspected connection fixture", cx);
-                }
-            }
-            UiAction::OpenConnection => {
-                if self.connection.open() {
-                    self.connection_feedback("Opened synthetic session · no transport", cx);
-                }
-            }
-            UiAction::CloseConnection => {
-                if self.connection.close() {
-                    self.connection_feedback("Closed synthetic session · no transport", cx);
-                }
-            }
-            UiAction::ToggleConnectionPlans => {
-                self.connection.planned_open = !self.connection.planned_open;
-                cx.notify();
-            }
         }
-    }
-
-    fn connection_feedback(&mut self, message: &str, cx: &mut Context<Self>) {
-        self.state.status = Some(message.into());
-        self.state.record(format!("Connect · {message}"));
-        cx.notify();
     }
 }
 
@@ -260,7 +184,7 @@ fn navigation_style(p: Palette, cx: &gpui_kit::App) -> ButtonCustomVariant {
 
 fn primary_style(cx: &gpui_kit::App) -> ButtonCustomVariant {
     ButtonCustomVariant::new(cx)
-        .color(color(PRIMARY_BG))
+        .color(color(0x006b58))
         .foreground(color(0xffffff))
         .hover(color(0x005747))
         .hover_foreground(color(0xffffff))
@@ -290,4 +214,328 @@ fn title(label: impl Into<SharedString>, size: f32, color: Hsla) -> impl IntoEle
         .font_weight(gpui_kit::FontWeight::SEMIBOLD)
         .text_color(color)
         .child(label.into())
+}
+
+impl Workbench {
+    fn header(&self, narrow: bool, p: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let mut controls = h_flex()
+            .gap(px(5.0))
+            .items_center()
+            .when(narrow, |row| row.w_full().flex_wrap().justify_end());
+        for (id, label, action) in [
+            ("home-command", "Commands", UiAction::Commands),
+            (
+                "home-focus",
+                if self.state.focus {
+                    "Exit focus"
+                } else {
+                    "Focus"
+                },
+                UiAction::Focus,
+            ),
+            (
+                "home-density",
+                if self.state.compact {
+                    "Comfortable"
+                } else {
+                    "Compact"
+                },
+                UiAction::Density,
+            ),
+            (
+                "home-theme",
+                if self.state.dark { "Light" } else { "Dark" },
+                UiAction::Theme,
+            ),
+            ("home-refresh", "↻ Refresh", UiAction::Refresh),
+        ] {
+            controls = controls.child(
+                control(id, label, action, p, cx)
+                    .custom(navigation_style(p, cx))
+                    .flex_none()
+                    .h(px(30.0))
+                    .px(px(9.0))
+                    .bg(p.nav)
+                    .border_1()
+                    .border_color(p.nav_muted.opacity(0.55))
+                    .text_color(p.nav_text)
+                    .focus_visible(move |s| s.border_color(p.mint).border_2())
+                    .child(if id == "home-command" && !narrow {
+                        if cfg!(target_os = "macos") {
+                            "Commands ⌘K"
+                        } else {
+                            "Commands Ctrl+K"
+                        }
+                    } else {
+                        label
+                    }),
+            );
+        }
+        let brand = h_flex()
+            .gap(px(if narrow { 5.0 } else { 9.0 }))
+            .items_center()
+            .child(img(operlith_ui::icons::operlith_header_mark()).size(px(32.0)))
+            .child(title("Operlith", 18.0, p.nav_text))
+            .child(
+                div()
+                    .h(px(25.0))
+                    .w(px(1.0))
+                    .bg(p.nav_muted.opacity(0.5))
+                    .mx(px(3.0)),
+            )
+            .child(
+                v_flex()
+                    .child(title("Atlas", 13.0, p.nav_text))
+                    .when(!narrow, |v| {
+                        v.child(text("Demo workspace", 11.0, p.nav_muted))
+                    }),
+            )
+            .child(
+                div()
+                    .rounded(px(12.0))
+                    .border_1()
+                    .border_color(p.mint.opacity(0.5))
+                    .px(px(if narrow { 5.0 } else { 8.0 }))
+                    .py(px(3.0))
+                    .text_size(px(10.0))
+                    .text_color(p.mint)
+                    .child("●  SYNTHETIC · LOCAL PREVIEW"),
+            );
+        let row = h_flex()
+            .debug_selector(|| "home-header".into())
+            .w_full()
+            .min_h(px(50.0))
+            .px(px(if narrow { 10.0 } else { 18.0 }))
+            .py(px(5.0))
+            .items_center()
+            .justify_between()
+            .child(brand);
+        let header = v_flex().w_full().flex_none().bg(p.nav);
+        if narrow {
+            header.child(row).child(
+                h_flex()
+                    .w_full()
+                    .justify_end()
+                    .px(px(10.0))
+                    .pb(px(6.0))
+                    .child(controls),
+            )
+        } else {
+            header.child(row.child(controls))
+        }
+    }
+
+    fn navigation(
+        &self,
+        narrow: bool,
+        slim: bool,
+        p: Palette,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let mut nav = if narrow {
+            div()
+                .flex()
+                .flex_row()
+                .flex_wrap()
+                .gap(px(4.0))
+                .w_full()
+                .p(px(5.0))
+        } else {
+            div()
+                .flex()
+                .flex_col()
+                .gap(px(3.0))
+                .h_full()
+                .w(px(if slim { 72.0 } else { 148.0 }))
+                .p(px(8.0))
+        }
+        .debug_selector(|| "home-navigation".into())
+        .bg(p.nav);
+        if !narrow && !slim {
+            nav = nav.child(div().px(px(9.0)).py(px(12.0)).child(text(
+                "Workspace",
+                11.0,
+                p.nav_muted,
+            )));
+        }
+        for page in Page::ALL {
+            let selected = self.state.page == page;
+            if page == Page::Settings && !narrow && !slim {
+                nav = nav.child(
+                    div()
+                        .mt(px(10.0))
+                        .pt(px(12.0))
+                        .border_t_1()
+                        .border_color(p.nav_muted.opacity(0.4))
+                        .px(px(9.0))
+                        .child(text("Preferences", 11.0, p.nav_muted)),
+                );
+            }
+            let content = h_flex()
+                .w_full()
+                .items_center()
+                .gap(px(8.0))
+                .when(slim && !narrow, |row| {
+                    row.flex_col().justify_center().gap(px(2.0))
+                })
+                .when(narrow, |row| row.justify_center())
+                .when(!narrow, |row| {
+                    row.child(icon(
+                        page_icon(page),
+                        17.0,
+                        if selected { p.mint } else { p.nav_text },
+                    ))
+                })
+                .child(text(
+                    page.title(),
+                    if slim && !narrow { 11.0 } else { 13.0 },
+                    p.nav_text,
+                ));
+            let button = control(page_id(page), page.title(), UiAction::Navigate(page), p, cx)
+                .custom(navigation_style(p, cx))
+                .accessibility_label(if selected {
+                    format!("{}, current page", page.title())
+                } else {
+                    page.title().to_owned()
+                })
+                .h(px(if narrow {
+                    40.0
+                } else if slim {
+                    52.0
+                } else {
+                    39.0
+                }))
+                .px(px(if slim { 5.0 } else { 9.0 }))
+                .when(narrow, |b| b.w(px(80.0)))
+                .when(!narrow, |b| b.w_full())
+                .bg(if selected { p.nav_selected } else { p.nav })
+                .border_1()
+                .border_color(if selected { p.mint.opacity(0.5) } else { p.nav })
+                .focus_visible(move |s| s.border_color(p.mint).border_2())
+                .child(content);
+            nav = nav.child(button);
+        }
+        if !narrow && !slim {
+            nav = nav.child(div().flex_1()).child(
+                v_flex()
+                    .px(px(8.0))
+                    .py(px(12.0))
+                    .gap(px(3.0))
+                    .border_t_1()
+                    .border_color(p.nav_muted.opacity(0.4))
+                    .child(text("OPERLITH", 10.0, p.nav_muted))
+                    .child(text("Independent local workstation", 11.0, p.nav_muted)),
+            );
+        }
+        nav
+    }
+}
+
+impl Render for Workbench {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let width = f32::from(window.viewport_size().width);
+        let narrow = width <= 650.0;
+        let slim = width <= 1150.0;
+        let stacked_inspector = width <= 900.0;
+        let p = Palette::new(self.state.dark);
+        let scroll = self.content_scroll();
+        let header = self.header(width <= 800.0, p, cx);
+        let nav = self.navigation(narrow, slim, p, cx);
+        let mut main = v_flex()
+            .id("operlith-home-main")
+            .debug_selector(|| "home-main".into())
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .overflow_y_scroll()
+            .track_scroll(scroll)
+            .px(px(if narrow { 12.0 } else { 20.0 }))
+            .py(px(if narrow { 12.0 } else { 20.0 }))
+            .gap(px(12.0));
+        if stacked_inspector && !self.state.focus {
+            main = main.child(
+                control(
+                    "home-details",
+                    if self.state.details {
+                        "Hide details"
+                    } else {
+                        "Details"
+                    },
+                    UiAction::Details,
+                    p,
+                    cx,
+                )
+                .flex_none()
+                .h(px(36.0))
+                .px(px(10.0))
+                .bg(p.surface)
+                .border_1()
+                .border_color(p.line)
+                .text_color(p.ink)
+                .child(if self.state.details {
+                    "Hide details"
+                } else {
+                    "Details"
+                }),
+            );
+            if self.state.details {
+                main = main.child(self.inspector(p));
+            }
+        }
+        if self.state.page == Page::Home {
+            main = main.child(self.home_content(narrow, p, cx));
+        } else {
+            main = main.child(self.secondary_content(p, cx));
+        }
+        let mut workspace = v_flex().flex_1().min_w_0().min_h_0();
+        if !self.state.tabs.is_empty() {
+            workspace = workspace.child(self.resource_tabs(narrow, p, cx));
+        }
+        workspace = workspace.child(
+            gpui_kit::base::ScrollBounce::new("operlith-home-scroll", scroll, main)
+                .enabled(false)
+                .scroll_wheel(false),
+        );
+        let mut body = div()
+            .flex()
+            .flex_1()
+            .min_h_0()
+            .min_w_0()
+            .when(narrow, |body| body.flex_col())
+            .when(!narrow, |body| body.flex_row())
+            .child(nav)
+            .child(workspace);
+        if !stacked_inspector && !self.state.focus {
+            body = body.child(
+                div()
+                    .id("operlith-home-inspector-panel")
+                    .w(px(if slim { 190.0 } else { 238.0 }))
+                    .flex_none()
+                    .border_l_1()
+                    .border_color(p.line)
+                    .bg(p.canvas)
+                    .overflow_y_scroll()
+                    .child(self.inspector(p)),
+            );
+        }
+        div()
+            .debug_selector(|| "home-root".into())
+            .id("operlith-home")
+            .key_context("OperlithHome")
+            .track_focus(&self.workspace_focus)
+            .on_action(
+                cx.listener(|this, _: &FocusSearch, window, cx| this.focus_search(window, cx)),
+            )
+            .on_action(cx.listener(|this, _: &OpenCommands, window, cx| {
+                this.open_commands(window, cx);
+            }))
+            .size_full()
+            .flex()
+            .flex_col()
+            .bg(p.canvas)
+            .text_color(p.ink)
+            .child(header)
+            .child(body)
+            .child(self.footer(narrow, p, cx))
+    }
 }

@@ -17,18 +17,6 @@ mod palette_tests;
 #[path = "workspace_ui_tests.rs"]
 mod workspace_ui_tests;
 
-#[path = "shell_tests.rs"]
-mod shell_tests;
-
-#[path = "develop_ui_tests.rs"]
-mod develop_ui_tests;
-
-#[path = "connection_ui_tests.rs"]
-mod connection_ui_tests;
-
-#[path = "settings_tests.rs"]
-mod settings_tests;
-
 pub(super) fn open_home(cx: &mut TestAppContext) -> (Entity<Workbench>, &mut VisualTestContext) {
     cx.update(gpui_kit::component::init);
     cx.update(super::bind_workbench_keys);
@@ -130,33 +118,27 @@ fn disabled(visual: &mut VisualTestContext, selector: &'static str) -> Option<bo
     })
 }
 
-fn assert_text_fits_button(
-    visual: &mut VisualTestContext,
-    selector: &'static str,
-    label: &str,
-    font_size: f32,
-    horizontal_padding: f32,
-) {
+fn assert_text_fits_button(visual: &mut VisualTestContext, selector: &'static str, label: &str) {
     let button = bounds(visual, selector);
     let text_width = visual.update(|window, _| {
         let style = window.text_style();
         window
             .text_system()
-            .layout_line(label, px(font_size), &[style.to_run(label.len())], None)
+            .layout_line(label, px(13.0), &[style.to_run(label.len())], None)
             .width
     });
     assert!(
-        text_width + px(2.0 * (horizontal_padding + 1.0)) <= button.size.width,
+        text_width + px(10.0) <= button.size.width,
         "{selector} 的文字 {label} 应完整位于按钮内，按钮 {button:?}，文字宽 {text_width:?}"
     );
     assert!(accessible_name(visual, selector).contains(label));
 }
 
-/// 桌面窗口尺寸都能看到工作空间、搜索和对应导航入口。
+/// 三种窗口宽度都能看到工作空间、搜索和对应导航入口。
 #[gpui_kit::test]
 fn home_layout_fits_supported_window_sizes(cx: &mut TestAppContext) {
     let (workbench, visual) = open_home(cx);
-    for (width, height) in [(1008.0, 672.0), (1024.0, 768.0), (1440.0, 900.0)] {
+    for (width, height) in [(360.0, 640.0), (1024.0, 768.0), (1440.0, 900.0)] {
         visual.simulate_resize(size(px(width), px(height)));
         visual.run_until_parked();
         for selector in ["home-root", "home-header", "home-main", "home-search-frame"] {
@@ -168,8 +150,15 @@ fn home_layout_fits_supported_window_sizes(cx: &mut TestAppContext) {
         assert!(visual.update(|window, _| search_focus.is_focused(window)));
         assert!(!accessible_name(visual, "home-open").is_empty());
         assert!(!accessible_name(visual, "home-resource-repo").is_empty());
-        for selector in ["home-navigation", "home-nav-home", "home-inspector"] {
-            assert_in_window(visual, selector, width, height);
+        if width > 900.0 {
+            for selector in [
+                "home-navigation",
+                "home-nav-home",
+                "home-inspector",
+                "home-open",
+            ] {
+                assert_in_window(visual, selector, width, height);
+            }
         }
     }
 }
@@ -263,11 +252,11 @@ fn home_empty_search_and_preferences_remain_operable(cx: &mut TestAppContext) {
     assert!(workbench.read_with(visual, |view, _| view.state.tasks.latest().is_some()));
 }
 
-/// 最小桌面窗口开启外观选项后，导航和顶栏仍可访问。
+/// 窄窗口开启全部外观选项后，较长的按钮名称和导航仍可访问。
 #[gpui_kit::test]
-fn desktop_header_controls_and_navigation_fit(cx: &mut TestAppContext) {
+fn compact_header_controls_and_navigation_fit(cx: &mut TestAppContext) {
     let (workbench, visual) = open_home(cx);
-    visual.simulate_resize(size(px(1008.0), px(672.0)));
+    visual.simulate_resize(size(px(360.0), px(640.0)));
     visual.run_until_parked();
     for selector in ["home-focus", "home-density", "home-theme"] {
         click(visual, selector);
@@ -291,24 +280,18 @@ fn desktop_header_controls_and_navigation_fit(cx: &mut TestAppContext) {
         "home-nav-activity",
         "home-nav-settings",
     ] {
-        assert_in_window(visual, selector, 1008.0, 672.0);
+        assert_in_window(visual, selector, 360.0, 640.0);
     }
-    for (width, height, font_size, padding) in
-        [(1008.0, 672.0, 11.0, 3.0), (1440.0, 900.0, 14.0, 9.0)]
-    {
-        visual.simulate_resize(size(px(width), px(height)));
-        visual.run_until_parked();
-        for (selector, page) in [
-            ("home-nav-home", Page::Home),
-            ("home-nav-develop", Page::Develop),
-            ("home-nav-data", Page::Data),
-            ("home-nav-connect", Page::Connect),
-            ("home-nav-observe", Page::Observe),
-            ("home-nav-activity", Page::Activity),
-            ("home-nav-settings", Page::Settings),
-        ] {
-            assert_text_fits_button(visual, selector, page.title(), font_size, padding);
-        }
+    for (selector, page) in [
+        ("home-nav-home", Page::Home),
+        ("home-nav-develop", Page::Develop),
+        ("home-nav-data", Page::Data),
+        ("home-nav-connect", Page::Connect),
+        ("home-nav-observe", Page::Observe),
+        ("home-nav-activity", Page::Activity),
+        ("home-nav-settings", Page::Settings),
+    ] {
+        assert_text_fits_button(visual, selector, page.title());
     }
     click(visual, "home-nav-data");
     assert_eq!(
@@ -317,11 +300,11 @@ fn desktop_header_controls_and_navigation_fit(cx: &mut TestAppContext) {
     );
 }
 
-/// 桌面导航切换尺寸时，顶栏和导航保持可见。
+/// 紧邻窄屏、详情和侧栏切换宽度时，导航与顶栏按钮应在窗口内。
 #[gpui_kit::test]
-fn layout_controls_fit_at_desktop_breakpoints(cx: &mut TestAppContext) {
+fn layout_controls_fit_at_responsive_breakpoints(cx: &mut TestAppContext) {
     let (_, visual) = open_home(cx);
-    for width in [1008.0, 1024.0, 1150.0, 1151.0, 1440.0] {
+    for width in [650.0, 651.0, 900.0, 901.0, 1150.0, 1151.0] {
         visual.simulate_resize(size(px(width), px(768.0)));
         visual.run_until_parked();
         for selector in [
@@ -338,33 +321,64 @@ fn layout_controls_fit_at_desktop_breakpoints(cx: &mut TestAppContext) {
     }
 }
 
-/// 各路由的详情与正文分栏，长活动列表不会覆盖详情。
+/// 展开详情时，最后一条提示必须位于正文标题之前。
+fn assert_inspector_precedes_content(visual: &mut VisualTestContext) {
+    let last_hint = bounds(visual, "home-inspector-last");
+    let heading = bounds(visual, "home-page-heading");
+    assert!(
+        last_hint.bottom() <= heading.top(),
+        "详情提示与正文重叠，提示 {last_hint:?}，标题 {heading:?}"
+    );
+}
+
+/// 首页、连接和长活动列表都应在详情面板之后显示正文。
 #[gpui_kit::test]
-fn desktop_inspector_stays_separate_from_workspace_content(cx: &mut TestAppContext) {
+fn compact_details_never_overlap_workspace_content(cx: &mut TestAppContext) {
     let (workbench, visual) = open_home(cx);
-    for (width, height) in [(1008.0, 672.0), (1440.0, 900.0)] {
-        visual.simulate_resize(size(px(width), px(height)));
-        visual.run_until_parked();
-        for (page, selector) in [
-            (Page::Home, "home-nav-home"),
-            (Page::Connect, "home-nav-connect"),
-            (Page::Activity, "home-nav-activity"),
-        ] {
-            click(visual, selector);
-            assert_eq!(workbench.read_with(visual, |view, _| view.state.page), page);
-            let main = bounds(visual, "home-main");
-            let inspector = bounds(visual, "home-inspector-panel");
-            assert!(main.right() <= inspector.left());
-            assert_in_window(visual, "home-inspector-panel", width, height);
+    visual.simulate_resize(size(px(360.0), px(640.0)));
+    visual.run_until_parked();
+    workbench.update(visual, |view, cx| {
+        for index in 0..50 {
+            view.state.record(format!("Synthetic event {index}"));
         }
+        cx.notify();
+    });
+    visual.run_until_parked();
+    assert_eq!(
+        workbench.read_with(visual, |view, _| view.state.activity.len()),
+        50
+    );
+    for (page, selector) in [
+        (Page::Home, "home-nav-home"),
+        (Page::Connect, "home-nav-connect"),
+        (Page::Activity, "home-nav-activity"),
+    ] {
+        click(visual, selector);
+        assert_eq!(workbench.read_with(visual, |view, _| view.state.page), page);
+        click(visual, "home-details");
+        assert!(workbench.read_with(visual, |view, _| view.state.details));
+        assert_inspector_precedes_content(visual);
     }
 }
 
-/// 使用 Tab 到达打开按钮，焦点应滚入可见区域。
+/// 窄窗口通过详情入口查看当前资源，再返回首页。
 #[gpui_kit::test]
-fn desktop_home_keyboard_reaches_open_action(cx: &mut TestAppContext) {
+fn compact_home_details_can_be_opened_and_closed(cx: &mut TestAppContext) {
     let (workbench, visual) = open_home(cx);
-    visual.simulate_resize(size(px(1008.0), px(672.0)));
+    visual.simulate_resize(size(px(360.0), px(640.0)));
+    visual.run_until_parked();
+    click(visual, "home-details");
+    assert!(workbench.read_with(visual, |view, _| view.state.details));
+    assert!(visual.debug_bounds("home-inspector").is_some());
+    click(visual, "home-details");
+    assert!(!workbench.read_with(visual, |view, _| view.state.details));
+}
+
+/// 窄窗口中用 Tab 到达打开按钮，焦点应滚入可见区域。
+#[gpui_kit::test]
+fn compact_home_keyboard_reaches_open_action(cx: &mut TestAppContext) {
+    let (workbench, visual) = open_home(cx);
+    visual.simulate_resize(size(px(360.0), px(640.0)));
     visual.run_until_parked();
     click(visual, "home-search-frame");
     let mut reached_open = false;
@@ -377,7 +391,7 @@ fn desktop_home_keyboard_reaches_open_action(cx: &mut TestAppContext) {
         }
     }
     assert!(reached_open, "Tab 应到达首页打开按钮");
-    assert_in_window(visual, "home-open", 1008.0, 672.0);
+    assert_in_window(visual, "home-open", 360.0, 640.0);
     press_button_key(visual, "enter");
     assert_eq!(
         workbench.read_with(visual, |view, _| view.state.page),

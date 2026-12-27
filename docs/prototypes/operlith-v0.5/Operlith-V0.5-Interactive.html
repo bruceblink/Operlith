@@ -97,9 +97,7 @@ td.amount{white-space:nowrap}
 .sql[hidden]{display:none!important}/* V0.4: resource-first workflow + settings, preserve V0.3 design tokens and core slices. */
 .body.wide-route{grid-template-columns:var(--nav-width) minmax(0,1fr) var(--inspector-width)} .body.wide-route>.resource{display:none}
 .body.wide-route>.main{grid-column:2} .body.wide-route>.inspector{grid-column:3}
-.nav .nav-label.secondary{margin-top:auto;border-top:1px solid #355359;padding-top:12px}
-@media(min-width:40.626em){.nav>[data-route="Settings"]{flex:none}}
-@media(min-width:40.626em) and (max-width:72em){.nav>[data-route="Settings"]{margin-top:auto}}
+.nav .nav-label.secondary{margin-top:12px;border-top:1px solid #355359;padding-top:12px} .nav .nav-foot{margin-top:auto}
 .page-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center} .flow-line{display:flex;gap:12px;flex-wrap:wrap;align-items:center;margin-bottom:14px;font-size:.8rem;color:var(--muted)}
 .flow-line b{display:inline-grid;place-items:center;background:var(--soft);color:var(--teal);border-radius:999px;width:25px;height:25px;margin-right:5px} .resource-list{display:grid;gap:7px}
 .resource-item{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;padding:12px;gap:10px;border:1px solid var(--line);border-radius:7px;background:var(--raised)}
@@ -263,40 +261,6 @@ td.amount{white-space:nowrap}
   .home-browser .resource-item[aria-pressed="true"] { outline: 2px solid Highlight; outline-offset: -2px; }
 }
 .resource-search input::placeholder { color: var(--muted); opacity: 1; }
-
-/* Desktop work areas keep actions beside their inputs and results. */
-@media (min-width: 56.3125em) {
- .body.home-route, .focus-mode .body.home-route {
-  grid-template-columns: var(--nav-width) minmax(0, 1fr);
- }
- .body.home-route > .main { grid-column: 2; }
- .body.home-route > .inspector { display: none; }
- .home-browser .primary-resource {
-  border-top: 0; border-bottom: 1px solid var(--line);
- }
- .main .heading .eyebrow { display: none; }
- .main .heading { margin-bottom: 10px; }
- .main .heading h1 { margin-bottom: 2px; }
- .query-card .card-head { min-height: 34px; padding: 5px 10px; }
- .query-card .sql { min-height: 0; height: 5.25rem; padding: 5px 10px; line-height: 1.3; }
- .query-card .actionbar { padding: 5px 8px; }
- .main:has(.results-card) .planned-modules { margin-top: 8px; }
- .main:has(.results-card) .results-card { min-block-size: 190px; }
- .main:has(.results-card) { overflow-y: auto; }
- .main:has(.results-card) .results-card .table-scroll { min-block-size: 145px; }
- .main:has(.results-card) .results-card { flex: 1 0 190px; }
- .connect-actions { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
- .connect-actions button:disabled { opacity: .55; }
- .trend-disclosure { margin: 0 0 8px; }
- .trend-disclosure > summary { padding: 9px 12px; cursor: pointer; font-weight: 600; }
- .trend-disclosure .trend-card { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
- .main:has(.process-card) .metrics { margin-bottom: 8px; }
- .main:has(.process-card) .metric { padding: 7px 10px; }
- .main:has(.process-card) .metric strong { margin: 2px 0; }
- .process-controls h2 { font-size: 1rem; margin: 0 auto 0 0; }
- .process-controls { flex-wrap: wrap; }
- .process-controls input { min-width: 8rem; flex: 1 1 9rem; max-width: 18rem; }
-}
 </style></head><body>
 <a class="skip-link" id="skipToContent" href="#main">Skip to workspace</a>
 <div class="shell"><header class="top"><div class="brand"><svg class="brand-icon" viewBox="0 0 1024 1024" aria-hidden="true"><path d="M552 230H406L230 406V620L333 723L409 647L338 576V450L450 338H552L606 284Z" fill="#F0F6F2"/><path d="M552 230H406L230 406V620L333 723L409 647L338 576V450L450 338H552L606 284Z" transform="rotate(180 512 512)" fill="#65E4BF"/></svg>Operlith</div><div class="work">Atlas <small>Demo workspace</small></div><span class="sample">● Synthetic · Local preview</span><div class="tools"><button id="focusMode" aria-pressed="false" aria-label="Focus mode: hide resource and detail panels">Focus</button><button id="density" aria-pressed="false">Compact</button><button id="theme" aria-pressed="false">Dark</button><button id="refresh">↻ Refresh</button></div></header><div class="body"><nav class="nav" id="nav" aria-label="Workspaces"></nav><div class="mobile-context" aria-label="Workspace panels"><span id="mobileCurrent" class="context-title">Workspace</span><button class="outline" id="mobileResources" aria-controls="resources" aria-expanded="false">Resources</button><button class="outline" id="mobileDetails" aria-controls="inspector" aria-expanded="false">Details</button></div><aside class="resource" id="resources" aria-label="Resources"></aside><main class="main" id="main" tabindex="-1"></main><aside class="inspector" id="inspector" aria-label="Details"></aside></div><footer class="footer"><span id="status" role="status"><strong>Ready</strong> · Synthetic preview only</span><span>Local only · AI access off · Interactive prototype</span></footer></div>
@@ -348,9 +312,8 @@ function renderProcessInspector() {
   '<section><h2>Diagnostics</h2>' + kv('Status', chip(paused ? 'Paused sample' : 'Sample only', 'good')) +
   '<p>Fixed synthetic sample; pause changes preview state only.</p></section>' + security();
 }
-let observeScope='Processes', cpuHistoryOpen=false;
 function renderObserve(){
-$('main').innerHTML=head('System diagnostics',icon('Observe')+' Local demo host <span>›</span> '+chip(paused?'Paused sample':'Sample · 02:24:12',paused?'':'good'),'<button class="primary" id="pause">'+(paused?icon('play')+' Resume preview':icon('pause')+' Pause preview')+'</button>')+'<div class="metrics">'+[['CPU','28.4%','Peak 59%'],['Memory','49%','7.9 / 16.0 GiB'],['Disk','25%','126.4 / 512 GiB'],['Network','12.8','MiB/s down · 3.4 up']].map(([a,b,c])=>'<div class="metric"><label>'+a+'</label><strong>'+b+'</strong><small>'+c+'</small></div>').join('')+'</div><details class="card trend-disclosure" id="cpuHistory" '+(cpuHistoryOpen?'open':'')+'><summary>CPU history <small>· 60 seconds</small></summary><div class="trend-card"><div class="chart">'+chart()+'</div></div></details><div class="filterbar process-controls" id="processControls"><h2>Processes</h2><input id="procFilter" aria-label="Search processes" placeholder="Search processes…" value="'+esc(filter)+'"><select id="procSort" aria-label="Sort processes"><option value="cpu" '+(sort==='cpu'?'selected':'')+'>CPU % ↓</option><option value="memory" '+(sort==='memory'?'selected':'')+'>Memory ↓</option><option value="name" '+(sort==='name'?'selected':'')+'>Name A–Z</option></select></div><div class="card process-card"><div class="table-scroll" tabindex="0" role="region" aria-label="Synthetic process list"><table class="proc-grid"><thead><tr><th scope="col">Process</th><th scope="col">PID</th><th scope="col">CPU %</th><th scope="col">RSS MiB</th></tr></thead><tbody id="procRows"></tbody></table></div></div>';processRows();
+$('main').innerHTML=head('System diagnostics',icon('Observe')+' Local demo host <span>›</span> '+chip(paused?'Paused sample':'Sample · 02:24:12',paused?'':'good'),'<button class="primary" id="pause">'+(paused?icon('play')+' Resume preview':icon('pause')+' Pause preview')+'</button>')+'<div class="metrics">'+[['CPU','28.4%','Peak 59%'],['Memory','49%','7.9 / 16.0 GiB'],['Disk','25%','126.4 / 512 GiB'],['Network','12.8','MiB/s down · 3.4 up']].map(([a,b,c])=>'<div class="metric"><label>'+a+'</label><strong>'+b+'</strong><small>'+c+'</small></div>').join('')+'</div><div class="card trend-card"><div class="card-head">CPU history <small>60 seconds · synthetic trend</small></div><div class="chart">'+chart()+'</div></div><div class="filterbar"><input id="procFilter" aria-label="Search processes" placeholder="Search processes…" value="'+esc(filter)+'"><select id="procSort" aria-label="Sort processes"><option value="cpu" '+(sort==='cpu'?'selected':'')+'>CPU % ↓</option><option value="memory" '+(sort==='memory'?'selected':'')+'>Memory ↓</option><option value="name" '+(sort==='name'?'selected':'')+'>Name A–Z</option></select></div><div class="card process-card"><div class="table-scroll" tabindex="0" role="region" aria-label="Synthetic process list"><table class="proc-grid"><thead><tr><th scope="col">Process</th><th scope="col">PID</th><th scope="col">CPU %</th><th scope="col">RSS MiB</th></tr></thead><tbody id="procRows"></tbody></table></div></div>';processRows();
 }
 
 
@@ -376,7 +339,7 @@ function renderResources(){
  let h='<div class="panel-title">Resources <button class="mobile-control" id="treeToggle" aria-expanded="'+resourceOpen+'">'+(resourceOpen?'Hide':'Show')+'</button></div><div class="tree">';
  if(route==="Develop"){h+=treeButton("atlas-service","box","",devScope==="atlas-service")+["src","migrations","tests"].map(x=>treeButton(x,"folder","tree-child",devScope===x)).join("")}
  else if(route==="Data"){h+=treeButton("Atlas test · PostgreSQL","Data","",true)+treeButton("public","folder","tree-child")+treeButton("orders","Data","tree-sub",true)+'<button class="tree-sub" disabled data-tree="customers">'+icon("Data")+"customers</button><button class=\"tree-sub\" disabled data-tree=\"events\">"+icon("Data")+"events</button>"}
- else if(route==="Observe"){h+=treeButton("Local demo host","box","",true)+treeButton("Overview","Observe","tree-child",observeScope==="Overview")+treeButton("Processes","cpu","tree-child",observeScope==="Processes")+'<button class="tree-child" disabled data-tree="Network">'+icon("Connect")+"Network</button>"}
+ else if(route==="Observe"){h+=treeButton("Local demo host","box","",true)+treeButton("Overview","Observe","tree-child")+treeButton("Processes","cpu","tree-child",true)+'<button class="tree-child" disabled data-tree="Network">'+icon("Connect")+"Network</button>"}
  else if(route==="Connect"){h+=treeButton("Atlas connection fixture","Connect","",true)+treeButton("Session lifecycle","shield","tree-child")}
  else h+=treeButton("Atlas demo workspace","box","",true);
  $("resources").classList.toggle("open",resourceOpen);$("resources").innerHTML=h+"</div><div class=\"hint\">Local resources · synthetic only.</div>"
@@ -385,14 +348,8 @@ function selectTree(value){
  if(route==="Develop"){
   devScope=value;const first=files.findIndex(f=>fileVisible(f[0]));if(first!==-1&&!fileVisible(files[fileIdx][0]))fileIdx=first;
   setStatus("File scope selected: "+value);renderResources();renderDevelop();appendPlanned("Develop");
- }else if(route==="Observe"&&(value==="Processes"||value==="Overview")){
-  observeScope=value;
-  if(value==="Overview")cpuHistoryOpen=true;
-  renderResources();
-  document.querySelector('[data-tree="'+value+'"]')?.focus({preventScroll:true});
-  if(value==="Processes"){$("processControls")?.scrollIntoView({block:"nearest"});$("procFilter")?.focus({preventScroll:true});setStatus("Process list selected")}
-  else{if($("cpuHistory"))$("cpuHistory").open=true;$("main").scrollTop=0;setStatus("Diagnostics overview selected")}
- }
+ }else if(route==="Observe"&&value==="Processes"){$("procFilter")?.focus();setStatus("Process list selected")}
+ else if(route==="Observe"&&value==="Overview"){$("main").scrollTop=0;setStatus("Diagnostics overview selected")}
  else if(route==="Data"&&value==="orders"){$("sql")?.focus();setStatus("Orders query selected")}
  else if(route==="Connect"&&value==="Session lifecycle"){$("connectionPanel")?.scrollIntoView({block:"nearest"});setStatus("Synthetic session lifecycle selected")}
  else setStatus("Scope selected: "+value)
@@ -414,11 +371,11 @@ function renderHomeSelection() {
  const resource = visibleHomeResource();
  const preview = $('homeSelection');
  preview.innerHTML = resource
-  ? '<div class="resource-copy"><p class="eyebrow">Selected resource</p><h2>' + icon(resource.icon) + ' ' + esc(resource.title) + '</h2><small>' + esc(resource.kind) + ' · ' + esc(resource.desc) + '</small></div><button class="primary" id="openSelected">Open ' + esc(resource.route) + ' →</button>'
+  ? '<div class="resource-copy"><p class="eyebrow">Selected resource</p><h2>' + icon(resource.icon) + ' ' + esc(resource.title) + '</h2></div><button class="primary" id="openSelected">Open ' + esc(resource.route) + ' →</button>'
   : '<div class="resource-copy"><h2>No resource selected</h2><p>Clear the search to choose a resource.</p></div><button class="primary" id="openSelected" disabled>Open resource →</button>';
  $('inspector').innerHTML = '<div class="panel-title">Resource details</div>' + (resource
   ? '<section><h2>' + esc(resource.title) + '</h2>' + kv('Tool', esc(resource.route)) + kv('Kind', esc(resource.kind)) + kv('Access', chip('Preview only', 'good')) + '<p>' + esc(resource.desc) + '</p></section>'
-  : '<section><h2>No matching resource</h2><p>Adjust the search to see available resources.</p></section>');
+  : '<section><h2>No matching resource</h2><p>Adjust the search to see available resources.</p></section>') + security();
  mobileLayout();
 }
 function renderHome() {
@@ -426,8 +383,8 @@ function renderHome() {
   '<section class="card home-browser"><div class="card-head"><h2>Workspace resources</h2><span id="resourceCount"></span></div>' +
   '<div class="resource-search"><label for="resourceSearch">Search resources</label><div><input id="resourceSearch" type="search" placeholder="Name, type or workspace" value="' + esc(homeFilter) + '">' +
   '<button class="outline" id="clearResourceSearch">Clear</button></div></div>' +
-  '<div class="primary-resource" id="homeSelection"></div>' +
-  '<div id="homeResourceList" class="resource-list"></div></section>' +
+  '<div id="homeResourceList" class="resource-list"></div>' +
+  '<div class="primary-resource" id="homeSelection"></div></section>' +
   '<details class="details-card"><summary>Recent activity in this tab</summary><div class="planned-list">' +
   (events.length ? events.slice(0, 3).map(event => '<div class="planned-item"><div><strong>' + esc(event.resource) + '</strong><br><small>' + esc(event.message) + '</small></div></div>').join('') : '<p>No preview activity yet.</p>') +
   '</div><button class="outline" data-route="Activity">View activity →</button></details>';
@@ -446,17 +403,12 @@ function renderHomeList() {
  renderHomeSelection();
 }
 function connectionStage(){return conn.state==="open"?"Session open · synthetic":conn.state==="closed"?"Session closed · synthetic":conn.checked?"Fixture inspected":"Ready for inspection"}
-function syncConnectionControls(){
- const a=$("inspectConnection"),b=$("openConnection");
- if(a){a.disabled=conn.state==="open"||!conn.alias.trim();a.className=conn.checked||conn.state==="open"?"outline":"primary"}
- if(b){b.disabled=conn.state==="open"||!conn.checked;b.className=conn.checked?"primary":"outline"}
- textConn("connectionState",connectionStage())
-}
+function syncConnectionControls(){const a=$("inspectConnection"),b=$("openConnection");if(a)a.disabled=conn.state==="open"||!conn.alias.trim();if(b)b.disabled=conn.state==="open"||!conn.checked;textConn("connectionState",connectionStage())}
 function textConn(id,v){if($(id))$(id).textContent=v}
 function renderConnect(){
- $("main").innerHTML=head("Connections",icon("Connect")+" Atlas / synthetic connection fixture",chip(conn.state==="open"?"Open sample":"No external connection",conn.state==="open"?"good":""),"Connect")+'<div class="workspace-grid"><section class="card form-card"><h2>Connection profile</h2><div class="field"><label for="connectionAlias">Display name<small>Tab-local label only</small></label><input id="connectionAlias" maxlength="48" value="'+esc(conn.alias)+'" '+(conn.state==="open"?"disabled":"")+'></div><div class="field"><label>Target</label><div>'+chip("Atlas synthetic fixture")+'<small>Not a resolvable endpoint.</small></div></div><div class="field"><label>Protocol</label><div>'+chip("SSH lifecycle · conceptual")+'<small>No network, key, password or command.</small></div></div><small>Preview profile · no authentication or network access.</small></section><section class="card form-card" id="connectionPanel"><h2>Session lifecycle</h2><div class="security-badge" id="connectionState">'+esc(connectionStage())+'</div><p class="note">'+esc(conn.lastOutcome)+'</p><div class="page-actions connect-actions"><button class="'+(conn.checked||conn.state==="open"?'outline':'primary')+'" id="inspectConnection">Inspect fixture</button>'+(conn.state==="open"?'<button class="primary" id="closeConnection">Close sample session</button>':'<button class="'+(conn.checked?'primary':'outline')+'" id="openConnection">Open sample session</button>')+'</div><small>No SSH transport or remote file access. Session state is synthetic.</small><button class="outline" data-route="Activity">Review activity →</button></section></div>'+plannedDetails("Connect");
+ $("main").innerHTML=head("Connections",icon("Connect")+" Atlas / synthetic connection fixture",chip(conn.state==="open"?"Open sample":"No external connection",conn.state==="open"?"good":""),"Connect")+'<div class="workspace-grid"><section class="card form-card"><h2>Connection profile</h2><div class="field"><label for="connectionAlias">Display name<small>Tab-local label only</small></label><input id="connectionAlias" maxlength="48" value="'+esc(conn.alias)+'" '+(conn.state==="open"?"disabled":"")+'></div><div class="field"><label>Target</label><div>'+chip("Atlas synthetic fixture")+'<small>Not a resolvable endpoint.</small></div></div><div class="field"><label>Protocol</label><div>'+chip("SSH lifecycle · conceptual")+'<small>No network, key, password or command.</small></div></div><div class="note">Default deny: this profile is a visual scenario only. No authentication attempt or real session.</div><button class="outline" id="inspectConnection">Inspect fixture</button></section><section class="card form-card" id="connectionPanel"><h2>Session lifecycle</h2><div class="security-badge" id="connectionState">'+esc(connectionStage())+'</div><p class="note">'+esc(conn.lastOutcome)+'</p><div class="page-actions">'+(conn.state==="open"?'<button class="primary" id="closeConnection">Close sample session</button>':'<button class="primary" id="openConnection">Open sample session</button>')+'</div><div class="note">No SSH transport, remote shell or file system exists. Session status refers only to this mock lifecycle.</div><button class="outline" data-route="Activity">Review activity →</button></section></div>'+plannedDetails("Connect");
  syncConnectionControls();
- $("inspector").innerHTML='<div class="panel-title">Connection details</div><section><h2>'+esc(conn.alias||"Unnamed fixture")+'</h2>'+kv("Target","Synthetic fixture")+kv("Lifecycle",chip(connectionStage(),conn.state==="open"?"good":""))+kv("Credentials",chip("None"))+kv("Network",chip("Disabled"))+kv("AI access",chip("OFF"))+'</section>'
+ $("inspector").innerHTML='<div class="panel-title">Connection details</div><section><h2>'+esc(conn.alias||"Unnamed fixture")+'</h2>'+kv("Target","Synthetic fixture")+kv("Lifecycle",chip(connectionStage(),conn.state==="open"?"good":""))+kv("Credentials",chip("None"))+kv("Network",chip("Disabled"))+'</section>'+security()
 }
 function eventList(){return events.filter(e=>activityFilter==="All"||e.scope===activityFilter)}
 function renderActivity(){
@@ -485,10 +437,8 @@ function setPref(key,val){
 }
 function appendPlanned(r){$("main").insertAdjacentHTML("beforeend",plannedDetails(r))}
 function render(){
- $("nav").innerHTML='<div class="nav-label">Workspace</div>'+routeNames.slice(0,6).map(n=>'<button data-route="'+n+'" '+(n===route?'aria-current="page"':'')+'>'+icon(n)+'<span>'+n+'</span></button>').join("")+'<div class="nav-label secondary">Preferences</div><button data-route="Settings" '+(route==="Settings"?'aria-current="page"':'')+'>'+icon("Settings")+'<span>Settings</span></button>';
- document.querySelector(".body").classList.toggle("wide-route",["Home","Activity","Settings"].includes(route));
- document.querySelector(".body").classList.toggle("home-route", route === "Home");
- renderResources();
+ $("nav").innerHTML='<div class="nav-label">Workspace</div>'+routeNames.slice(0,6).map(n=>'<button data-route="'+n+'" '+(n===route?'aria-current="page"':'')+'>'+icon(n)+'<span>'+n+'</span></button>').join("")+'<div class="nav-label secondary">Preferences</div><button data-route="Settings" '+(route==="Settings"?'aria-current="page"':'')+'>'+icon("Settings")+'<span>Settings</span></button><div class="nav-foot">OPERLITH<br>Independent local workstation</div>';
+ document.querySelector(".body").classList.toggle("wide-route",["Home","Activity","Settings"].includes(route));renderResources();
  if(route==="Develop"){renderDevelop();appendPlanned("Develop")}
  else if(route==="Data"){renderData();appendPlanned("Data")}
  else if(route==="Observe"){renderObserve();appendPlanned("Observe")}
@@ -564,9 +514,6 @@ renderData = function () {
  }
 };
 renderObserve=function(){originalRenderObserve();appendPlanned("Observe")};
-document.addEventListener('toggle', event=>{
- if(event.target.id==='cpuHistory' && event.target.isConnected)cpuHistoryOpen=event.target.open;
-}, true);
 appendPlanned=function(r){if(!$("main").querySelector(".planned-modules")){const html=plannedDetails(r);if(html){$("main").insertAdjacentHTML("beforeend",html);$("main").lastElementChild.classList.add("planned-modules")}}};
 // View-only portrait layout controller. All domain actions remain V0.4.
 const mobileMQ=matchMedia("(max-width:650px)");
@@ -633,8 +580,6 @@ document.addEventListener('click', event => {
   ($(id) && !$(id).disabled ? $(id) : $('pageSize'))?.focus();
  } else if (id === 'wrap' || id === 'pause') {
   $(id)?.focus();
- } else if (button.dataset.tree === 'Processes' && route === 'Observe') {
-  $('procFilter')?.focus({preventScroll:true});
  } else if (button.dataset.setting || button.dataset.pref || button.dataset.event || button.dataset.tree) {
   const key = ['setting', 'pref', 'event', 'tree'].find(name => button.dataset[name] !== undefined);
   const value = CSS.escape(button.dataset[key]);
