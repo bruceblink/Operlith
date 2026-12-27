@@ -8,19 +8,19 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Window, div, img, prelude::*, px, rgb,
 };
 
-use super::{FocusSearch, Page, Resource, Workbench};
+use super::{FocusSearch, OpenCommands, Page, Resource, Workbench};
 
 mod content;
 
 #[derive(Clone, Copy)]
-struct Palette {
+pub(super) struct Palette {
     canvas: Hsla,
-    surface: Hsla,
+    pub(super) surface: Hsla,
     raised: Hsla,
     line: Hsla,
-    ink: Hsla,
-    muted: Hsla,
-    selected: Hsla,
+    pub(super) ink: Hsla,
+    pub(super) muted: Hsla,
+    pub(super) selected: Hsla,
     accent: Hsla,
     nav: Hsla,
     nav_text: Hsla,
@@ -34,7 +34,7 @@ fn color(hex: u32) -> Hsla {
 }
 
 impl Palette {
-    fn new(dark: bool) -> Self {
+    pub(super) fn new(dark: bool) -> Self {
         let (canvas, surface, raised, line, ink, muted, selected, accent) = if dark {
             (
                 0x172a2b, 0x1b3031, 0x203738, 0x3b5351, 0xe7f0ec, 0xafc5be, 0x2d5348, 0x78d7b4,
@@ -74,6 +74,7 @@ enum UiAction {
     Details,
     Refresh,
     Recent,
+    Commands,
 }
 
 impl Workbench {
@@ -89,6 +90,9 @@ impl Workbench {
             UiAction::Details => self.toggle_details(cx),
             UiAction::Refresh => self.refresh(cx),
             UiAction::Recent => self.toggle_recent(cx),
+            UiAction::Commands => {
+                self.open_commands(window, cx);
+            }
         }
     }
 }
@@ -209,6 +213,7 @@ impl Workbench {
             .items_center()
             .when(narrow, |row| row.w_full().flex_wrap().justify_end());
         for (id, label, action) in [
+            ("home-command", "Commands", UiAction::Commands),
             (
                 "home-focus",
                 if self.state.focus {
@@ -245,7 +250,15 @@ impl Workbench {
                     .border_color(p.nav_muted.opacity(0.55))
                     .text_color(p.nav_text)
                     .focus_visible(move |s| s.border_color(p.mint).border_2())
-                    .child(label),
+                    .child(if id == "home-command" && !narrow {
+                        if cfg!(target_os = "macos") {
+                            "Commands ⌘K"
+                        } else {
+                            "Commands Ctrl+K"
+                        }
+                    } else {
+                        label
+                    }),
             );
         }
         let brand = h_flex()
@@ -534,6 +547,9 @@ impl Render for Workbench {
             .on_action(
                 cx.listener(|this, _: &FocusSearch, window, cx| this.focus_search(window, cx)),
             )
+            .on_action(cx.listener(|this, _: &OpenCommands, window, cx| {
+                this.open_commands(window, cx);
+            }))
             .size_full()
             .flex()
             .flex_col()

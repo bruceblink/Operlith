@@ -11,8 +11,12 @@ use super::{
     state::{Page, Resource},
 };
 
-fn open_home(cx: &mut TestAppContext) -> (Entity<Workbench>, &mut VisualTestContext) {
+#[path = "palette_tests.rs"]
+mod palette_tests;
+
+pub(super) fn open_home(cx: &mut TestAppContext) -> (Entity<Workbench>, &mut VisualTestContext) {
     cx.update(gpui_kit::component::init);
+    cx.update(super::bind_workbench_keys);
     let mut workbench = None;
     let (_, visual) = cx.add_window_view(|window, cx| {
         let view = cx.new(|cx| Workbench::new(window, cx));

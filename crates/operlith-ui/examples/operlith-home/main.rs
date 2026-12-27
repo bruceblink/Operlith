@@ -1,6 +1,7 @@
 //! Operlith 首页原生预览。运行 `cargo run --locked --example operlith-home`。
 //! 使用进程内示例数据，关闭窗口即退出。
 
+mod palette;
 mod state;
 mod view;
 
@@ -23,6 +24,9 @@ use state::{HomeState, Page, Resource};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, JsonSchema, Action)]
 struct FocusSearch;
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, JsonSchema, Action)]
+struct OpenCommands;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, JsonSchema, Action)]
 struct Quit;
@@ -173,6 +177,18 @@ fn window_size() -> Result<(f32, f32), Box<dyn std::error::Error>> {
     Ok((f32::from(width), f32::from(height)))
 }
 
+fn bind_workbench_keys(cx: &mut App) {
+    let (search_key, command_key) = if cfg!(target_os = "macos") {
+        ("cmd-f", "cmd-k")
+    } else {
+        ("ctrl-f", "ctrl-k")
+    };
+    cx.bind_keys([
+        KeyBinding::new(search_key, FocusSearch, Some("OperlithHome")),
+        KeyBinding::new(command_key, OpenCommands, Some("OperlithHome")),
+    ]);
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let (width, height) = window_size()?;
     gpui_kit::platform::application()
@@ -180,11 +196,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .run(move |cx: &mut App| {
             gpui_kit::component::init(cx);
             apply_theme(Mode::Light, cx);
-            let focus_key = if cfg!(target_os = "macos") {
-                "cmd-f"
-            } else {
-                "ctrl-f"
-            };
+            bind_workbench_keys(cx);
             let quit_key = if cfg!(target_os = "macos") {
                 "cmd-q"
             } else {
@@ -196,7 +208,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 "ctrl-w"
             };
             cx.bind_keys([
-                KeyBinding::new(focus_key, FocusSearch, Some("OperlithHome")),
                 KeyBinding::new(quit_key, Quit, None),
                 KeyBinding::new(close_key, CloseWindow, None),
             ]);
