@@ -408,6 +408,47 @@ GPUI 离屏测试仅为 `gpui` 和 `gpui-macros` 依赖启用 Release 调试断�
 
 记录脚本输出对应的提交和工作树状态。测量包含离屏测试进程和本地服务操作的完整耗时。屏幕可见反馈时延需要单独采集合成器记录或同步高帧率录像。
 
+需要比较两个提交时，可用以下命令在仓库外导出源码并分别编译。将 `base` 和 `current` 的提交改为要比较的版本。每次运行新建目录，保留源码标识、Cargo 产物记录和报告供核对。
+
+```sh
+(
+set -eu
+repo_dir=$(git rev-parse --show-toplevel)
+pair_dir=$(mktemp -d /tmp/operlith-paired-XXXXXX)
+base=$(git rev-parse '4949bde4^{commit}')
+current=$(git rev-parse '0ee33bce^{commit}')
+mkdir -p "$pair_dir/base" "$pair_dir/current" "$pair_dir/candidate"
+for name in base current; do
+  if [ "$name" = base ]; then
+    revision=$base
+    build_dir=$pair_dir
+  else
+    revision=$current
+    build_dir=$pair_dir/candidate
+  fi
+  git archive "$revision" | tar -x -C "$pair_dir/$name"
+  printf '%s\n' "$revision" > "$pair_dir/$name.sha"
+  (
+    cd "$pair_dir/$name" || exit 1
+    export CARGO_TARGET_DIR="$build_dir"
+    cargo test --release --locked \
+      --config 'profile.release.package.gpui.debug-assertions=true' \
+      --config 'profile.release.package.gpui-macros.debug-assertions=true' \
+      -p operlith-ui -p operlith-tool-system -p operlith-tool-ssh \
+      --lib --no-run --message-format=json > "$pair_dir/$name-lib.jsonl" || exit 1
+    cargo test --release --locked -p operlith-infra-git \
+      --test integration --no-run --message-format=json > "$pair_dir/$name-git.jsonl" || exit 1
+    cargo test --release --locked -p operlith-infra-sqlite \
+      --test sqlite_workload --no-run --message-format=json > "$pair_dir/$name-sqlite.jsonl"
+  ) || exit 1
+done
+python3 "$repo_dir/scripts/performance/paired-macos.py" \
+  --root "$pair_dir" --output "$pair_dir/report.json"
+)
+```
+
+脚本默认基线产物位于 `--root`，候选产物位于 `--root/candidate`。使用其他输出位置时，分别传入 `--base-target` 和 `--current-target`。脚本核对导出源码、提交标识和 Cargo 产物，交替执行两批各五轮。测试操作发生变化时，结果只供描述，不能直接用于阈值判断。必要时使用两版相同的离屏测试步骤复测，并记录额外测试代码和范围。
+
 Git 测试使用仓库外新建的绝对路径，按需生成 1k、10k 或 100k 文件。以下示例生成 10k 文件并运行刷新基准。
 
 ```sh
