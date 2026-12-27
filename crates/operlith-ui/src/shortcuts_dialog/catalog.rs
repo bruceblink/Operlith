@@ -29,6 +29,26 @@ macro_rules! shortcut {
 
 pub(super) const SHORTCUTS: &[ShortcutSpec] = &[
     shortcut!(
+        "go-home",
+        "全局",
+        "返回工具总览",
+        "operlith::GoHome",
+        Some("Shell && !Terminal"),
+        "secondary-0",
+        "⌘0",
+        "Ctrl+0"
+    ),
+    shortcut!(
+        "home-search",
+        "全局",
+        "搜索工具（总览）",
+        "operlith::FocusHomeSearch",
+        Some("HomeSearch"),
+        "secondary-f",
+        "⌘F",
+        "Ctrl+F"
+    ),
+    shortcut!(
         "open-recent",
         "全局",
         "选择连接",

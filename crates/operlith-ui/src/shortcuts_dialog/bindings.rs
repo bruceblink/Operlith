@@ -17,6 +17,12 @@ pub(super) fn overrides(cx: &App) -> HashMap<String, String> {
         .unwrap_or_default()
 }
 
+/// 已加载的自定义绑定由启动流程注册，窗口创建时不能再次绑定默认键。
+pub(crate) fn has_custom_binding(id: &str, cx: &App) -> bool {
+    let values = overrides(cx);
+    find_spec(id).is_some_and(|spec| values.get(id).is_some_and(|key| key != spec.default_key))
+}
+
 pub fn init_shortcut_overrides(value: Option<&str>, cx: &mut App) {
     let os = cx.platform_info().os;
     let parsed = value

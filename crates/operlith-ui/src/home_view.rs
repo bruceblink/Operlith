@@ -5,7 +5,7 @@ use gpui_kit::component::{
     animation::{EffectTransition, ease_in_out_cubic},
     button::{ButtonVariants as _, Toggle},
     h_flex,
-    input::InputState,
+    input::{InputEvent, InputState},
     menu::PopupMenuItem,
     scroll::ScrollableElement as _,
     v_flex,
@@ -151,14 +151,43 @@ impl HomeView {
         let search = cx.new(|cx| {
             crate::bounded_search_input(window, cx).placeholder("搜索工具名称、说明或 ID")
         });
-        let search_for_event = search.clone();
-        self._search_subscription = Some(cx.observe(&search, move |this, _, cx| {
-            this.search_query = search_for_event.read(cx).value().trim().to_lowercase();
-            this.last_rendered_slots.clear();
-            cx.notify();
-        }));
+        self._search_subscription = Some(cx.subscribe_in(
+            &search,
+            window,
+            |this, input, event, window, cx| match event {
+                InputEvent::Change => {
+                    this.search_query = input.read(cx).value().trim().to_lowercase();
+                    this.last_rendered_slots.clear();
+                    cx.notify();
+                }
+                InputEvent::PressEnter {
+                    secondary: false,
+                    shift: false,
+                } if input.read(cx).focus_handle(cx).is_focused(window)
+                    && !input.read(cx).is_composing() =>
+                {
+                    if let Some(id) = this.unique_search_result() {
+                        cx.emit(HomeEvent::OpenTool(id));
+                    }
+                }
+                _ => {}
+            },
+        ));
         self.search = Some(search.clone());
         search
+    }
+
+    /// 只允许打开当前分类中唯一的搜索结果；空搜索不触发导航。
+    fn unique_search_result(&self) -> Option<String> {
+        if self.search_query.is_empty() {
+            return None;
+        }
+        let tools = self.registry.home_list();
+        let mut matches = tools.iter().filter(|tool| {
+            tool_matches_home_filter(tool.meta(), &self.search_query, self.category)
+        });
+        let id = matches.next()?.meta().id.clone();
+        matches.next().is_none().then_some(id)
     }
 
     /// 重置搜索与分类，使无结果状态可从同一处恢复全部首页工具。

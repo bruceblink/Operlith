@@ -16,6 +16,7 @@ use gpui_kit::{
 
 pub const SHORTCUT_OVERRIDES_PREF_KEY: &str = "shortcut_overrides_v1";
 
+pub(crate) use bindings::has_custom_binding;
 pub use bindings::{apply_saved_shortcut_overrides, init_shortcut_overrides};
 use bindings::{
     display_key, overrides, platform_defaults, platform_name, reset_override, reset_overrides,

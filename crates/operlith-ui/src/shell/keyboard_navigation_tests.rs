@@ -54,6 +54,244 @@ fn home_search_shortcut_focuses_search_and_filters_tools(cx: &mut TestAppContext
     assert!(visual.debug_bounds("home-tool-git").is_none());
 }
 
+/// 首帧没有控件焦点时，也能直接使用搜索快捷键。
+#[gpui_kit::test]
+fn home_search_shortcut_works_without_initial_focus(cx: &mut TestAppContext) {
+    let (shell, visual) = make_shell(cx);
+    visual.run_until_parked();
+    visual.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-f"
+    } else {
+        "ctrl-f"
+    });
+    visual.run_until_parked();
+    let home = shell.read_with(visual, |shell, _| shell.home_view.clone().unwrap());
+    assert!(visual.update(|window, cx| home.read(cx).search_is_focused(window, cx)));
+}
+
+/// 搜索仅剩一个可见工具时可用 Enter 打开，返回后恢复搜索和焦点。
+#[gpui_kit::test]
+fn home_search_opens_unique_result_and_returns_with_filter(cx: &mut TestAppContext) {
+    let (shell, visual) = make_shell(cx);
+    visual.run_until_parked();
+    let search = if cfg!(target_os = "macos") {
+        "cmd-f"
+    } else {
+        "ctrl-f"
+    };
+    let home_key = if cfg!(target_os = "macos") {
+        "cmd-0"
+    } else {
+        "ctrl-0"
+    };
+    visual.simulate_keystrokes("tab");
+    visual.simulate_keystrokes(search);
+    visual.run_until_parked();
+    let home = shell.read_with(visual, |shell, _| shell.home_view.clone().unwrap());
+    assert!(visual.update(|window, cx| home.read(cx).search_is_focused(window, cx)));
+    visual.simulate_keystrokes("API");
+    visual.run_until_parked();
+    assert!(visual.debug_bounds("home-tool-api").is_some());
+    assert!(visual.debug_bounds("home-tool-git").is_none());
+    visual.simulate_keystrokes("shift-enter");
+    visual.run_until_parked();
+    assert!(shell.read_with(visual, |shell, _| shell.selected.is_none()));
+    visual.simulate_keystrokes("enter");
+    visual.run_until_parked();
+    assert_eq!(
+        shell.read_with(visual, |shell, _| shell.selected.clone()),
+        Some("api".into())
+    );
+    assert!(visual.debug_bounds("shell-keyboard-api-page").is_some());
+
+    visual.simulate_keystrokes(home_key);
+    visual.run_until_parked();
+    visual.update(|window, cx| {
+        window.simulate_next_frame(cx);
+        window.draw(cx).clear(cx);
+    });
+    visual.run_until_parked();
+    assert_eq!(
+        shell.read_with(visual, |shell, _| shell.selected.clone()),
+        None
+    );
+    assert!(visual.debug_bounds("home-tool-api").is_some());
+    assert!(visual.update(|window, cx| home.read(cx).search_is_focused(window, cx)));
+}
+
+/// 空搜索、多个结果和无结果都不能用 Enter 打开任意工具。
+#[gpui_kit::test]
+fn home_search_enter_ignores_empty_ambiguous_and_missing_results(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let registry = Arc::new(ToolRegistry::new());
+    for (id, name) in [("api-a", "API A"), ("api-b", "API B")] {
+        registry.register(Arc::new(KeyboardTool {
+            meta: ToolMeta::new(id, name, "测试工具"),
+        }));
+    }
+    let host = Arc::new(StaticPluginHost::new(registry.clone()));
+    let gate = Arc::new(DataSyncGate::default());
+    let mut shell_entity = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let home = cx.new(|cx| crate::HomeView::new(registry.clone(), cx));
+        let shell = cx.new(|cx| {
+            let mut shell = Shell::new(registry, host, gate, window, cx);
+            shell.set_home_view(home, window, cx);
+            shell
+        });
+        shell_entity = Some(shell.clone());
+        Root::new(shell, window, cx)
+    });
+    let shell = shell_entity.unwrap();
+    visual.run_until_parked();
+    visual.simulate_keystrokes("tab");
+    visual.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-f"
+    } else {
+        "ctrl-f"
+    });
+    visual.simulate_keystrokes("enter");
+    visual.run_until_parked();
+    assert!(shell.read_with(visual, |shell, _| shell.selected.is_none()));
+    visual.simulate_keystrokes("API");
+    visual.run_until_parked();
+    assert!(visual.debug_bounds("home-tool-api-a").is_some());
+    assert!(visual.debug_bounds("home-tool-api-b").is_some());
+    visual.simulate_keystrokes("enter");
+    visual.run_until_parked();
+    assert!(shell.read_with(visual, |shell, _| shell.selected.is_none()));
+    visual.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-a"
+    } else {
+        "ctrl-a"
+    });
+    visual.simulate_keystrokes("missing");
+    visual.run_until_parked();
+    assert!(visual.debug_bounds("home-tool-api-a").is_none());
+    visual.simulate_keystrokes("enter");
+    visual.run_until_parked();
+    assert!(shell.read_with(visual, |shell, _| shell.selected.is_none()));
+}
+
+/// 创建新窗口后，已保存的改键仍生效，默认键不会重新启用。
+#[gpui_kit::test]
+fn home_shortcuts_respect_saved_overrides(cx: &mut TestAppContext) {
+    cx.update(|cx| {
+        crate::shortcuts_dialog::init_shortcut_overrides(
+            Some(r#"{"home-search":"ctrl-alt-j","go-home":"ctrl-alt-h"}"#),
+            cx,
+        );
+        crate::shortcuts_dialog::apply_saved_shortcut_overrides(cx);
+    });
+    let (shell, visual) = make_shell(cx);
+    visual.run_until_parked();
+    visual.simulate_keystrokes("tab");
+    visual.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-f"
+    } else {
+        "ctrl-f"
+    });
+    visual.run_until_parked();
+    let home = shell.read_with(visual, |shell, _| shell.home_view.clone().unwrap());
+    assert!(!visual.update(|window, cx| home.read(cx).search_is_focused(window, cx)));
+    visual.simulate_keystrokes("ctrl-alt-j");
+    visual.run_until_parked();
+    assert!(visual.update(|window, cx| home.read(cx).search_is_focused(window, cx)));
+    visual.simulate_keystrokes("API");
+    visual.run_until_parked();
+    visual.simulate_keystrokes("enter");
+    visual.run_until_parked();
+    assert_eq!(
+        shell.read_with(visual, |shell, _| shell.selected.clone()),
+        Some("api".into())
+    );
+    visual.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-0"
+    } else {
+        "ctrl-0"
+    });
+    visual.run_until_parked();
+    assert_eq!(
+        shell.read_with(visual, |shell, _| shell.selected.clone()),
+        Some("api".into())
+    );
+    visual.simulate_keystrokes("ctrl-alt-h");
+    visual.run_until_parked();
+    assert!(shell.read_with(visual, |shell, _| shell.selected.is_none()));
+}
+
+struct KeyboardTerminalPage {
+    focus: FocusHandle,
+}
+
+impl Render for KeyboardTerminalPage {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        div()
+            .size_full()
+            .key_context("Terminal")
+            .track_focus(&self.focus)
+    }
+}
+
+/// 终端持有焦点时，返回总览快捷键不能截获终端输入。
+#[gpui_kit::test]
+fn home_shortcut_does_not_navigate_from_terminal(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let registry = Arc::new(ToolRegistry::new());
+    registry.register(Arc::new(KeyboardTool {
+        meta: ToolMeta::new("ssh", "SSH", "终端"),
+    }));
+    let host = Arc::new(StaticPluginHost::new(registry.clone()));
+    let gate = Arc::new(DataSyncGate::default());
+    let mut entities = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let terminal = cx.new(|cx| KeyboardTerminalPage {
+            focus: cx.focus_handle(),
+        });
+        let shell = cx.new(|cx| {
+            let mut shell = Shell::new(registry, host, gate, window, cx);
+            shell.register_tool_view("ssh", terminal.clone().into());
+            shell
+        });
+        entities = Some((shell.clone(), terminal));
+        Root::new(shell, window, cx)
+    });
+    let (shell, terminal) = entities.unwrap();
+    visual.run_until_parked();
+    visual.update(|window, cx| {
+        shell.update(cx, |shell, cx| {
+            shell.navigate_to(
+                crate::activity_bar::NavTarget::Tool("ssh".into()),
+                window,
+                cx,
+            )
+        });
+        let focus = terminal.read(cx).focus.clone();
+        focus.focus(window, cx);
+    });
+    visual.run_until_parked();
+    visual.update(|window, cx| {
+        let registry = Arc::new(ToolRegistry::new());
+        let host = Arc::new(StaticPluginHost::new(registry.clone()));
+        let gate = Arc::new(DataSyncGate::default());
+        let focus = terminal.read(cx).focus.clone();
+        assert!(focus.is_focused(window));
+        let _other_shell = cx.new(|cx| Shell::new(registry, host, gate, window, cx));
+        assert!(focus.is_focused(window), "创建工作区不得抢占终端焦点");
+    });
+    visual.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-0"
+    } else {
+        "ctrl-0"
+    });
+    visual.run_until_parked();
+    assert_eq!(
+        shell.read_with(visual, |shell, _| shell.selected.clone()),
+        Some("ssh".into())
+    );
+    assert!(visual.update(|window, cx| terminal.read(cx).focus.is_focused(window)));
+}
+
 struct KeyboardTool {
     meta: ToolMeta,
 }
@@ -85,6 +323,7 @@ fn make_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext
     let gate = Arc::new(DataSyncGate::default());
     let mut shell_entity = None;
     let (_, visual) = cx.add_window_view(|window, cx| {
+        let home = cx.new(|cx| crate::HomeView::new(registry.clone(), cx));
         let api_page = cx.new(|_| KeyboardPage {
             selector: "shell-keyboard-api-page",
         });
@@ -96,6 +335,7 @@ fn make_shell(cx: &mut TestAppContext) -> (Entity<Shell>, &mut VisualTestContext
                 window,
                 cx,
             );
+            shell.set_home_view(home, window, cx);
             shell.register_tool_view("api", api_page.into());
             shell
         });

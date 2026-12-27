@@ -17,6 +17,11 @@ pub struct OpenRecentItems;
 #[action(namespace = operlith)]
 pub(crate) struct FocusHomeSearch;
 
+/// 返回工具总览，保留首页筛选状态。
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, JsonSchema, Action)]
+#[action(namespace = operlith)]
+pub(crate) struct GoHome;
+
 /// 从首页工具卡片打开对应的工具入口。
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize, JsonSchema, Action)]
 #[action(namespace = operlith)]

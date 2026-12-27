@@ -215,6 +215,7 @@ impl Render for Shell {
         v_flex()
             .size_full()
             .relative()
+            .track_focus(&self.shell_focus)
             .bg(bg_color)
             .text_color(fg_color)
             .on_mouse_move(cx.listener(|this, event, window, cx| {
@@ -247,6 +248,22 @@ impl Render for Shell {
                     }
                 }),
             )
+            .on_action(cx.listener(|this, _: &crate::actions::GoHome, window, cx| {
+                if this.navigation_open || this.data_sync_gate.is_blocking() {
+                    return;
+                }
+                this.navigate_to(NavTarget::Home, window, cx);
+                // 首页输入在页面重新绘制后恢复焦点，保留原有文本和选区。
+                cx.on_next_frame(window, |this, window, cx| {
+                    if this.selected.is_none()
+                        && !this.settings_selected
+                        && !this.navigation_open
+                        && let Some(home) = this.home_view.clone()
+                    {
+                        home.update(cx, |home, cx| home.focus_search(window, cx));
+                    }
+                });
+            }))
             .on_action(
                 cx.listener(|this, action: &crate::actions::OpenTool, window, cx| {
                     this.navigate_to(NavTarget::Tool(action.tool_id.clone()), window, cx);

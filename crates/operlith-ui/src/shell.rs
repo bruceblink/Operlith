@@ -30,6 +30,8 @@ pub struct Shell {
     sidebar_layout: SidebarLayout,
     sidebar_resize: Option<sidebar_resize::SidebarResize>,
     activity_bar: Entity<ActivityBar>,
+    /// 工具没有主动设置焦点时，保留工作区快捷键的接收位置。
+    shell_focus: FocusHandle,
     navigation_toggle_focus: FocusHandle,
     navigation_drawer_focus: FocusHandle,
     data_sync_gate: Arc<DataSyncGate>,
@@ -114,17 +116,31 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search_key = if cfg!(target_os = "macos") {
-            "cmd-f"
+        let (search_key, home_key) = if cfg!(target_os = "macos") {
+            ("cmd-f", "cmd-0")
         } else {
-            "ctrl-f"
+            ("ctrl-f", "ctrl-0")
         };
-        cx.bind_keys([gpui_kit::KeyBinding::new(
-            search_key,
-            crate::actions::FocusHomeSearch,
-            Some("HomeSearch"),
-        )]);
+        if !crate::shortcuts_dialog::has_custom_binding("home-search", cx) {
+            cx.bind_keys([gpui_kit::KeyBinding::new(
+                search_key,
+                crate::actions::FocusHomeSearch,
+                Some("HomeSearch"),
+            )]);
+        }
+        if !crate::shortcuts_dialog::has_custom_binding("go-home", cx) {
+            cx.bind_keys([gpui_kit::KeyBinding::new(
+                home_key,
+                crate::actions::GoHome,
+                Some("Shell && !Terminal"),
+            )]);
+        }
         let activity_bar = cx.new(|cx| ActivityBar::new(registry.clone(), plugin_host.clone(), cx));
+        let shell_focus = cx.focus_handle();
+        // 无控件持有焦点时，立即让工作区接收首个快捷键。
+        if window.focused(cx).is_none() {
+            shell_focus.focus(window, cx);
+        }
         let navigation_toggle_focus = cx.focus_handle();
         let navigation_drawer_focus = cx.focus_handle().tab_stop(true);
         let data_sync_overlay =
@@ -170,6 +186,7 @@ impl Shell {
             sidebar_layout: SidebarLayout::default(),
             sidebar_resize: None,
             activity_bar,
+            shell_focus,
             navigation_toggle_focus,
             navigation_drawer_focus,
             data_sync_gate,
@@ -390,6 +407,10 @@ impl Shell {
         let page_changed =
             self.selected != new_selected || self.settings_selected != settings_selected;
         if page_changed {
+            // 首页控件会随导航移除；先把焦点交给工作区，供新工具接管或接收快捷键。
+            if self.selected.is_none() && !self.settings_selected && new_selected.is_some() {
+                self.shell_focus.focus(window, cx);
+            }
             self.selected = new_selected;
             self.settings_selected = settings_selected;
             // 记住停留位置：下次启动直接回到该工具（重启不回炉 Home）
