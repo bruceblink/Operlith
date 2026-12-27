@@ -19,10 +19,18 @@ V0 完成后进入 V1。输入法组合、VoiceOver、显示缩放和输入到�
 
 ### 近期顺序
 
-1. 复用已实现的 Home 独立预览，用 `cargo run --locked -p operlith-ui --example operlith-home` 启动。首页已有合成资源搜索、选择、打开、返回、详情和外观设置。保留现有默认入口，在候选中补齐公共导航、标签、命令面板、主题与任务反馈。资源身份、任务状态和导航状态复用已有领域约定。
-2. 并行实现公共外壳与三类固定负载。外壳负责资源导航、最近与收藏、标签、命令面板、主题、任务和访问反馈。负载分别验证 Git/文件列表、系统进程和数据库结果。各切片共用状态与选择约定，独立运行测试。
+1. 复用 Home 独立预览，用 `cargo run --locked -p operlith-ui --example operlith-home` 启动。首页和命令面板已实现。继续补齐全外壳的资源导航、最近与收藏、标签、任务与访问反馈。资源身份、任务状态和导航状态复用已有领域约定。
+2. 完成三类固定负载。Git/文件已有可复现数据脚本，继续处理系统进程和数据库负载。各切片共用状态与选择约定，独立运行测试。
 3. 将三类负载接入同一外壳，核对窗口尺寸、键盘焦点、空/等待/失败/取消/过期/权限提示。切换资源后丢弃旧结果，选中项按稳定身份保留。
 4. 用同一台 Mac、同一 Release 配置、数据和操作脚本运行候选与现行基线。至少五轮分别记录冷/热启动、P50/P95/P99、峰值 RSS、CPU/GPU、帧时间和回收。输入到可见反馈需显示合成器证据或同步高帧率录像。记录 IME 组合与 VoiceOver 实窗结果。
+
+### 已完成切片
+
+- 命令面板已在 `fa48b8bb` 实现。GPUI 独立候选在 Mac ARM64 的 `1440x900` 实窗验证 Cmd+K、鼠标打开和独立搜索。Esc 后真实键入回到首页搜索，Enter 打开合成 Data，鼠标可切换暗色。在 `360x240` 实窗确认搜索和关闭可见，方向键可滚动并运行 Activity 命令。
+  `cargo test --locked -p operlith-ui --example operlith-home -- --test-threads=1` 通过 18 项，含五项命令面板定向测试。IME 组合为离屏模拟。`cargo test-all` 为 3034 通过、0 失败、34 忽略。构建、`cargo fmt --all -- --check`、`cargo check-all`、`cargo clippy-all`、`bash scripts/check-source-size.sh` 和 `git diff --check` 均通过。
+- Git 固定负载已在 `44a68bec` 实现。[生成脚本](../scripts/git-test/generate-workload.py) 使用真实 Git 核对 1k、10k、100k 对象和重复身份。1k 数据在 Mac 实窗验证完整长中文路径筛选、刷新和打开文件。1k Debug 三轮只记录 Git 驱动内部操作耗时，Release 对照和可见时延待测。
+
+系统和数据库负载、合成负载统一接入、真实 IME 提交、VoiceOver、可见时延及 Release 对照仍待完成。
 
 ### 并行分工与依赖
 
