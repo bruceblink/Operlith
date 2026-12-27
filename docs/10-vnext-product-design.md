@@ -14,6 +14,8 @@ VNext 重新设计工具工作流、信息架构和原生界面。现有版本�
 
 产品名为 Operlith。Facet 标志由两个互补切面围合成 O，表达人类与 AI 使用共享的本地工作空间。标志使用石墨青、翡翠青和温白。软件图标源为 [SVG](../scripts/icons/operlith.svg)，另有[浅色](../scripts/icons/operlith-mark-light.svg)和[深色](../scripts/icons/operlith-mark-dark.svg)标志。
 
+共享原生桌面左上角的 Facet 品牌图标和槽位均为 `32x32`，明暗主题使用已有标志变体。
+
 应用标识为 `app.likanug.operlith`。数据目录使用 `ProjectDirs::from("app", "likanug", "operlith")`，凭据使用独立的 Operlith 名称。旧版本和用户数据保持原状。
 
 ## 视觉参考与原生候选
