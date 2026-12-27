@@ -126,14 +126,9 @@ fn palette_keyboard_and_mouse_execute_commands(cx: &mut TestAppContext) {
 
 /// 短窗口中输入和关闭始终可见，方向键可以滚到最后一项。
 #[gpui_kit::test]
-fn palette_short_window_scrolls_to_last_command(cx: &mut TestAppContext) {
+fn palette_desktop_windows_scroll_to_last_command(cx: &mut TestAppContext) {
     let (workbench, visual) = open_home(cx);
-    for (width, height) in [
-        (360.0, 240.0),
-        (360.0, 640.0),
-        (1024.0, 768.0),
-        (1440.0, 900.0),
-    ] {
+    for (width, height) in [(1008.0, 672.0), (1024.0, 768.0), (1440.0, 900.0)] {
         visual.simulate_resize(size(px(width), px(height)));
         visual.run_until_parked();
         open_palette(visual);
@@ -142,7 +137,7 @@ fn palette_short_window_scrolls_to_last_command(cx: &mut TestAppContext) {
             press_button_key(visual, "down");
         }
         assert_in_window(visual, "home-command-refresh", width, height);
-        if width == 360.0 && height == 240.0 {
+        if width == 1008.0 {
             click(visual, "home-command-refresh");
             assert!(workbench.read_with(visual, |view, _| view.state.tasks.latest().is_some()));
         } else {

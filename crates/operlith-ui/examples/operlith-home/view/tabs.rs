@@ -2,19 +2,18 @@
 
 use super::*;
 
-fn tab_ids(resource: Resource) -> (&'static str, &'static str, &'static str) {
+fn tab_ids(resource: Resource) -> (&'static str, &'static str) {
     match resource {
-        Resource::Repo => ("home-tab-repo", "home-close-repo", "Git"),
-        Resource::Database => ("home-tab-database", "home-close-database", "SQL"),
-        Resource::Connection => ("home-tab-connection", "home-close-connection", "Connect"),
-        Resource::Host => ("home-tab-host", "home-close-host", "Host"),
+        Resource::Repo => ("home-tab-repo", "home-close-repo"),
+        Resource::Database => ("home-tab-database", "home-close-database"),
+        Resource::Connection => ("home-tab-connection", "home-close-connection"),
+        Resource::Host => ("home-tab-host", "home-close-host"),
     }
 }
 
 impl Workbench {
     pub(super) fn resource_tabs(
         &self,
-        narrow: bool,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -33,8 +32,7 @@ impl Workbench {
         for tab in &self.state.tabs {
             let resource = tab.resource;
             let active = self.state.active == Some(resource);
-            let (open_id, close_id, short) = tab_ids(resource);
-            let label = if narrow { short } else { resource.title() };
+            let (open_id, close_id) = tab_ids(resource);
             let open = control(
                 open_id,
                 resource.title(),
@@ -49,7 +47,7 @@ impl Workbench {
             .bg(if active { p.selected } else { p.surface })
             .border_b_2()
             .border_color(if active { p.accent } else { p.line })
-            .child(label);
+            .child(resource.title());
             let close = control(
                 close_id,
                 format!("Close {}", resource.title()),

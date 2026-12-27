@@ -15,7 +15,7 @@ fn advance(visual: &mut VisualTestContext, millis: u64) {
 #[gpui_kit::test]
 fn resource_tabs_are_reachable_and_close_to_neighbor_at_supported_sizes(cx: &mut TestAppContext) {
     let (workbench, visual) = open_home(cx);
-    for (width, height) in [(360.0, 640.0), (1024.0, 768.0), (1440.0, 900.0)] {
+    for (width, height) in [(1008.0, 672.0), (1024.0, 768.0), (1440.0, 900.0)] {
         visual.simulate_resize(size(px(width), px(height)));
         visual.run_until_parked();
         click(visual, "home-nav-develop");
@@ -60,7 +60,7 @@ fn resource_tabs_are_reachable_and_close_to_neighbor_at_supported_sizes(cx: &mut
 #[gpui_kit::test]
 fn task_feedback_cancel_retry_and_resource_switch_share_records(cx: &mut TestAppContext) {
     let (workbench, visual) = open_home(cx);
-    visual.simulate_resize(size(px(360.0), px(640.0)));
+    visual.simulate_resize(size(px(1008.0), px(672.0)));
     visual.run_until_parked();
     click(visual, "home-nav-data");
     click(visual, "home-refresh");

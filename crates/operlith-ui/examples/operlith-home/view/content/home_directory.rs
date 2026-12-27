@@ -7,7 +7,6 @@ use super::*;
 impl Workbench {
     pub(in crate::view) fn home_content(
         &self,
-        narrow: bool,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -30,9 +29,9 @@ impl Workbench {
                 self.state.compact,
                 p,
             ))
-            .child(self.resource_search(narrow, p, cx))
-            .child(self.resource_list(resources, selected, narrow, p, cx))
-            .child(Self::resource_selection(selected, narrow, p, cx));
+            .child(self.resource_search(p, cx))
+            .child(self.resource_list(resources, selected, p, cx))
+            .child(Self::resource_selection(selected, p, cx));
         v_flex()
             .w_full()
             .min_w_0()
@@ -45,7 +44,7 @@ impl Workbench {
                     .child(
                         div()
                             .debug_selector(|| "home-page-heading".into())
-                            .child(title("Workspace", if narrow { 24.0 } else { 28.0 }, p.ink)),
+                            .child(title("Workspace", 28.0, p.ink)),
                     )
                     .child(text("Atlas demo workspace", 13.0, p.muted)),
             )
@@ -53,13 +52,8 @@ impl Workbench {
             .child(self.recent_activity(p, cx))
     }
 
-    fn resource_search(
-        &self,
-        narrow: bool,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let height = if narrow { 44.0 } else { 40.0 };
+    fn resource_search(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let height = 40.0;
         let controls = h_flex()
             .min_w_0()
             .flex_1()
@@ -101,9 +95,8 @@ impl Workbench {
             .flex_wrap()
             .gap(px(8.0))
             .items_center()
-            .px(px(if narrow { 10.0 } else { 14.0 }))
-            .py(px(if narrow { 10.0 } else { 12.0 }))
-            .when(narrow, |row| row.flex_col().items_start())
+            .px(px(14.0))
+            .py(px(12.0))
             .child(
                 div()
                     .flex_none()
@@ -112,19 +105,13 @@ impl Workbench {
                     .text_color(p.muted)
                     .child("Search resources"),
             )
-            .child(
-                div()
-                    .when(narrow, |v| v.w_full())
-                    .when(!narrow, |v| v.flex_1().min_w_0())
-                    .child(controls),
-            )
+            .child(div().flex_1().min_w_0().child(controls))
     }
 
     fn resource_list(
         &self,
         resources: Vec<Resource>,
         selected: Option<Resource>,
-        narrow: bool,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -132,8 +119,8 @@ impl Workbench {
             .debug_selector(|| "home-resource-list".into())
             .w_full()
             .gap(px(0.0))
-            .px(px(if narrow { 8.0 } else { 12.0 }))
-            .pb(px(if narrow { 8.0 } else { 10.0 }));
+            .px(px(12.0))
+            .pb(px(10.0));
         if resources.is_empty() {
             list = list.child(div().p(px(18.0)).child(text(
                 "No matching resources. Clear the search to see all resources.",
@@ -143,11 +130,11 @@ impl Workbench {
         }
         for resource in resources {
             let active = selected == Some(resource);
-            let icon_size = if narrow { 32.0 } else { 36.0 };
+            let icon_size = 36.0;
             let row = h_flex()
                 .w_full()
                 .min_w_0()
-                .gap(px(if narrow { 8.0 } else { 12.0 }))
+                .gap(px(12.0))
                 .items_center()
                 .child(
                     div()
@@ -179,13 +166,11 @@ impl Workbench {
                         )
                         .child(text(resource.description(), 13.0, p.muted)),
                 )
-                .when(!narrow, |row| {
-                    row.child(
-                        div()
-                            .flex_none()
-                            .child(text(resource.kind(), 12.0, p.muted)),
-                    )
-                });
+                .child(
+                    div()
+                        .flex_none()
+                        .child(text(resource.kind(), 12.0, p.muted)),
+                );
             let label = format!(
                 "{}, {}{}",
                 resource.title(),
@@ -201,23 +186,11 @@ impl Workbench {
                     cx,
                 )
                 .w_full()
-                .min_h(px(if self.state.compact {
-                    52.0
-                } else if narrow {
-                    60.0
-                } else {
-                    66.0
-                }))
+                .min_h(px(if self.state.compact { 52.0 } else { 66.0 }))
                 .h_auto()
                 .flex_none()
-                .py(px(if self.state.compact {
-                    5.0
-                } else if narrow {
-                    8.0
-                } else {
-                    10.0
-                }))
-                .px(px(if narrow { 8.0 } else { 10.0 }))
+                .py(px(if self.state.compact { 5.0 } else { 10.0 }))
+                .px(px(10.0))
                 .rounded(px(if active { 6.0 } else { 0.0 }))
                 .when(active, |button| button.border_1().border_color(p.accent))
                 .when(!active, |button| button.border_t_1().border_color(p.line))
@@ -231,7 +204,6 @@ impl Workbench {
 
     fn resource_selection(
         selected: Option<Resource>,
-        narrow: bool,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
@@ -270,7 +242,7 @@ impl Workbench {
             .custom(primary_style(cx))
             .disabled(selected.is_none())
             .flex_none()
-            .h(px(if narrow { 44.0 } else { 40.0 }))
+            .h(px(40.0))
             .px(px(12.0))
             .bg(if selected.is_some() {
                 color(0x006b58)
@@ -291,7 +263,7 @@ impl Workbench {
             .gap(px(10.0))
             .items_center()
             .justify_between()
-            .px(px(if narrow { 10.0 } else { 14.0 }))
+            .px(px(14.0))
             .py(px(10.0))
             .border_t_1()
             .border_color(p.line)

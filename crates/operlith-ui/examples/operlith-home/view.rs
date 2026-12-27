@@ -5,12 +5,16 @@ use gpui_kit::component::button::{Button, ButtonCustomVariant, ButtonVariants as
 use gpui_kit::component::{Icon, h_flex, v_flex};
 use gpui_kit::{
     Context, Hsla, InteractiveElement as _, IntoElement, ParentElement as _, Render, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window, div, img, prelude::*, px, rgb,
+    StatefulInteractiveElement as _, Styled as _, Window, div, img, prelude::*, px, relative, rgb,
 };
 
-use super::{FocusSearch, OpenCommands, Page, Resource, TaskKey, Workbench};
+use super::{
+    FocusSearch, OpenCommands, Page, Resource, TaskKey, Workbench,
+    develop::{File, Scope},
+};
 
 mod content;
+mod develop;
 mod shell;
 mod tabs;
 mod task_feedback;
@@ -74,8 +78,6 @@ enum UiAction {
     Theme,
     Density,
     Focus,
-    Details,
-    Resources,
     Refresh,
     Recent,
     Commands,
@@ -83,6 +85,10 @@ enum UiAction {
     CloseResource(Resource),
     CancelTask(TaskKey),
     RetryTask(TaskKey),
+    DevelopScope(Scope),
+    DevelopFile(File),
+    WrapDiff,
+    ReviewDiff,
 }
 
 impl Workbench {
@@ -95,8 +101,6 @@ impl Workbench {
             UiAction::Theme => self.toggle_theme(cx),
             UiAction::Density => self.toggle_density(cx),
             UiAction::Focus => self.toggle_focus(cx),
-            UiAction::Details => self.toggle_details(cx),
-            UiAction::Resources => self.toggle_resources(cx),
             UiAction::Refresh => self.refresh(cx),
             UiAction::Recent => self.toggle_recent(cx),
             UiAction::Commands => {
@@ -106,6 +110,35 @@ impl Workbench {
             UiAction::CloseResource(resource) => self.close_resource(resource, window, cx),
             UiAction::CancelTask(key) => self.cancel_refresh(key, cx),
             UiAction::RetryTask(key) => self.retry_refresh(key, cx),
+            UiAction::DevelopScope(scope) => {
+                self.develop.select_scope(scope);
+                self.diff_scroll
+                    .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+                self.state.status = Some(format!("File scope selected: {}", scope.label()));
+                cx.notify();
+            }
+            UiAction::DevelopFile(file) => {
+                self.develop.select_file(file);
+                self.diff_scroll
+                    .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+                self.state.status = Some(format!("Selected {}", file.path()));
+                cx.notify();
+            }
+            UiAction::WrapDiff => {
+                self.develop.wrap = !self.develop.wrap;
+                self.diff_scroll
+                    .set_offset(gpui_kit::point(px(0.0), px(0.0)));
+                cx.notify();
+            }
+            UiAction::ReviewDiff => {
+                self.develop.review();
+                if self.develop.reviewed.is_some() {
+                    self.state.status = Some("Reviewed synthetic diff · no changes applied".into());
+                    self.state
+                        .record("Reviewed synthetic diff · no changes applied".into());
+                }
+                cx.notify();
+            }
         }
     }
 }

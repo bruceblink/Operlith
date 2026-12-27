@@ -1,6 +1,7 @@
 //! Operlith 首页原生预览。运行 `cargo run --locked --example operlith-home`。
 //! 使用进程内示例数据，关闭窗口即退出。
 
+mod develop;
 mod palette;
 mod state;
 mod task_runtime;
@@ -41,9 +42,11 @@ struct CloseWindow;
 
 struct Workbench {
     state: HomeState,
+    develop: develop::DevelopState,
     search: Entity<InputState>,
     workspace_focus: FocusHandle,
     main_scroll: ScrollHandle,
+    diff_scroll: ScrollHandle,
     resource_scroll: [ScrollHandle; 4],
     tab_focus: [FocusHandle; 4],
     running: std::collections::HashMap<TaskKey, gpui_kit::Task<()>>,
@@ -74,9 +77,11 @@ impl Workbench {
         .detach();
         Self {
             state: HomeState::default(),
+            develop: develop::DevelopState::default(),
             search,
             workspace_focus: cx.focus_handle().tab_stop(false),
             main_scroll: ScrollHandle::new(),
+            diff_scroll: ScrollHandle::new(),
             resource_scroll: std::array::from_fn(|_| ScrollHandle::new()),
             tab_focus: std::array::from_fn(|_| cx.focus_handle()),
             running: Default::default(),
@@ -155,7 +160,6 @@ impl Workbench {
 
     fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.state.page == Page::Home {
-            self.state.details = false;
             self.main_scroll.set_offset(point(px(0.0), px(0.0)));
             self.search.update(cx, |input, cx| input.focus(window, cx));
             cx.notify();
@@ -182,18 +186,6 @@ impl Workbench {
 
     fn toggle_focus(&mut self, cx: &mut Context<Self>) {
         self.state.focus = !self.state.focus;
-        self.state.details = false;
-        self.state.resources_open = false;
-        cx.notify();
-    }
-
-    fn toggle_resources(&mut self, cx: &mut Context<Self>) {
-        self.state.resources_open = !self.state.resources_open;
-        cx.notify();
-    }
-
-    fn toggle_details(&mut self, cx: &mut Context<Self>) {
-        self.state.details = !self.state.details;
         cx.notify();
     }
 
@@ -202,6 +194,9 @@ impl Workbench {
         cx.notify();
     }
 }
+
+const MIN_WINDOW_WIDTH: u16 = 1008;
+const MIN_WINDOW_HEIGHT: u16 = 672;
 
 /// 接受窗口尺寸参数，便于在原生窗口检查不同宽度。
 fn window_size() -> Result<(f32, f32), Box<dyn std::error::Error>> {
@@ -219,7 +214,8 @@ fn window_size() -> Result<(f32, f32), Box<dyn std::error::Error>> {
     let (width, height) = value.split_once('x').ok_or("Expected WIDTHxHEIGHT")?;
     let width: u16 = width.parse()?;
     let height: u16 = height.parse()?;
-    if !(360..=4096).contains(&width) || !(240..=4096).contains(&height) {
+    if !(MIN_WINDOW_WIDTH..=4096).contains(&width) || !(MIN_WINDOW_HEIGHT..=4096).contains(&height)
+    {
         return Err("Window size out of range".into());
     }
     Ok((f32::from(width), f32::from(height)))
@@ -299,7 +295,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         ..Default::default()
                     }),
                     window_bounds: Some(WindowBounds::Windowed(bounds)),
-                    window_min_size: Some(size(px(360.0), px(240.0))),
+                    window_min_size: Some(size(
+                        px(f32::from(MIN_WINDOW_WIDTH)),
+                        px(f32::from(MIN_WINDOW_HEIGHT)),
+                    )),
                     ..Default::default()
                 },
                 |window, cx| {

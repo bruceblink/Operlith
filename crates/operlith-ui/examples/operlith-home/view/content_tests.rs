@@ -16,7 +16,7 @@ fn directory_uses_prototype_dimensions_and_density(cx: &mut TestAppContext) {
     for (width, height, row, icon, input) in [
         (1440.0, 900.0, 66.0, 36.0, 40.0),
         (1024.0, 768.0, 66.0, 36.0, 40.0),
-        (360.0, 640.0, 60.0, 32.0, 44.0),
+        (1008.0, 672.0, 66.0, 36.0, 40.0),
     ] {
         visual.simulate_resize(size(px(width), px(height)));
         visual.run_until_parked();

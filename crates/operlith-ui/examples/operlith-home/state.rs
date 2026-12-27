@@ -121,8 +121,6 @@ pub(super) struct HomeState {
     pub(super) dark: bool,
     pub(super) compact: bool,
     pub(super) focus: bool,
-    pub(super) details: bool,
-    pub(super) resources_open: bool,
     pub(super) recent_open: bool,
     pub(super) status: Option<String>,
     pub(super) activity: Vec<String>,
@@ -131,10 +129,9 @@ pub(super) struct HomeState {
     pub(super) tasks: TaskBook,
 }
 
-/// 资源身份在窗口会话内稳定；详情状态随资源保存。
+/// 资源身份在窗口会话内稳定。
 pub(super) struct ResourceTab {
     pub(super) resource: Resource,
-    details: bool,
 }
 
 impl Default for HomeState {
@@ -146,8 +143,6 @@ impl Default for HomeState {
             dark: false,
             compact: false,
             focus: false,
-            details: false,
-            resources_open: false,
             recent_open: false,
             status: None,
             activity: Vec::new(),
@@ -208,50 +203,24 @@ impl HomeState {
         if self.page == page {
             return;
         }
-        self.remember_tab();
         self.status = None;
         if self.page == Page::Home {
             self.query.clear();
         }
         self.page = page;
         self.active = None;
-        self.details = false;
-        self.resources_open = false;
-    }
-
-    fn remember_tab(&mut self) {
-        if let Some(tab) = self
-            .tabs
-            .iter_mut()
-            .find(|tab| Some(tab.resource) == self.active)
-        {
-            tab.details = self.details;
-        }
     }
 
     pub(super) fn open_resource(&mut self, resource: Resource) {
         if self.active == Some(resource) {
             return;
         }
-        self.remember_tab();
-        if self.page != resource.route() {
-            self.resources_open = false;
-        }
         if self.page == Page::Home {
             self.query.clear();
         }
-        let index = self
-            .tabs
-            .iter()
-            .position(|tab| tab.resource == resource)
-            .unwrap_or_else(|| {
-                self.tabs.push(ResourceTab {
-                    resource,
-                    details: false,
-                });
-                self.tabs.len() - 1
-            });
-        self.details = self.tabs[index].details;
+        if !self.tabs.iter().any(|tab| tab.resource == resource) {
+            self.tabs.push(ResourceTab { resource });
+        }
         self.active = Some(resource);
         self.selected = Some(resource);
         self.page = resource.route();
@@ -272,7 +241,6 @@ impl HomeState {
             return;
         }
         self.active = None;
-        self.details = false;
         if let Some(tab) = self.tabs.get(index.saturating_sub(1)) {
             self.open_resource(tab.resource);
         } else {

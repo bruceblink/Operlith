@@ -1,4 +1,4 @@
-//! 使用 GPUI 实际布局和按钮验证工作台的响应式外壳。
+//! 使用 GPUI 实际布局和按钮验证桌面工作台外壳。
 
 use super::*;
 
@@ -16,105 +16,76 @@ fn assert_width(visual: &mut VisualTestContext, selector: &'static str, expected
 }
 
 #[gpui_kit::test]
-fn tool_shell_uses_route_specific_panels_at_breakpoints(cx: &mut TestAppContext) {
+fn tool_shell_uses_route_specific_panels_at_desktop_sizes(cx: &mut TestAppContext) {
     let (_, visual) = open_home(cx);
     for (width, height, nav, resources, inspector) in [
-        (1440.0, 900.0, 147.0, 196.0, Some(238.0)),
-        (1024.0, 768.0, 88.0, 156.0, Some(202.0)),
-        (901.0, 768.0, 88.0, 156.0, Some(202.0)),
-        (900.0, 768.0, 88.0, 180.0, None),
-        (651.0, 768.0, 88.0, 180.0, None),
+        (1008.0, 672.0, 88.0, 156.0, 202.0),
+        (1024.0, 768.0, 88.0, 156.0, 202.0),
+        (1150.0, 768.0, 88.0, 156.0, 202.0),
+        (1151.0, 768.0, 147.0, 196.0, 238.0),
+        (1440.0, 900.0, 147.0, 196.0, 238.0),
     ] {
         resize(visual, width, height);
         click(visual, "home-nav-develop");
         assert_width(visual, "home-navigation", nav);
         assert_width(visual, "home-resources-panel", resources);
+        assert_width(visual, "home-inspector-panel", inspector);
         assert!(visual.debug_bounds("home-resource-entry-repo").is_some());
-        if let Some(inspector) = inspector {
-            assert_width(visual, "home-inspector-panel", inspector);
-        } else {
-            assert!(
-                bounds(visual, "home-inspector-panel").top()
-                    >= bounds(visual, "home-workspace-content").bottom()
-            );
-        }
         click(visual, "home-nav-home");
         assert!(visual.debug_bounds("home-resources-panel").is_none());
     }
 }
 
 #[gpui_kit::test]
-fn mobile_context_panels_toggle_independently_and_focus_hides_them(cx: &mut TestAppContext) {
+fn focus_mode_hides_and_restores_desktop_panels(cx: &mut TestAppContext) {
     let (workbench, visual) = open_home(cx);
-    resize(visual, 360.0, 640.0);
-    click(visual, "home-nav-data");
-    assert!(visual.debug_bounds("home-resources-panel").is_none());
-    assert!(visual.debug_bounds("home-inspector").is_none());
-    click(visual, "home-mobile-resources");
-    assert!(
-        visual
-            .debug_bounds("home-resource-entry-database")
-            .is_some()
-    );
-    assert!(visual.debug_bounds("home-resource-entry-repo").is_none());
-    click(visual, "home-details");
-    assert!(visual.debug_bounds("home-inspector").is_some());
-    assert!(workbench.read_with(visual, |view, _| view.state.details));
-    click(visual, "home-details");
-    assert!(visual.debug_bounds("home-resources-panel").is_some());
-    click(visual, "home-focus");
-    assert!(visual.debug_bounds("home-resources-panel").is_none());
-    assert!(visual.debug_bounds("home-inspector").is_none());
-    click(visual, "home-focus");
-    click(visual, "home-mobile-resources");
-    click(visual, "home-nav-develop");
-    assert_eq!(
-        workbench.read_with(visual, |view, _| view.state.page),
-        Page::Develop
-    );
-    click(visual, "home-mobile-resources");
-    assert!(visual.debug_bounds("home-resource-entry-repo").is_some());
+    for (width, height) in [(1008.0, 672.0), (1440.0, 900.0)] {
+        resize(visual, width, height);
+        click(visual, "home-nav-data");
+        assert!(
+            visual
+                .debug_bounds("home-resource-entry-database")
+                .is_some()
+        );
+        assert!(visual.debug_bounds("home-inspector-panel").is_some());
+        click(visual, "home-focus");
+        assert!(workbench.read_with(visual, |view, _| view.state.focus));
+        assert!(visual.debug_bounds("home-resources-panel").is_none());
+        assert!(visual.debug_bounds("home-inspector-panel").is_none());
+        click(visual, "home-focus");
+        assert!(
+            visual
+                .debug_bounds("home-resource-entry-database")
+                .is_some()
+        );
+        assert!(visual.debug_bounds("home-inspector-panel").is_some());
+    }
 }
 
 #[gpui_kit::test]
-fn resources_and_details_are_keyboard_reachable_on_mobile(cx: &mut TestAppContext) {
+fn desktop_resource_and_focus_controls_are_keyboard_reachable(cx: &mut TestAppContext) {
     let (_, visual) = open_home(cx);
-    resize(visual, 360.0, 640.0);
+    resize(visual, 1008.0, 672.0);
     click(visual, "home-nav-observe");
-    for _ in 0..50 {
-        if is_focused(visual, "home-mobile-resources") {
+    for _ in 0..60 {
+        if is_focused(visual, "home-resource-entry-host") {
             break;
         }
         visual.simulate_keystrokes("tab");
         visual.run_until_parked();
     }
-    assert!(is_focused(visual, "home-mobile-resources"));
-    press_button_key(visual, "enter");
-    assert!(visual.debug_bounds("home-resources-panel").is_some());
-    assert!(visual.debug_bounds("home-resource-entry-host").is_some());
-}
-
-#[gpui_kit::test]
-fn short_mobile_window_keeps_workspace_scrollable(cx: &mut TestAppContext) {
-    let (_, visual) = open_home(cx);
-    resize(visual, 360.0, 240.0);
-    assert!(bounds(visual, "home-main").size.height >= px(60.0));
-    click(visual, "home-nav-data");
-    for _ in 0..50 {
-        if is_focused(visual, "home-mobile-resources") {
+    assert!(is_focused(visual, "home-resource-entry-host"));
+    assert_in_window(visual, "home-resource-entry-host", 1008.0, 672.0);
+    for _ in 0..60 {
+        if is_focused(visual, "home-focus") {
             break;
         }
         visual.simulate_keystrokes("tab");
         visual.run_until_parked();
     }
-    assert!(is_focused(visual, "home-mobile-resources"));
-    assert_in_window(visual, "home-mobile-resources", 360.0, 240.0);
+    assert!(is_focused(visual, "home-focus"));
     press_button_key(visual, "enter");
-    assert!(
-        visual
-            .debug_bounds("home-resource-entry-database")
-            .is_some()
-    );
+    assert!(visual.debug_bounds("home-resources-panel").is_none());
 }
 
 #[gpui_kit::test]

@@ -9,7 +9,6 @@ impl Workbench {
         &self,
         task: TaskRecord,
         footer: bool,
-        narrow: bool,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Option<Button> {
@@ -50,13 +49,7 @@ impl Workbench {
                 task.key.label()
             ))
             .flex_none()
-            .h(px(if narrow {
-                44.0
-            } else if footer {
-                32.0
-            } else {
-                40.0
-            }))
+            .h(px(if footer { 32.0 } else { 40.0 }))
             .px(px(8.0))
             .border_1()
             .border_color(p.line)
@@ -66,12 +59,7 @@ impl Workbench {
         Some(button)
     }
 
-    pub(super) fn footer(
-        &self,
-        narrow: bool,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
+    pub(super) fn footer(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
         let latest = self.state.tasks.latest();
         let label = format!(
             "{} · Synthetic preview only",
@@ -87,14 +75,14 @@ impl Workbench {
             .debug_selector(|| "home-task-status".into())
             .role(gpui_kit::Role::Status)
             .min_w_0()
-            .when(!narrow || latest.is_none(), |status| status.flex_1())
+            .flex_1()
             .whitespace_normal()
             .text_size(px(12.0))
             .text_color(p.muted)
             .child(label);
         let mut actions = h_flex().flex_none().items_center().gap(px(5.0));
         if let Some(task) = latest {
-            if let Some(button) = self.task_action(task, true, narrow, p, cx) {
+            if let Some(button) = self.task_action(task, true, p, cx) {
                 actions = actions.child(button);
             }
             actions = actions.child(
@@ -106,7 +94,7 @@ impl Workbench {
                     cx,
                 )
                 .flex_none()
-                .h(px(if narrow { 44.0 } else { 32.0 }))
+                .h(px(32.0))
                 .px(px(8.0))
                 .child("Activity"),
             );
@@ -116,21 +104,17 @@ impl Workbench {
             .w_full()
             .flex_none()
             .min_h(px(30.0))
-            .px(px(if narrow { 10.0 } else { 18.0 }))
-            .py(px(if narrow { 6.0 } else { 7.0 }))
-            .gap(px(if narrow { 6.0 } else { 10.0 }))
-            .when(narrow && latest.is_some(), |row| {
-                row.flex_col().items_start()
-            })
-            .when(!narrow || latest.is_none(), |row| {
-                row.items_center().justify_between()
-            })
+            .px(px(18.0))
+            .py(px(7.0))
+            .gap(px(10.0))
+            .items_center()
+            .justify_between()
             .border_t_1()
             .border_color(p.line)
             .bg(p.canvas)
             .child(status)
             .child(actions)
-            .when(!narrow && latest.is_none(), |row| {
+            .when(latest.is_none(), |row| {
                 row.child(text(
                     "Local only · AI access off · Interactive prototype",
                     12.0,
@@ -161,7 +145,7 @@ impl Workbench {
             if let Some(result) = task.result_summary() {
                 row = row.child(text(result, 12.0, p.ink));
             }
-            if let Some(button) = self.task_action(task, false, false, p, cx) {
+            if let Some(button) = self.task_action(task, false, p, cx) {
                 row = row.child(button);
             } else if task.phase == TaskPhase::Failed {
                 row = row.child(text("A later attempt exists or is running.", 12.0, p.muted));

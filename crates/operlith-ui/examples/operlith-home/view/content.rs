@@ -91,6 +91,33 @@ impl Workbench {
                     p,
                 ))
                 .child(detail_line("Persistence", "None", p));
+        } else if self.state.page == Page::Develop {
+            details = details.child(title("Selected file", 15.0, p.ink));
+            if let Some(file) = self.develop.selected() {
+                let (added, removed) = file.counts();
+                details = details
+                    .child(
+                        div()
+                            .debug_selector(|| "home-develop-inspector-file".into())
+                            .child(text(file.path(), 13.0, p.ink)),
+                    )
+                    .child(detail_line("Status", file.status(), p))
+                    .child(detail_line(
+                        "Changed lines",
+                        &format!("+{added} −{removed}"),
+                        p,
+                    ))
+                    .child(detail_line("Branch", "main", p));
+            } else {
+                details = details
+                    .child(text("No selected file", 13.0, p.muted))
+                    .child(detail_line("Branch", "main", p))
+                    .child(text(
+                        "No synthetic changed files in this folder.",
+                        13.0,
+                        p.muted,
+                    ));
+            }
         } else if let Some(resource) = self.state.active {
             details = details
                 .child(title(resource.title(), 15.0, p.ink))
@@ -327,7 +354,7 @@ pub(super) fn card_heading(
         .when_some(count, |row, count| row.child(text(count, 13.0, p.muted)))
 }
 
-fn detail_line(label: &'static str, value: &'static str, p: Palette) -> impl IntoElement {
+fn detail_line(label: &'static str, value: &str, p: Palette) -> impl IntoElement + use<> {
     let chip = matches!(
         label,
         "Access" | "Local preview" | "AI access" | "Persistence"
@@ -355,7 +382,7 @@ fn detail_line(label: &'static str, value: &'static str, p: Palette) -> impl Int
                     })
                     .px(px(7.0))
                     .py(px(2.0))
-                    .child(title(value, 11.0, p.ink)),
+                    .child(title(value.to_owned(), 11.0, p.ink)),
             )
         })
         .when(!chip, |row| {
@@ -366,7 +393,7 @@ fn detail_line(label: &'static str, value: &'static str, p: Palette) -> impl Int
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(p.ink)
                     .whitespace_normal()
-                    .child(value),
+                    .child(value.to_owned()),
             )
         })
 }
