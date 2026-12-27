@@ -8637,6 +8637,7 @@ dependencies = [
  "operlith-app",
  "operlith-domain",
  "operlith-infra-mongodb",
+ "operlith-infra-mysql",
  "operlith-infra-redis",
  "operlith-infra-sql-shared",
  "operlith-infra-sqlite",

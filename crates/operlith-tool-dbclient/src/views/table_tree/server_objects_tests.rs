@@ -10,6 +10,16 @@ use super::rows::build_tree_rows_with_navigation;
 use super::server_objects::{ExplorerRowKind, ServerObjectsError, ServerObjectsState};
 use super::virtual_views::VirtualViewsState;
 
+impl super::TableTreePanel {
+    /// 返回对象树实际加载的服务对象及用户组展开状态，供离屏验收核对。
+    pub(in crate::views) fn test_server_objects(&self) -> (&[ServerObjectGroup], bool) {
+        (
+            &self.server_objects.groups,
+            self.server_objects.open_groups.contains("users"),
+        )
+    }
+}
+
 #[test]
 fn resetting_connection_collapses_server_objects_by_default() {
     let mut state = ServerObjectsState {

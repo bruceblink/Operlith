@@ -517,3 +517,10 @@ fn cancel_pending_queries_invalidates_all_tabs_without_clearing_terminal_results
     });
     assert_eq!(states, vec![(false, 2, true), (false, 3, true)]);
 }
+
+impl QueryPanel {
+    /// 供工作区离屏验收检查实际查询标签及其结果。
+    pub(crate) fn test_tabs(&self) -> Vec<Entity<crate::views::query_tab::QueryTab>> {
+        self.tabs.clone()
+    }
+}

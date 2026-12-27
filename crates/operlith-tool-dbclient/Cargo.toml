@@ -62,6 +62,7 @@ tracing = { workspace = true }
 gpui-kit = { workspace = true, features = ["test-support"] }
 async-trait = { workspace = true }
 operlith-infra-mongodb = { workspace = true }
+operlith-infra-mysql = { workspace = true }
 operlith-infra-redis = { workspace = true }
 operlith-infra-sqlite = { workspace = true }
 tempfile = "3"

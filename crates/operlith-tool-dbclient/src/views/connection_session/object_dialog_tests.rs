@@ -5,6 +5,9 @@ use operlith_domain::entities::ConnectionConfig;
 use super::{ConnectionListPanel, ConnectionSession, TreeEvent};
 use crate::views::table_tree::render_tests::build_services;
 
+#[path = "mysql_metadata_tests.rs"]
+mod mysql_metadata_tests;
+
 #[gpui_kit::test]
 fn reviewing_invalidated_result_syncs_editor_and_tree(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
