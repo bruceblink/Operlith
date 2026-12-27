@@ -13,10 +13,12 @@ impl ApiView {
 
     /// Blocks request execution until the workspace identity has been loaded or confirmed empty.
     /// This guard remains in the operation methods so direct callers cannot bypass the toolbar.
-    pub(crate) fn block_workspace_execution_until_loaded(
-        &mut self,
-        cx: &mut Context<Self>,
-    ) -> bool {
+    pub(crate) fn block_workspace_execution_until_ready(&mut self, cx: &mut Context<Self>) -> bool {
+        if self.clearing_history {
+            self.notice = Some(("执行历史正在清空，请等待完成后再执行请求".into(), true));
+            cx.notify();
+            return true;
+        }
         let Some(message) = self.workspace_load_state.execution_block_message() else {
             return false;
         };
@@ -31,7 +33,7 @@ impl ApiView {
     /// allows saving a new workspace. The generation check prevents a late read from
     /// replacing state produced by a newer retry.
     pub(crate) fn load_saved_workspace(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.saving || self.importing {
+        if self.saving || self.importing || self.clearing_history {
             return;
         }
         let Some(service) = self.service.clone() else {

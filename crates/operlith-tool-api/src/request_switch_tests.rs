@@ -7,6 +7,9 @@ use gpui_kit::TestAppContext;
 use std::time::Duration;
 use support::*;
 
+#[path = "history_pending_execution_tests.rs"]
+mod history_pending_execution_tests;
+
 #[gpui_kit::test]
 fn delayed_same_protocol_response_cannot_replace_sidebar_selection(cx: &mut TestAppContext) {
     let (view, visual_cx, storage, http, _grpc) = add_view(cx);

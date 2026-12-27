@@ -1,7 +1,7 @@
 //! API 请求编辑器状态；具体布局和异步操作拆分到同目录文件。
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use gpui_kit::component::{
     ActiveTheme as _, Sizable as _, h_flex,
@@ -268,6 +268,7 @@ pub struct ApiView {
     pub(crate) loading: bool,
     pub(crate) saving: bool,
     pub(crate) clearing_history: bool,
+    pub(crate) pending_history_executions: Arc<AtomicUsize>,
     pub(crate) importing: bool,
     pub(crate) notice: Option<(String, bool)>,
     pub(crate) workspace: ApiWorkspace,
@@ -314,6 +315,7 @@ impl ApiView {
         self.workspace_load_state
             .execution_block_message()
             .is_some()
+            || self.clearing_history
             || self.loading
             || self.saving
             || self.importing
@@ -449,6 +451,7 @@ impl ApiView {
             loading: false,
             saving: false,
             clearing_history: false,
+            pending_history_executions: Arc::new(AtomicUsize::new(0)),
             importing: false,
             notice: None,
             workspace: ApiWorkspace::new("API Workspace"),

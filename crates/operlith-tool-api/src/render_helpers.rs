@@ -493,6 +493,7 @@ pub(super) fn render_history(
                             view.service.is_none()
                                 || view.history.is_empty()
                                 || view.clearing_history
+                                || view.history_execution_pending()
                                 || view.workspace_load_state.save_block_message().is_some(),
                         )
                         .on_click(cx.listener(|view, _: &ClickEvent, window, cx| {

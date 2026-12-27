@@ -14,6 +14,7 @@ pub(super) struct WorkspaceTestStorage {
     pub(super) workspaces: Mutex<Vec<ApiWorkspace>>,
     list_gate: Mutex<Option<WorkspaceListGate>>,
     save_gate: Mutex<Option<WorkspaceSaveGate>>,
+    clear_gate: Mutex<Option<WorkspaceSaveGate>>,
     pub(super) save_calls: AtomicUsize,
     pub(super) clear_history_calls: AtomicUsize,
 }
@@ -37,6 +38,7 @@ impl WorkspaceTestStorage {
             workspaces: Mutex::new(workspaces),
             list_gate: Mutex::new(None),
             save_gate: Mutex::new(None),
+            clear_gate: Mutex::new(None),
             save_calls: AtomicUsize::new(0),
             clear_history_calls: AtomicUsize::new(0),
         }
@@ -60,6 +62,18 @@ impl WorkspaceTestStorage {
         let (started_sender, started_receiver) = async_channel::bounded(1);
         let (release_sender, release_receiver) = async_channel::bounded(1);
         *self.save_gate.lock().expect("锁定保存测试控制") = Some(WorkspaceSaveGate {
+            started: started_sender,
+            release: release_receiver,
+        });
+        (started_receiver, release_sender)
+    }
+
+    pub(super) fn delay_next_clear(
+        &self,
+    ) -> (async_channel::Receiver<()>, async_channel::Sender<bool>) {
+        let (started_sender, started_receiver) = async_channel::bounded(1);
+        let (release_sender, release_receiver) = async_channel::bounded(1);
+        *self.clear_gate.lock().expect("锁定清理测试控制") = Some(WorkspaceSaveGate {
             started: started_sender,
             release: release_receiver,
         });
@@ -135,6 +149,21 @@ impl Storage for WorkspaceTestStorage {
 
     async fn clear_api_history(&self, _workspace_id: &ApiWorkspaceId) -> Result<()> {
         self.clear_history_calls.fetch_add(1, Ordering::Relaxed);
+        let gate = self.clear_gate.lock().expect("锁定清理测试控制").take();
+        if let Some(gate) = gate {
+            gate.started
+                .send(())
+                .await
+                .map_err(|error| DomainError::Storage(error.to_string()))?;
+            if !gate
+                .release
+                .recv()
+                .await
+                .map_err(|error| DomainError::Storage(error.to_string()))?
+            {
+                return Err(DomainError::Storage("clear-history-secret-sentinel".into()));
+            }
+        }
         if self.fail_clear_history.load(Ordering::Relaxed) {
             Err(DomainError::Storage("clear-history-secret-sentinel".into()))
         } else {

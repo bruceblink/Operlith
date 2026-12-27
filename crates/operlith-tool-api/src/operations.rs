@@ -202,7 +202,7 @@ impl ApiView {
             self.compact_pane = ApiCompactPane::Response;
             cx.notify();
         }
-        if self.block_workspace_execution_until_loaded(cx) {
+        if self.block_workspace_execution_until_ready(cx) {
             return;
         }
         let Some(service) = self.service.clone() else {
@@ -233,6 +233,7 @@ impl ApiView {
             previous.store(true, Ordering::Relaxed);
         }
         let cancelled = new_api_cancellation();
+        let pending_history = self.track_history_execution();
         self.cancelled = Some(cancelled.clone());
         self.loading = true;
         self.response = None;
@@ -246,8 +247,10 @@ impl ApiView {
             let result = service
                 .execute_record(&workspace_id, &record, &mut environment, cancelled)
                 .await;
+            drop(pending_history);
             let _ = this.update_in(async_cx, |view, window, cx| {
                 if view.request_generation != generation {
+                    cx.notify();
                     #[cfg(test)]
                     view.notify_callback_completion(
                         ApiViewCallbackKind::Request,
@@ -311,7 +314,7 @@ impl ApiView {
             self.compact_pane = ApiCompactPane::Response;
             cx.notify();
         }
-        if self.block_workspace_execution_until_loaded(cx) {
+        if self.block_workspace_execution_until_ready(cx) {
             return;
         }
         let Some(service) = self.service.clone() else {
@@ -357,6 +360,7 @@ impl ApiView {
             previous.store(true, Ordering::Relaxed);
         }
         let cancelled = new_api_cancellation();
+        let pending_history = self.track_history_execution();
         self.cancelled = Some(cancelled.clone());
         self.loading = true;
         self.response = None;
@@ -370,8 +374,10 @@ impl ApiView {
             let result = service
                 .run_collection(&workspace_id, &collection, &mut environment, cancelled)
                 .await;
+            drop(pending_history);
             let _ = this.update_in(async_cx, |view, window, cx| {
                 if view.request_generation != generation {
+                    cx.notify();
                     #[cfg(test)]
                     view.notify_callback_completion(
                         ApiViewCallbackKind::Collection,
