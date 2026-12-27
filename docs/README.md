@@ -18,11 +18,11 @@
 | 06 | [桌面端构建与发布](06-desktop-release.md) | 唯一发布规范：版本准备、打包 CI、Tag 前置门禁、发布资产、签名与验收 |
 | 07 | [Kafka 工作台说明](07-kafka-workbench.md) | 工作台、传输、指标和验收边界 |
 | 08 | [性能报告](08-performance.md) | 历史测量及环境限制，不作为当前性能保证 |
-| 09 | [本地能力安全合同](09-local-capability-security.md) | 独立资源授权、进程所有权、真实回收、实际 J1 证据与未决条件；不再保留联合开发队列 |
-| 10 | [VNext 产品设计](10-vnext-product-design.md) | 产品定位、品牌、工具工作流、跨工具交互规则、三个固定源码参考及性能比较方法 |
-| 11 | [V0 现有工具用例盘点](11-v0-tool-inventory.md) | 现有入口、资源和操作影响、已确认的取舍与[Mac ARM64 实窗复验](11-v0-tool-inventory.md#mac-arm64-实窗复验)证据 |
+| 09 | [本地能力安全规范](09-local-capability-security.md) | 独立资源授权、进程所有权、真实回收、实际 J1 证据与未决条件 |
+| 10 | [原生桌面产品设计](10-vnext-product-design.md) | 现有工作台布局、品牌、工具交互与性能原则 |
+| 11 | [现有工具用例盘点](11-v0-tool-inventory.md) | 工具入口、操作影响与[Mac ARM64 实窗复验](11-v0-tool-inventory.md#mac-arm64-实窗复验)历史证据 |
 
-[PR #127 单文件交互原型](prototypes/operlith-v0.5/Operlith-V0.5-Interactive.html)是唯一视觉参考。HTML 内嵌 CSS 和 JavaScript，可离线打开。原型使用合成数据，真实窗口和业务操作须单独验收。
+现行桌面界面以 GPUI 正式入口为准。PR #127 的[单文件原型](prototypes/operlith-v0.5/README.md)和 `operlith-home` 独立预览保留为历史资料。
 
 ## 历史证据与版本
 
@@ -31,7 +31,7 @@
 测试报告与截图按日期或版本命名，不参加现行说明文档的编号。
 [版本变更记录](../CHANGELOG.md)保留已交付版本的用户可见变化。
 
-旧联合设计、旧 UI 原型和冗长计划已退出主分支，完整历史可由 [清理前固定 Git 提交](https://github.com/bruceblink/operlith/tree/6468e6fc1b34e0cf7d1462fb40c7da7b7cff992c) 复核。现行产品设计只有 10，执行顺序只有 01。
+旧联合设计和冗长计划的完整历史可由 [清理前固定 Git 提交](https://github.com/bruceblink/operlith/tree/6468e6fc1b34e0cf7d1462fb40c7da7b7cff992c) 复核。PR #127 单文件原型保留为历史资料。现行产品设计只有 10，执行顺序只有 01。
 
 新增技术文档先明确职责，再更新此索引；已有主题优先更新所属文档，不创建重复说明。
 技术规范不承担任务状态和执行排期。所有设计图、流程图、架构图、状态图和文本图按 A4

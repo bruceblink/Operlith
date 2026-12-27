@@ -18,7 +18,6 @@
 
 <p align="center">
   <a href="https://github.com/bruceblink/operlith/releases">本项目 Releases</a> ·
-  <a href="docs/prototypes/operlith-v0.5/Operlith-V0.5-Interactive.html">交互原型</a> ·
   <a href="#快速开始">快速开始</a> ·
   <a href="#核心工作台">功能</a> ·
   <a href="docs/01-development-plan.md">主线开发计划</a> ·
@@ -37,20 +36,20 @@ Operlith 自主管理本地资源、授权、执行、数据、凭据、安装�
 
 2026-12-26 已确定 Operlith 产品名称与 Facet 品牌标识。应用标识为 `app.likanug.operlith`。数据目录使用 `ProjectDirs::from("app", "likanug", "operlith")`，凭据使用独立的 Operlith 名称。程序不迁移旧版本数据。历史 Release 和用户数据继续保留。
 
-VNext 重新设计产品信息架构、工具工作流和界面。已发布的 v0.11.0 保留为可运行的回归基线。用户已确认 PR #127 原型和 V0 用例范围，Mac ARM64 关键实窗复验已通过。复验覆盖 Home/Git、SQLite 拒写与重试、SFTP 断线后手动恢复和系统进程退出状态，详见[实窗证据与限制](docs/11-v0-tool-inventory.md#mac-arm64-实窗复验)。
+当前以现有 GPUI 原生桌面工作台为开发基线。左侧活动栏提供中文工具总览、数据库客户端、API 测试、Kafka、MQTT、版本管理、SSH 管理、云存储、容器管理、系统监控和可选剪贴板入口。设置位于左下角，品牌使用 Facet 图标。
 
-V1 使用 GPUI Kit 和 GPUI 开发独立原生候选。Home 和 Develop Changes 预览使用合成资源，默认桌面入口保持现有功能。产品设计、跨工具交互规则与源码参考见[VNext 产品设计](docs/10-vnext-product-design.md)。开发任务、进度和验收顺序只在[主线开发计划](docs/01-development-plan.md)维护。
+产品与交互说明见[原生桌面产品设计](docs/10-vnext-product-design.md)。已有工具用例和 Mac 实窗历史证据见[用例盘点](docs/11-v0-tool-inventory.md)。开发任务和验收顺序只在[主线开发计划](docs/01-development-plan.md)维护。
 
 目前 v0.11.0 已正式发布。J1-A 已取得受限的系统摘要采样和 Linux 执行测试程序证据，生产启动、完整回收、跨平台能力接口、CLI/API/MCP 尚未交付。详见[独立工作站架构](docs/02-architecture.md#独立开发者工作站架构)和[唯一主线开发计划](docs/01-development-plan.md)。本地能力与验收边界见[本地能力安全规范](docs/09-local-capability-security.md)。旧联合路线已退役，历史可从固定提交查阅。
 
 Operlith is an independent local developer workstation. Existing GPUI tools remain available to people. Authorized AI clients may later access versioned capabilities through CLI, local API or MCP. Production capability endpoints have yet to ship.
 
-The [PR #127 interactive prototype](docs/prototypes/operlith-v0.5/Operlith-V0.5-Interactive.html) opens offline as one HTML file with embedded CSS and JavaScript. The independent native Home and Develop Changes preview uses GPUI and synthetic resources. The default desktop entry remains unchanged.
+The existing GPUI desktop workspace is the development baseline. The PR #127 prototype and standalone preview are historical references.
 
 | 可验证交付 | 当前状态 |
 |---|---|
 | 项目身份 | `bruceblink/operlith`，独立下游项目 |
-| 代码基线 | Rust 2024 workspace，包含现有桌面工具与 VNext 开发记录 |
+| 代码基线 | Rust 2024 workspace，包含现有原生桌面工具 |
 | 独立发布 | 本项目提供三平台安装包、更新清单和 SHA-256 清单；正式版本以 [GitHub Releases](https://github.com/bruceblink/operlith/releases/latest) 为准，源码版本不代表已经发布 |
 | 插件平台 | 系统监控试点和九批保留工具已完成编译期静态插件装配；接口见[静态插件接口与开发手册](docs/05-plugin-development-guide.md)，当前任务统一见[主线开发计划](docs/01-development-plan.md)；动态加载和插件市场未进入实现范围 |
 | 上游协作 | 通用修复可整理为独立 PR，平台架构和专属功能在本仓库继续演进 |
@@ -59,16 +58,15 @@ The [PR #127 interactive prototype](docs/prototypes/operlith-v0.5/Operlith-V0.5-
 
 Operlith is under active independent development. Contributions, reproducible feedback, and security reports are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md).
 
-## 原生工作台候选预览
+## 运行原生工作台
 
-以 PR #127 的交互原型为参考，独立预览 Home 资源搜索、选择、详情、打开与返回，以及 Develop Changes 的目录筛选、文件选择、差异查看和审阅反馈。预览也支持主题和密度设置。预览使用进程内合成数据，不连接数据库、远程主机或凭据库。正式工具入口继续使用现有桌面功能。V1 候选和当前桌面均使用 GPUI Kit 和 GPUI。
+运行正式原生工作台。窗口可调整大小，工具入口连接现有业务服务。
 
 ```bash
-cargo run --locked -p operlith-ui --example operlith-home
-cargo run --locked -p operlith-ui --example operlith-home -- --size 1008x672
+cargo run --locked -p operlith-bin --bin operlith
 ```
 
-候选支持不小于 `1008x672` 的桌面窗口，可使用 `1024x768` 和 `1440x900` 检查布局。运行正式工具入口使用 `cargo run --locked -p operlith-bin --bin operlith`。PR #132 的 Git 工作台候选已完成 Mac 本机局部暂存和撤回验收。复验步骤与限制见[现有工具用例盘点](docs/11-v0-tool-inventory.md#git-原生候选验收)和[Mac ARM64 实窗复验](docs/11-v0-tool-inventory.md#mac-arm64-实窗复验)。当前开发任务与验收顺序见[主线开发计划](docs/01-development-plan.md)。
+PR #127 的[单文件原型](docs/prototypes/operlith-v0.5/README.md)和 `operlith-home` 独立预览保留为历史参考。已有 Git、SQLite、SFTP 和系统监控的验收记录见[用例盘点](docs/11-v0-tool-inventory.md)。
 
 ## 项目关系 / Project relationship
 
@@ -178,7 +176,7 @@ cargo test-all
 
 Linux 和 macOS 直接执行同样的 Cargo 命令；Windows 原生构建和打包脚本会在内部加载同一套 MSVC host/target，不需要用户手动配置 GNU 或 MinGW 环境。
 
-## 当前已发布版本功能细节（待 VNext 用例复核）
+## 当前已发布版本功能细节
 
 ### 数据库工作台
 

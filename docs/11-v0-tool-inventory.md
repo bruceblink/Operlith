@@ -4,7 +4,7 @@
 
 盘点基线为 `abce9bdb3995d48eb7361a9f94480365709810a6`。以[桌面组合根](../crates/operlith-bin/src/composition.rs)的注册顺序和条件编译确定入口，以各工具的视图与服务调用识别操作。[插件描述](../crates/operlith-bin/src/plugin_descriptors.rs)说明部分入口的注册边界。
 
-本页记录现有用例、已确认的取舍和验收证据。用户已确认 PR #127 的视觉方向、功能取舍和 V1 验收范围，并选择继续使用 GPUI Kit 和 GPUI。V0 关键本机实窗与设计冻结已完成，当前开发阶段为 V1。各项真实服务验收使用隔离数据和明确授权的环境。
+本页记录现有用例、历史取舍和验收证据。正式 GPUI 工具是后续开发基线。任务顺序以[主线计划](01-development-plan.md)为准。V0 关键本机实窗与设计冻结已完成。各项真实服务验收使用隔离数据和明确授权的环境。
 
 ## Mac ARM64 实窗复验
 
@@ -16,14 +16,14 @@
 
 系统进程操作在文件拆分前的修复候选原生窗口通过复验，修复进入 `dd152866`。取消操作保留两个专用测试进程 B、C。确认后只结束身份精确匹配的 C。下一次采样显示进程已退出并清除详情，独立 `ps` 回读只剩 B。拆分后的提交通过系统包和全仓测试。
 
-中文输入法检查观察到组合过程，尚未验证完整汉字候选提交。VoiceOver、输入到屏幕可见反馈的物理延迟及其他平台仍需在适用的 V1 及后续阶段验收。后续开发范围见[主线计划](01-development-plan.md)。
+中文输入法检查观察到组合过程，尚未验证完整汉字候选提交。VoiceOver、输入到屏幕可见反馈的物理延迟及其他平台仍需按适用范围验收。后续开发范围见[主线计划](01-development-plan.md)。
 
 V0 收尾候选的 `cargo test-all` 通过 3,034 项，失败 0 项，忽略 34 项。格式、源码大小、全目标检查、严格 Clippy、主程序和预览构建通过。直接并行运行 `cargo test --locked --workspace` 时，API 测试有 8 项超时。按仓库串行命令复验，API 测试通过 63 项，忽略 3 项。系统包测试通过 119 项。
 
 ## 工作空间与公共入口
 
 - **Home** 通过工具目录打开现有工具，可管理首页和侧栏的工具显示位置。布局偏好改变本地设置。建议重构为按项目、环境和连接组织资源，区分最近使用与收藏。无资源时提供创建入口，不填充示例数据。依据[首页](../crates/operlith-ui/src/home_view.rs)和[活动栏](../crates/operlith-ui/src/activity_bar.rs)。
-- **活动栏**负责现有工具和设置的导航与排序。建议合并导航和任务反馈的展示层，保留工具身份及用户布局偏好。任务与访问工作区按实际任务来源、取消和授权记录组织，需单独实现。依据[活动栏](../crates/operlith-ui/src/activity_bar.rs)与[合成首页预览状态](../crates/operlith-ui/examples/operlith-home/state.rs)。预览活动仅保存在当前窗口。
+- **活动栏**负责现有工具和设置的导航与排序。现行导航保留工具身份及用户布局偏好。任务反馈按实际来源、取消和授权记录组织。依据[活动栏](../crates/operlith-ui/src/activity_bar.rs)及各工具现有视图。历史合成首页预览仅在当前窗口保存活动。
 - **Settings** 保存外观、快捷键、工具布局及各工具偏好，包含插件和更新入口。建议保留本地设置，按工作空间服务组织。更新检查会访问发行服务，下载和安装需用户选择；安装包校验与实际安装分别验收。依据[设置页](../crates/operlith-ui/src/settings_view.rs)和[更新页](../crates/operlith-ui/src/settings_view/update.rs)。
 
 ## 工具用例与取舍建议
@@ -47,7 +47,7 @@ Linux 组合根不注册剪贴板入口。其他九个工具在组合根注册�
 
 ## 后续验收依据
 
-首条验证用例为 Git 文件差异与暂存。使用隔离的本地测试仓库，准备一个含两个文件改动和一个未跟踪文件的工作树。先在[原型 Develop](prototypes/operlith-v0.5/Operlith-V0.5-Interactive.html)核对资源树、文件筛选、差异和选中状态，再在现有[差异视图](../crates/operlith-tool-vcs/src/views/workspace_diff.rs)查看同一文件。原型仅展示合成差异。
+首条验证用例为 Git 文件差异与暂存。使用隔离的本地测试仓库，准备一个含两个文件改动和一个未跟踪文件的工作树。在现有[差异视图](../crates/operlith-tool-vcs/src/views/workspace_diff.rs)核对资源树、文件筛选、差异和选中状态。
 
 在现有[暂存操作](../crates/operlith-tool-vcs/src/views/vcs_view_ops_patch.rs)中核对暂存片段前后的仓库、文件和片段身份。暂存后用 `git diff --cached` 和 `git diff` 检查索引与工作树，未选改动应保留。切换文件或刷新后再次核对选择，过期片段应提示重新选择。失败时记录错误和实际索引状态。已有[状态转换测试](../crates/operlith-tool-vcs/src/views/vcs_view_ops_sync/tests.rs)覆盖暂存与取消暂存后的分组变化。
 
@@ -229,20 +229,20 @@ cargo test --locked -p operlith-bin --example ui-preview sqlite_designer_preview
 
 1. 以隔离资源为每项保留用例记录输入身份、预期结果、失败和取消行为。
 2. 工作空间与 Git/SFTP 优先检查筛选后身份、切换资源后的迟到结果、传输取消和工作树变更。数据工作区分别检查 SQL、Redis、MongoDB 的实际语义和写入回读。系统诊断检查采样时刻、缺失、过期与进程身份变化。
-3. [首页预览测试](../crates/operlith-ui/examples/operlith-home/tests.rs)、[数据库结果错误测试](../crates/operlith-tool-dbclient/src/views/query_tab/error_feedback_tests.rs)、[API 请求测试](../crates/operlith-tool-api/src/request_roundtrip_tests.rs)和[系统屏幕测试](../crates/operlith-tool-system/src/screen_tests/rendered_screens.rs)提供现有测试入口。此次盘点未重新运行这些测试，真实服务和原生验收结果按[主线计划](01-development-plan.md)及[验收标准](04-ui-acceptance-standard.md)分别记录。
-4. 按[单文件原型](prototypes/operlith-v0.5/Operlith-V0.5-Interactive.html)检查空、等待、错误、取消、过期、权限和任务反馈。V0 关键本机实窗结果见[Mac ARM64 实窗复验](#mac-arm64-实窗复验)。
+3. [历史首页预览测试](../crates/operlith-ui/examples/operlith-home/tests.rs)、[数据库结果错误测试](../crates/operlith-tool-dbclient/src/views/query_tab/error_feedback_tests.rs)、[API 请求测试](../crates/operlith-tool-api/src/request_roundtrip_tests.rs)和[系统屏幕测试](../crates/operlith-tool-system/src/screen_tests/rendered_screens.rs)提供现有测试入口。此次盘点未重新运行这些测试，真实服务和原生验收结果按[主线计划](01-development-plan.md)及[验收标准](04-ui-acceptance-standard.md)分别记录。
+4. 在现有原生工具中检查空、等待、错误、取消、过期、权限和任务反馈。V0 关键本机实窗结果见[Mac ARM64 实窗复验](#mac-arm64-实窗复验)。
 
-## V0 设计取舍与 V1 验收清单
+## 历史设计取舍与工具验收清单
 
-用户已确认以下取舍、[PR #127 单文件原型](prototypes/operlith-v0.5/Operlith-V0.5-Interactive.html)的视觉方向及 V1 验收范围。功能取舍依据本页用例盘点和 [VNext 设计](10-vnext-product-design.md)。原型使用合成数据。V0 关键本机实窗与设计冻结已完成，V1 继续使用 GPUI Kit 和 GPUI。
+下表保留历史用例取舍。当前按现有原生工具逐项验收，具体交互见[产品设计](10-vnext-product-design.md)。[PR #127 单文件原型](prototypes/operlith-v0.5/Operlith-V0.5-Interactive.html)仅保留历史参考。
 
 | 关键流程 | 建议取舍 | 验收条件 |
 |---|---|---|
 | 工作空间与开发资源 | 按项目、环境和连接组织资源。首页区分最近使用与收藏。Git 保留仓库、文件、片段身份。SFTP 保留主机、路径、覆盖确认和传输任务。 | 搜索和切换资源后保持正确选择。旧结果不覆盖新资源。Git 暂存与撤回后回读索引。SFTP 使用隔离服务验证覆盖、取消、断线和恢复，回读目标与临时文件状态。 |
 | 数据工作区 | SQL 保留连接、对象、查询和事务上下文。Redis 与 MongoDB 保留各自的数据操作。结果按页和内存预算展示。 | 使用隔离数据库核对对象、空结果列、查询、取消、写入与回滚。断线或失败时保留输入并说明结果。缺少可靠行标识时禁用写入。大结果滚动与分页不串连接。 |
-| 运行与诊断 | 统一总览、趋势和进程明细。采样与显示独立调度，显示采样时刻、缺失和过期。系统原型的 Pause preview 只切换合成演示状态，V0 未要求实现原生暂停。 | 调整采样间隔，核对真实采样与历史。筛选、排序及进程退出后保持正确身份。检查过期和权限不足提示。使用自行启动的测试进程验证结束动作及结果。 |
+| 运行与诊断 | 统一总览、趋势和进程明细。采样与显示独立调度，显示采样时刻、缺失和过期。原生系统监控按实际采样能力显示状态。 | 调整采样间隔，核对真实采样与历史。筛选、排序及进程退出后保持正确身份。检查过期和权限不足提示。使用自行启动的测试进程验证结束动作及结果。 |
 
-V1 的共享外壳与性能验收任务见[主线计划](01-development-plan.md)。三个流程的真实连接、写入、取消、恢复和结果回读在 V2 按各工具语义验收。完整负载定义见 [VNext 性能办法](10-vnext-product-design.md#性能设计原则及比较办法)。
+现有工作台与性能验收任务见[主线计划](01-development-plan.md)。三个流程的真实连接、写入、取消、恢复和结果回读按各工具语义验收。完整负载定义见 [性能比较办法](10-vnext-product-design.md#性能设计原则及比较办法)。
 
 本轮候选 `e34073bf` 使用 macOS ARM64、Rust 1.100.1。`cargo test-all` 通过 3,027 项，失败 0 项，忽略 33 项。格式、源码大小、`cargo check-all`、`cargo clippy-all`、主程序和预览构建均通过。SQLite 设计器和系统预览在 `1280x800` 下通过 `--smoke` 启动与退出检查。当时 Mac 锁屏。后续权限提示、SFTP 恢复和系统进程操作的原生窗口结果见[Mac ARM64 实窗复验](#mac-arm64-实窗复验)。
 
@@ -253,4 +253,4 @@ V1 的共享外壳与性能验收任务见[主线计划](01-development-plan.md)
 - Mac 优先使用 ARM64 原生窗口和隔离资源。Git 片段与外部变更见 [Git 原生候选验收](#git-原生候选验收)，SQLite 与系统概览见[后续本机原生检查](#后续本机原生检查)，SFTP 断连见 [SFTP 断连原生检查](#sftp-断连原生检查)。已有结果只覆盖所记录的候选与操作。SFTP 详情和恢复重试、系统进程筛选和退出的后续实窗结果见[Mac ARM64 实窗复验](#mac-arm64-实窗复验)。
 - 按 [UI 验收标准的桌面尺寸矩阵](04-ui-acceptance-standard.md#6-响应式验收矩阵)检查 `1008x672`、`1024x768`、`1440x900`，弹窗在最小主窗口内检查。分别记录离屏布局、键盘和真实窗口结果。中文输入法组合、辅助技术、真实权限与缩放需要对应设备或系统设置验证，未取得证据时保留待验收。
 - Windows x64 和 Linux x86_64 的原生交互仍需在各自环境核验。Mac 优先不改变[正式发布平台](06-desktop-release.md)，也不代表其他平台已验收。
-- 按 [VNext 性能办法](10-vnext-product-design.md#性能设计原则及比较办法)固定 Release 构建、设备、刷新率、数据量和操作脚本，至少测五次。记录冷启动、热启动、P50/P95/P99、资源占用、帧时间与回收。输入到可见反馈需合成器记录或同步高帧率录像。当前缺少该证据，候选目标尚未实测确认。
+- 按 [性能比较办法](10-vnext-product-design.md#性能设计原则及比较办法)固定 Release 构建、设备、刷新率、数据量和操作脚本，至少测五次。记录冷启动、热启动、P50/P95/P99、资源占用、帧时间与回收。输入到可见反馈需合成器记录或同步高帧率录像。当前缺少该证据，候选目标尚未实测确认。
