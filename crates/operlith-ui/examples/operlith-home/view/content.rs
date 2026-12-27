@@ -1,362 +1,116 @@
-//! 首页资源目录、详情和工作区摘要。
-
-use gpui_kit::component::input::Input;
+//! 工作区正文、资源详情和访问状态。所有内容均来自窗口内合成数据。
 
 use super::*;
 
+mod home_directory;
+
+#[cfg(test)]
+#[path = "content_tests.rs"]
+mod content_tests;
+
 impl Workbench {
-    pub(super) fn home_content(
-        &self,
-        narrow: bool,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let (resources, selected) = self.state.resolved();
-        let count = resources.len();
-        let search = self.resource_search(narrow, p, cx);
-        let list = self.resource_list(resources, selected, narrow, p, cx);
-        let selection = Self::resource_selection(selected, p, cx);
-        let browser = v_flex()
-            .w_full()
-            .rounded(px(8.0))
-            .border_1()
-            .border_color(p.line)
-            .bg(p.surface)
-            .child(
-                h_flex()
-                    .w_full()
-                    .justify_between()
-                    .items_center()
-                    .px(px(14.0))
-                    .h(px(44.0))
-                    .border_b_1()
-                    .border_color(p.line)
-                    .child(title("Workspace resources", 16.0, p.ink))
-                    .child(text(
-                        format!(
-                            "{count} {}",
-                            if count == 1 { "resource" } else { "resources" }
-                        ),
-                        13.0,
-                        p.muted,
-                    )),
-            )
-            .child(div().w_full().px(px(14.0)).py(px(12.0)).child(search))
-            .child(div().w_full().px(px(12.0)).pb(px(10.0)).child(list))
-            .child(
-                div()
-                    .debug_selector(|| "home-selection".into())
-                    .w_full()
-                    .px(px(14.0))
-                    .py(px(10.0))
-                    .border_t_1()
-                    .border_color(p.line)
-                    .bg(p.canvas)
-                    .child(selection),
-            );
-        v_flex()
-            .w_full()
-            .min_w_0()
-            .flex_none()
-            .gap(px(16.0))
-            .child(
-                v_flex()
-                    .gap(px(3.0))
-                    .child(section_label("HOME / ATLAS", p))
-                    .child(
-                        div()
-                            .debug_selector(|| "home-page-heading".into())
-                            .child(title("Workspace", 26.0, p.ink)),
-                    )
-                    .child(text("Atlas demo workspace", 13.0, p.muted)),
-            )
-            .child(browser)
-            .child(self.recent_activity(p, cx))
-    }
-
-    fn resource_search(
-        &self,
-        narrow: bool,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let search_controls = h_flex()
-            .min_w_0()
-            .flex_1()
-            .gap(px(8.0))
-            .items_center()
-            .child(
-                div()
-                    .debug_selector(|| "home-search-frame".into())
-                    .min_w_0()
-                    .flex_1()
-                    .child(
-                        Input::new(&self.search)
-                            .w_full()
-                            .accessibility_id("home-search")
-                            .aria_label("Search resources"),
-                    ),
-            )
-            .child(
-                control("home-clear", "Clear", UiAction::Clear, p, cx)
-                    .disabled(self.state.query.is_empty())
-                    .h(px(36.0))
-                    .px(px(10.0))
-                    .border_1()
-                    .border_color(p.line)
-                    .bg(p.raised)
-                    .text_color(if self.state.query.is_empty() {
-                        p.muted
-                    } else {
-                        p.ink
-                    })
-                    .child("Clear"),
-            );
-        div()
-            .flex()
-            .w_full()
-            .min_w_0()
-            .gap(px(8.0))
-            .when(narrow, |row| row.flex_col())
-            .when(!narrow, |row| row.flex_row().items_center())
-            .child(text("Search resources", 13.0, p.muted))
-            .child(search_controls)
-    }
-
-    fn resource_list(
-        &self,
-        resources: Vec<Resource>,
-        selected: Option<Resource>,
-        narrow: bool,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        let mut list = v_flex()
-            .debug_selector(|| "home-resource-list".into())
-            .w_full()
-            .gap(px(2.0));
-        if resources.is_empty() {
-            list = list.child(div().p(px(18.0)).child(text(
-                "No matching resources. Clear the search to see all resources.",
-                13.0,
-                p.muted,
-            )));
-        }
-        for resource in resources {
-            let active = selected == Some(resource);
-            let label = format!(
-                "{}, {}{}",
-                resource.title(),
-                resource.kind(),
-                if active { ", selected" } else { "" }
-            );
-            let row = h_flex()
-                .w_full()
-                .min_w_0()
-                .gap(px(11.0))
-                .items_center()
-                .child(
-                    div()
-                        .size(px(34.0))
-                        .flex_none()
-                        .rounded(px(7.0))
-                        .border_1()
-                        .border_color(p.line)
-                        .bg(p.surface)
-                        .flex()
-                        .items_center()
-                        .justify_center()
-                        .child(icon(page_icon(resource.route()), 17.0, p.accent)),
-                )
-                .child(
-                    v_flex()
-                        .min_w_0()
-                        .flex_1()
-                        .gap(px(3.0))
-                        .child(title(resource.title(), 15.0, p.ink))
-                        .child(text(resource.description(), 12.0, p.muted)),
-                )
-                .when(!narrow, |row| {
-                    row.child(text(resource.kind(), 12.0, p.muted))
-                });
-            list = list.child(
-                control(
-                    resource_id(resource),
-                    label,
-                    UiAction::Select(resource),
-                    p,
-                    cx,
-                )
-                .w_full()
-                .min_h(px(if self.state.compact {
-                    52.0
-                } else if narrow {
-                    70.0
-                } else {
-                    65.0
-                }))
-                .h_auto()
-                .flex_none()
-                .py(px(8.0))
-                .px(px(10.0))
-                .border_1()
-                .border_color(if active { p.accent } else { p.line })
-                .bg(if active { p.selected } else { p.surface })
-                .justify_start()
-                .child(row),
-            );
-        }
-        list
-    }
-
-    fn resource_selection(
-        selected: Option<Resource>,
-        p: Palette,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement + use<> {
-        match selected {
-            Some(resource) => {
-                let open_label = format!("Open {} →", resource.route().title());
-                let accessible = format!("Open {}", resource.route().title());
-                h_flex()
-                    .w_full()
-                    .min_w_0()
-                    .gap(px(10.0))
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        v_flex()
-                            .min_w_0()
-                            .gap(px(4.0))
-                            .child(section_label("SELECTED RESOURCE", p))
-                            .child(title(resource.title(), 16.0, p.ink)),
-                    )
-                    .child(
-                        control("home-open", accessible, UiAction::Open, p, cx)
-                            .custom(primary_style(cx))
-                            .h(px(40.0))
-                            .px(px(12.0))
-                            .bg(color(0x006b58))
-                            .text_color(color(0xffffff))
-                            .child(open_label),
-                    )
-            }
-            None => h_flex()
-                .w_full()
-                .min_w_0()
-                .gap(px(10.0))
-                .items_center()
-                .justify_between()
-                .flex_wrap()
-                .child(text("No resource selected", 14.0, p.muted))
-                .child(
-                    control("home-open", "Open resource", UiAction::Open, p, cx)
-                        .disabled(true)
-                        .flex_none()
-                        .h(px(40.0))
-                        .px(px(12.0))
-                        .bg(p.line)
-                        .text_color(p.muted)
-                        .child("Open resource →"),
-                ),
-        }
-    }
-
-    fn recent_activity(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let recent = control(
-            "home-activity-toggle",
-            "Recent activity in this tab",
-            UiAction::Recent,
-            p,
-            cx,
-        )
-        .w_full()
-        .h(px(40.0))
-        .px(px(12.0))
-        .justify_start()
-        .bg(p.surface)
-        .border_1()
-        .border_color(p.line)
-        .child(if self.state.recent_open {
-            "▾  Recent activity in this tab"
-        } else {
-            "▸  Recent activity in this tab"
-        });
-        v_flex()
-            .gap(px(8.0))
-            .child(recent)
-            .when(self.state.recent_open, |v| {
-                let mut events = v_flex().gap(px(6.0));
-                if self.state.activity.is_empty() {
-                    events = events.child(text("No preview activity yet.", 13.0, p.muted));
-                } else {
-                    for event in self.state.activity.iter().take(3) {
-                        events = events.child(text(event.clone(), 13.0, p.ink));
-                    }
-                }
-                v.child(events).child(
-                    control(
-                        "home-view-activity",
-                        "View activity",
-                        UiAction::Navigate(Page::Activity),
-                        p,
-                        cx,
-                    )
-                    .h(px(36.0))
-                    .px(px(10.0))
-                    .border_1()
-                    .border_color(p.line)
-                    .bg(p.surface)
-                    .text_color(p.ink)
-                    .child("View activity →"),
-                )
-            })
-    }
-
     pub(super) fn inspector(&self, p: Palette) -> impl IntoElement + use<> {
-        let resource = if self.state.page == Page::Home {
-            self.state.effective()
-        } else {
-            self.state.active
-        };
-        let heading = if self.state.page == Page::Home {
-            "RESOURCE DETAILS"
-        } else {
-            "INSPECTOR"
-        };
+        let home = self.state.page == Page::Home;
+        let compact = self.state.compact;
         let mut panel = v_flex()
             .debug_selector(|| "home-inspector".into())
             .w_full()
             .flex_none()
-            .gap(px(12.0))
-            .p(px(14.0))
+            .px(px(13.0))
+            .py(px(if compact { 12.0 } else { 16.0 }))
             .bg(p.canvas)
-            .child(section_label(heading, p));
-        if let Some(resource) = resource {
-            panel = panel
+            .child(section_label(
+                if home {
+                    "RESOURCE DETAILS"
+                } else if self.state.page == Page::Activity {
+                    "EVENT DETAILS"
+                } else if self.state.page == Page::Settings {
+                    "PREFERENCE DETAILS"
+                } else {
+                    "INSPECTOR"
+                },
+                p,
+            ));
+        let mut details = v_flex()
+            .gap(px(if compact { 4.0 } else { 6.0 }))
+            .py(px(if compact { 7.0 } else { 12.0 }))
+            .border_b_1()
+            .border_color(p.line);
+        if home {
+            details = match self.state.effective() {
+                Some(resource) => details
+                    .child(title(resource.title(), 15.0, p.ink))
+                    .child(detail_line("Tool", resource.route().title(), p))
+                    .child(detail_line("Kind", resource.kind(), p))
+                    .child(detail_line("Access", "Preview only", p))
+                    .child(text(resource.description(), 13.0, p.muted)),
+                None => details
+                    .child(title("No matching resource", 15.0, p.ink))
+                    .child(text(
+                        "Adjust the search to see available resources.",
+                        13.0,
+                        p.muted,
+                    )),
+            };
+        } else if self.state.page == Page::Activity {
+            details = match self.state.tasks.latest() {
+                Some(task) => details
+                    .child(title("Latest preview task", 15.0, p.ink))
+                    .child(detail_line("Resource", task.target.title(), p))
+                    .child(detail_line("Status", task.phase.label(), p))
+                    .child(text(task.summary(), 13.0, p.ink))
+                    .child(text(task.explanation(), 13.0, p.muted)),
+                None => details
+                    .child(title("Preview events", 15.0, p.ink))
+                    .child(text(
+                        self.state
+                            .activity
+                            .first()
+                            .cloned()
+                            .unwrap_or_else(|| "No preview event selected.".into()),
+                        13.0,
+                        p.muted,
+                    )),
+            };
+        } else if self.state.page == Page::Settings {
+            details = details
+                .child(title("Atlas demo workspace", 15.0, p.ink))
+                .child(detail_line(
+                    "Theme",
+                    if self.state.dark { "Dark" } else { "Light" },
+                    p,
+                ))
+                .child(detail_line(
+                    "Density",
+                    if compact { "Compact" } else { "Comfortable" },
+                    p,
+                ))
+                .child(detail_line(
+                    "Focus mode",
+                    if self.state.focus { "On" } else { "Off" },
+                    p,
+                ))
+                .child(detail_line("Persistence", "None", p));
+        } else if let Some(resource) = self.state.active {
+            details = details
                 .child(title(resource.title(), 15.0, p.ink))
                 .child(detail_line("Tool", resource.route().title(), p))
                 .child(detail_line("Kind", resource.kind(), p))
                 .child(detail_line("Access", "Preview only", p))
                 .child(text(resource.description(), 13.0, p.muted));
-        } else if self.state.page == Page::Home {
-            panel = panel
-                .child(title("No matching resource", 15.0, p.ink))
-                .child(text(
-                    "Clear or adjust the search to see available resources.",
-                    13.0,
-                    p.muted,
-                ));
         } else {
-            panel = panel.child(title("Atlas demo workspace", 15.0, p.ink));
+            details = details.child(title("Atlas demo workspace", 15.0, p.ink));
         }
+        panel = panel.child(
+            div()
+                .debug_selector(|| "home-inspector-heading".into())
+                .child(details),
+        );
         panel.child(
             v_flex()
-                .mt(px(8.0))
-                .pt(px(13.0))
-                .gap(px(9.0))
-                .border_t_1()
-                .border_color(p.line)
+                .debug_selector(|| "home-inspector-access".into())
+                .py(px(if compact { 7.0 } else { 12.0 }))
+                .gap(px(if compact { 4.0 } else { 6.0 }))
                 .child(
                     h_flex()
                         .items_center()
@@ -377,25 +131,34 @@ impl Workbench {
         )
     }
 
-    /// 显示当前窗口的活动记录，内容按自然高度滚动。
     fn activity_card(&self, p: Palette) -> impl IntoElement + use<> {
-        let mut events = v_flex().w_full().flex_none().gap(px(8.0));
+        let mut events = v_flex().w_full().flex_none().gap(px(0.0));
         if self.state.activity.is_empty() {
-            events = events.child(text("No preview activity yet.", 13.0, p.muted));
+            events = events.child(div().p(px(16.0)).child(text(
+                "No preview activity yet.",
+                13.0,
+                p.muted,
+            )));
         } else {
             for event in &self.state.activity {
-                events = events.child(text(event.clone(), 14.0, p.ink));
+                events = events.child(
+                    div()
+                        .w_full()
+                        .px(px(12.0))
+                        .py(px(8.0))
+                        .border_b_1()
+                        .border_color(p.line)
+                        .child(text(event.clone(), 13.0, p.ink)),
+                );
             }
         }
         v_flex()
             .flex_none()
-            .gap(px(10.0))
-            .p(px(14.0))
             .rounded(px(8.0))
             .border_1()
             .border_color(p.line)
-            .bg(p.surface)
-            .child(title("Preview activity", 16.0, p.ink))
+            .bg(p.raised)
+            .child(card_heading("Preview events", None, self.state.compact, p))
             .child(events)
     }
 
@@ -409,17 +172,43 @@ impl Workbench {
             .w_full()
             .min_w_0()
             .flex_none()
-            .gap(px(15.0))
-            .child(section_label(format_page_label(page), p))
+            .gap(px(if self.state.compact { 10.0 } else { 14.0 }))
             .child(
-                div()
-                    .debug_selector(|| "home-page-heading".into())
-                    .child(title(page.title(), 26.0, p.ink)),
+                v_flex()
+                    .gap(px(5.0))
+                    .child(section_label(format_page_label(page), p))
+                    .child(
+                        div()
+                            .debug_selector(|| "home-page-heading".into())
+                            .child(title(
+                                if page == Page::Activity {
+                                    "Activity & access"
+                                } else {
+                                    page.title()
+                                },
+                                28.0,
+                                p.ink,
+                            )),
+                    )
+                    .child(text(
+                        if page == Page::Activity {
+                            "Atlas / tab-local preview history"
+                        } else {
+                            "Atlas demo workspace"
+                        },
+                        13.0,
+                        p.muted,
+                    )),
             );
         if page == Page::Activity {
             content = content
                 .child(self.task_list(p, cx))
-                .child(self.activity_card(p));
+                .child(self.activity_card(p))
+                .child(text(
+                    "Events record interactive preview actions only. They are not system audits or authorization receipts.",
+                    13.0,
+                    p.muted,
+                ));
         } else if page == Page::Settings {
             let settings = v_flex()
                 .gap(px(10.0))
@@ -433,7 +222,7 @@ impl Workbench {
                         p,
                         cx,
                     )
-                    .h(px(38.0))
+                    .h(px(40.0))
                     .px(px(10.0))
                     .border_1()
                     .border_color(p.line)
@@ -453,7 +242,7 @@ impl Workbench {
                         p,
                         cx,
                     )
-                    .h(px(38.0))
+                    .h(px(40.0))
                     .px(px(10.0))
                     .border_1()
                     .border_color(p.line)
@@ -470,7 +259,7 @@ impl Workbench {
                     .rounded(px(8.0))
                     .border_1()
                     .border_color(p.line)
-                    .bg(p.surface),
+                    .bg(p.raised),
             );
         } else if let Some(resource) = self.state.active {
             content = content.child(
@@ -480,9 +269,9 @@ impl Workbench {
                     .rounded(px(8.0))
                     .border_1()
                     .border_color(p.line)
-                    .bg(p.surface)
-                    .child(title(resource.title(), 18.0, p.ink))
-                    .child(text(resource.description(), 14.0, p.muted))
+                    .bg(p.raised)
+                    .child(title(resource.title(), 16.0, p.ink))
+                    .child(text(resource.description(), 13.0, p.muted))
                     .child(text("Read-only synthetic preview", 13.0, p.muted)),
             );
         }
@@ -494,9 +283,9 @@ impl Workbench {
                 p,
                 cx,
             )
-            .h(px(38.0))
+            .h(px(40.0))
             .px(px(12.0))
-            .bg(p.surface)
+            .bg(p.raised)
             .border_1()
             .border_color(p.line)
             .text_color(p.ink)
@@ -517,14 +306,67 @@ fn format_page_label(page: Page) -> &'static str {
     }
 }
 
+pub(super) fn card_heading(
+    label: &'static str,
+    count: Option<String>,
+    compact: bool,
+    p: Palette,
+) -> impl IntoElement {
+    h_flex()
+        .w_full()
+        .min_h(px(if compact { 34.0 } else { 42.0 }))
+        .px(px(13.0))
+        .py(px(if compact { 6.0 } else { 10.0 }))
+        .gap(px(8.0))
+        .justify_between()
+        .items_center()
+        .flex_wrap()
+        .border_b_1()
+        .border_color(p.line)
+        .child(title(label, 16.0, p.ink))
+        .when_some(count, |row, count| row.child(text(count, 13.0, p.muted)))
+}
+
 fn detail_line(label: &'static str, value: &'static str, p: Palette) -> impl IntoElement {
+    let chip = matches!(
+        label,
+        "Access" | "Local preview" | "AI access" | "Persistence"
+    );
     h_flex()
         .w_full()
         .justify_between()
-        .gap(px(6.0))
-        .pb(px(7.0))
+        .items_center()
+        .gap(px(8.0))
+        .py(px(5.0))
         .border_b_1()
         .border_color(p.line)
-        .child(text(label, 12.0, p.muted))
-        .child(title(value, 12.0, p.ink))
+        .child(text(label, 13.0, p.muted))
+        .when(chip, |row| {
+            row.child(
+                div()
+                    .flex_none()
+                    .rounded(px(4.0))
+                    .border_1()
+                    .border_color(p.line)
+                    .bg(if matches!(value, "Preview only" | "Read-only") {
+                        p.selected
+                    } else {
+                        p.surface
+                    })
+                    .px(px(7.0))
+                    .py(px(2.0))
+                    .child(title(value, 11.0, p.ink)),
+            )
+        })
+        .when(!chip, |row| {
+            row.child(
+                div()
+                    .min_w_0()
+                    .text_size(px(13.0))
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .text_color(p.ink)
+                    .whitespace_normal()
+                    .child(value),
+            )
+        })
 }

@@ -17,6 +17,9 @@ mod palette_tests;
 #[path = "workspace_ui_tests.rs"]
 mod workspace_ui_tests;
 
+#[path = "shell_tests.rs"]
+mod shell_tests;
+
 pub(super) fn open_home(cx: &mut TestAppContext) -> (Entity<Workbench>, &mut VisualTestContext) {
     cx.update(gpui_kit::component::init);
     cx.update(super::bind_workbench_keys);

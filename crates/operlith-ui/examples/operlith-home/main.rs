@@ -183,6 +183,12 @@ impl Workbench {
     fn toggle_focus(&mut self, cx: &mut Context<Self>) {
         self.state.focus = !self.state.focus;
         self.state.details = false;
+        self.state.resources_open = false;
+        cx.notify();
+    }
+
+    fn toggle_resources(&mut self, cx: &mut Context<Self>) {
+        self.state.resources_open = !self.state.resources_open;
         cx.notify();
     }
 

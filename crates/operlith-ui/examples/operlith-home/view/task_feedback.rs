@@ -1,5 +1,6 @@
 //! 底栏与 Activity 从同一任务记录读取状态和操作。
 
+use super::content::card_heading;
 use super::*;
 use crate::tasks::{TaskPhase, TaskRecord};
 
@@ -8,6 +9,7 @@ impl Workbench {
         &self,
         task: TaskRecord,
         footer: bool,
+        narrow: bool,
         p: Palette,
         cx: &mut Context<Self>,
     ) -> Option<Button> {
@@ -47,7 +49,14 @@ impl Workbench {
                 task.target.title(),
                 task.key.label()
             ))
-            .h(px(28.0))
+            .flex_none()
+            .h(px(if narrow {
+                44.0
+            } else if footer {
+                32.0
+            } else {
+                40.0
+            }))
             .px(px(8.0))
             .border_1()
             .border_color(p.line)
@@ -64,27 +73,28 @@ impl Workbench {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let latest = self.state.tasks.latest();
-        let label = latest.map(TaskRecord::summary).unwrap_or_else(|| {
-            self.state.status.clone().unwrap_or_else(|| {
-                format!(
-                    "{} workspace · Synthetic preview only",
-                    self.state.page.title()
-                )
+        let label = format!(
+            "{} · Synthetic preview only",
+            latest.map(TaskRecord::summary).unwrap_or_else(|| {
+                self.state
+                    .status
+                    .clone()
+                    .unwrap_or_else(|| format!("{} workspace", self.state.page.title()))
             })
-        });
+        );
         let status = div()
             .id("operlith-home-status")
             .debug_selector(|| "home-task-status".into())
             .role(gpui_kit::Role::Status)
             .min_w_0()
-            .flex_1()
+            .when(!narrow || latest.is_none(), |status| status.flex_1())
             .whitespace_normal()
-            .text_size(px(11.0))
+            .text_size(px(12.0))
             .text_color(p.muted)
             .child(label);
         let mut actions = h_flex().flex_none().items_center().gap(px(5.0));
         if let Some(task) = latest {
-            if let Some(button) = self.task_action(task, true, p, cx) {
+            if let Some(button) = self.task_action(task, true, narrow, p, cx) {
                 actions = actions.child(button);
             }
             actions = actions.child(
@@ -95,7 +105,8 @@ impl Workbench {
                     p,
                     cx,
                 )
-                .h(px(28.0))
+                .flex_none()
+                .h(px(if narrow { 44.0 } else { 32.0 }))
                 .px(px(8.0))
                 .child("Activity"),
             );
@@ -104,46 +115,53 @@ impl Workbench {
             .debug_selector(|| "home-footer".into())
             .w_full()
             .flex_none()
-            .min_h(px(27.0))
-            .px(px(12.0))
-            .py(px(3.0))
-            .gap(px(6.0))
+            .min_h(px(30.0))
+            .px(px(if narrow { 10.0 } else { 18.0 }))
+            .py(px(if narrow { 6.0 } else { 7.0 }))
+            .gap(px(if narrow { 6.0 } else { 10.0 }))
             .when(narrow && latest.is_some(), |row| {
                 row.flex_col().items_start()
             })
-            .when(!narrow || latest.is_none(), |row| row.items_center())
+            .when(!narrow || latest.is_none(), |row| {
+                row.items_center().justify_between()
+            })
             .border_t_1()
             .border_color(p.line)
             .bg(p.canvas)
             .child(status)
             .child(actions)
             .when(!narrow && latest.is_none(), |row| {
-                row.child(text("Local only · AI access off", 11.0, p.muted))
+                row.child(text(
+                    "Local only · AI access off · Interactive prototype",
+                    12.0,
+                    p.muted,
+                ))
             })
     }
 
     pub(super) fn task_list(&self, p: Palette, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let mut list = v_flex().gap(px(8.0));
+        let mut list = v_flex().w_full().gap(px(0.0));
         if self.state.tasks.records().is_empty() {
-            list = list.child(text(
+            list = list.child(div().p(px(16.0)).child(text(
                 "No synthetic refresh tasks yet. Use Refresh to start one.",
                 13.0,
                 p.muted,
-            ));
+            )));
         }
         for task in self.state.tasks.records().iter().copied() {
             let mut row = v_flex()
-                .gap(px(5.0))
-                .p(px(10.0))
-                .border_1()
+                .gap(px(if self.state.compact { 4.0 } else { 6.0 }))
+                .px(px(12.0))
+                .py(px(if self.state.compact { 6.0 } else { 10.0 }))
+                .border_b_1()
                 .border_color(p.line)
-                .rounded(px(6.0))
+                .items_start()
                 .child(title(task.summary(), 14.0, p.ink))
                 .child(text(task.explanation(), 12.0, p.muted));
             if let Some(result) = task.result_summary() {
                 row = row.child(text(result, 12.0, p.ink));
             }
-            if let Some(button) = self.task_action(task, false, p, cx) {
+            if let Some(button) = self.task_action(task, false, false, p, cx) {
                 row = row.child(button);
             } else if task.phase == TaskPhase::Failed {
                 row = row.child(text("A later attempt exists or is running.", 12.0, p.muted));
@@ -151,8 +169,17 @@ impl Workbench {
             list = list.child(row);
         }
         v_flex()
-            .gap(px(8.0))
-            .child(title("Synthetic refresh tasks", 16.0, p.ink))
+            .flex_none()
+            .rounded(px(8.0))
+            .border_1()
+            .border_color(p.line)
+            .bg(p.raised)
+            .child(card_heading(
+                "Synthetic refresh tasks",
+                None,
+                self.state.compact,
+                p,
+            ))
             .child(list)
     }
 }

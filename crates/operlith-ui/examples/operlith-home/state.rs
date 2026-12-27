@@ -35,6 +35,14 @@ impl Page {
             Self::Settings => "Settings",
         }
     }
+
+    /// 只有工具页面需要独立的资源导航。
+    pub(super) const fn has_resources(self) -> bool {
+        matches!(
+            self,
+            Self::Develop | Self::Data | Self::Connect | Self::Observe
+        )
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -114,6 +122,7 @@ pub(super) struct HomeState {
     pub(super) compact: bool,
     pub(super) focus: bool,
     pub(super) details: bool,
+    pub(super) resources_open: bool,
     pub(super) recent_open: bool,
     pub(super) status: Option<String>,
     pub(super) activity: Vec<String>,
@@ -138,6 +147,7 @@ impl Default for HomeState {
             compact: false,
             focus: false,
             details: false,
+            resources_open: false,
             recent_open: false,
             status: None,
             activity: Vec::new(),
@@ -206,6 +216,7 @@ impl HomeState {
         self.page = page;
         self.active = None;
         self.details = false;
+        self.resources_open = false;
     }
 
     fn remember_tab(&mut self) {
@@ -223,6 +234,9 @@ impl HomeState {
             return;
         }
         self.remember_tab();
+        if self.page != resource.route() {
+            self.resources_open = false;
+        }
         if self.page == Page::Home {
             self.query.clear();
         }
