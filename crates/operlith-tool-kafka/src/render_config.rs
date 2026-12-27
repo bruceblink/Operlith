@@ -23,6 +23,9 @@ impl KafkaView {
             .size_full()
             .overflow_y_scroll()
             .p(px(22.0))
+            .when(!kafka_sidebar_is_narrow(window), |form| {
+                form.px_0().pt(px(14.0)).pb(px(16.0))
+            })
             .child(
                 v_flex()
                     .w_full()

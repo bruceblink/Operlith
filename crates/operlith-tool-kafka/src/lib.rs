@@ -575,6 +575,13 @@ impl Render for KafkaView {
             .min_w_0()
             .min_h_0()
             .bg(cx.theme().background)
+            .when(!kafka_sidebar_is_narrow(window), |root| {
+                root.px(px(operlith_ui::workbench::WORKBENCH_PAGE_INSET))
+                    .pt(px(operlith_ui::workbench::WORKBENCH_PAGE_TOP))
+                    .pb(px(operlith_ui::workbench::WORKBENCH_PAGE_BOTTOM))
+                    .gap(px(24.0))
+                    .items_stretch()
+            })
             .when(show_sidebar, |root| {
                 root.child(self.render_sidebar(cx, false))
             })

@@ -413,6 +413,8 @@ mod visual_message_tests;
 mod visual_message_workspace_tests;
 #[path = "visual_metrics_tests.rs"]
 mod visual_metrics_tests;
+#[path = "visual_navigation_tests.rs"]
+mod visual_navigation_tests;
 #[path = "visual_overview_tests.rs"]
 mod visual_overview_tests;
 #[path = "visual_profile_tests.rs"]

@@ -17,6 +17,7 @@ impl Render for MqttView {
             .min_w_0()
             .h_full()
             .bg(theme.background)
+            .when(!narrow, |main| main.gap(px(14.0)))
             .child(self.render_header(window, cx))
             .child(match self.section {
                 MqttSection::Config => self.render_config(window, cx).into_any_element(),
@@ -34,6 +35,13 @@ impl Render for MqttView {
             .min_w_0()
             .min_h_0()
             .bg(theme.background)
+            .when(!narrow, |root| {
+                root.px(px(operlith_ui::workbench::WORKBENCH_PAGE_INSET))
+                    .pt(px(operlith_ui::workbench::WORKBENCH_PAGE_TOP))
+                    .pb(px(operlith_ui::workbench::WORKBENCH_PAGE_BOTTOM))
+                    .gap(px(24.0))
+                    .items_stretch()
+            })
             .when(!narrow && !self.profile_dialog_open, |root| {
                 root.child(self.render_sidebar(cx, false))
             })

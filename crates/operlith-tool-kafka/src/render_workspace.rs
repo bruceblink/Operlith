@@ -241,6 +241,7 @@ impl KafkaView {
         // 窄窗口让标签横向滚动，辅助操作在下一行。
         let workspace_header = if compact {
             operlith_ui::workbench_toolbar(cx)
+                .when(!kafka_sidebar_is_narrow(window), |toolbar| toolbar.px_0())
                 .debug_selector(|| "kafka-workspace-tabs".into())
                 .id("kafka-workspace-tabs")
                 .w_full()
@@ -254,6 +255,7 @@ impl KafkaView {
                 .into_any_element()
         } else {
             operlith_ui::workbench_toolbar(cx)
+                .when(!kafka_sidebar_is_narrow(window), |toolbar| toolbar.px_0())
                 .debug_selector(|| "kafka-workspace-tabs".into())
                 .id("kafka-workspace-tabs")
                 .w_full()

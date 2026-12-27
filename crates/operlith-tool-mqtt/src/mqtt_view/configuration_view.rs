@@ -10,10 +10,11 @@ impl MqttView {
         let search = value(&self.search, cx);
         let mut rows = v_flex().w_full().min_h_0();
         let mut has_matches = false;
-        for profile in self.profiles.iter().filter(|profile| {
+        for (index, profile) in self.profiles.iter().enumerate().filter(|(_, profile)| {
             search.is_empty() || profile.name.contains(&search) || profile.host.contains(&search)
         }) {
             has_matches = true;
+            let name_selector = format!("mqtt-profile-name-{index}");
             let selected = self.selected_profile_id.as_ref() == Some(&profile.id);
             let connection_status = self
                 .profile_connection_statuses
@@ -46,6 +47,7 @@ impl MqttView {
                 .min_w_0()
                 .h(px(52.0))
                 .px(px(14.0))
+                .justify_start()
                 .when(selected, |row| row.bg(palette.selected))
                 .accessibility_label(format!("{}，{status}", profile.name))
                 .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -72,11 +74,18 @@ impl MqttView {
                                 .gap(px(2.0))
                                 .child(
                                     div()
-                                        .debug_selector(|| "mqtt-profile-name".into())
+                                        .debug_selector({
+                                            let name_selector = name_selector.clone();
+                                            move || name_selector.clone()
+                                        })
+                                        .child(
+                                            div()
+                                                .debug_selector(|| "mqtt-profile-name".into())
+                                                .child(profile.name.clone()),
+                                        )
                                         .text_sm()
                                         .min_w_0()
-                                        .truncate()
-                                        .child(profile.name.clone()),
+                                        .truncate(),
                                 )
                                 .child(
                                     div()
@@ -116,7 +125,10 @@ impl MqttView {
             .flex_none()
             .when(dialog, |sidebar| sidebar.w_full())
             .when(!dialog, |sidebar| {
-                sidebar.border_r_1().border_color(theme.border)
+                sidebar
+                    .border_1()
+                    .rounded(theme.radius)
+                    .border_color(theme.border)
             })
             .bg(palette.surface)
             .child(
@@ -235,7 +247,9 @@ impl MqttView {
             .copied()
             .unwrap_or_default();
         let pulse_status = match connection_status {
-            MqttProfileConnectionStatus::Untested => operlith_ui::pulse_ui::PulseStatus::Unavailable,
+            MqttProfileConnectionStatus::Untested => {
+                operlith_ui::pulse_ui::PulseStatus::Unavailable
+            }
             MqttProfileConnectionStatus::Testing => operlith_ui::pulse_ui::PulseStatus::Warming,
             MqttProfileConnectionStatus::Reachable => operlith_ui::pulse_ui::PulseStatus::Current,
             MqttProfileConnectionStatus::Failed => operlith_ui::pulse_ui::PulseStatus::Failed,
@@ -289,6 +303,7 @@ impl MqttView {
                 actions.child(self.profile_dialog_button(cx))
             });
         operlith_ui::workbench_header(cx)
+            .when(!narrow, |header| header.px_0().pt_0())
             .flex_col()
             .items_stretch()
             .w_full()
@@ -331,7 +346,7 @@ impl MqttView {
             .child(self.render_tabs(cx))
     }
 
-    fn render_config(&self, _window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render_config(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let mut protocol_buttons = h_flex()
             .debug_selector(|| "mqtt-protocol-buttons".into())
@@ -358,10 +373,11 @@ impl MqttView {
         }
         let mut transport_buttons = h_flex().gap(px(4.0));
         for (transport, label) in [(TransportKind::Tcp, "TCP"), (TransportKind::Tls, "TLS")] {
-            let mut button =
-                operlith_ui::clickable_button(SharedString::from(format!("mqtt-transport-{label}")))
-                    .xsmall()
-                    .label(label);
+            let mut button = operlith_ui::clickable_button(SharedString::from(format!(
+                "mqtt-transport-{label}"
+            )))
+            .xsmall()
+            .label(label);
             button = if self.transport == transport {
                 button.primary()
             } else {
@@ -486,11 +502,15 @@ impl MqttView {
             );
         div()
             .id("mqtt-config-scroll")
+            .debug_selector(|| "mqtt-config-scroll".into())
             .w_full()
             .min_w_0()
             .h_full()
             .overflow_y_scrollbar()
             .p(px(16.0))
+            .when(!Self::sidebar_is_narrow(window), |form| {
+                form.px_0().pt(px(14.0))
+            })
             .child(content)
     }
 }

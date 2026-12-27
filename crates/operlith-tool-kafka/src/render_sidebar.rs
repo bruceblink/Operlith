@@ -60,7 +60,7 @@ impl KafkaView {
                             let cluster = this.clusters.get(cluster_index)?.clone();
                             let selected = this.selected_cluster_id.as_ref() == Some(&cluster.id);
                             Some(
-                                this.render_cluster_row(cluster, selected, cx)
+                                this.render_cluster_row(cluster, cluster_index, selected, cx)
                                     .into_any_element(),
                             )
                         })
@@ -81,7 +81,10 @@ impl KafkaView {
             .min_h_0()
             .when(dialog, |panel| panel.w_full())
             .when(!dialog, |panel| {
-                panel.border_r_1().border_color(theme.border)
+                panel
+                    .border_1()
+                    .rounded(theme.radius)
+                    .border_color(theme.border)
             })
             .bg(operlith_ui::pulse_ui::pulse_palette(cx).surface)
             .child(
@@ -252,6 +255,7 @@ impl KafkaView {
     pub(super) fn render_cluster_row(
         &self,
         cluster: KafkaClusterConfig,
+        index: usize,
         selected: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -261,6 +265,7 @@ impl KafkaView {
         let id = cluster.id.clone();
         let profile_operation_active = self.profile_action_blocked();
         let endpoints = cluster.bootstrap_servers.join(", ");
+        let name_selector = format!("kafka-cluster-name-{index}");
         let state_label = if !selected {
             "本地配置"
         } else if self.loading_runtime {
@@ -281,6 +286,7 @@ impl KafkaView {
             .min_w_0()
             .h(px(68.0))
             .px(px(14.0))
+            .justify_start()
             .when(selected, |row| row.bg(palette.selected))
             .accessibility_label(format!("{}，{}，{state_label}", cluster.name, endpoints))
             .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
@@ -292,7 +298,7 @@ impl KafkaView {
                     .w_full()
                     .min_w_0()
                     .items_center()
-                    .gap(px(9.0))
+                    .gap(px(8.0))
                     .child(
                         div()
                             .size(px(8.0))
@@ -309,7 +315,13 @@ impl KafkaView {
                             .flex_1()
                             .min_w_0()
                             .gap(px(2.0))
-                            .child(div().text_sm().truncate().child(cluster.name))
+                            .child(
+                                div()
+                                    .debug_selector(move || name_selector.clone())
+                                    .text_sm()
+                                    .truncate()
+                                    .child(cluster.name),
+                            )
                             .child(
                                 div()
                                     .text_xs()

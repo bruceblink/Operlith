@@ -44,9 +44,11 @@ impl KafkaView {
             .min_w_0()
             .min_h_0()
             .bg(theme.background)
+            .when(!narrow, |main| main.gap(px(14.0)))
             .child(
                 operlith_ui::workbench_header(cx)
                     .debug_selector(|| "kafka-header".into())
+                    .when(!narrow, |header| header.px_0().pt_0())
                     .flex_none()
                     .items_center()
                     .justify_between()
