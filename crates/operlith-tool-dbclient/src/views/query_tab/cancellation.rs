@@ -34,7 +34,7 @@ impl QueryTab {
                     connection_id = %conn.id,
                     driver = ?conn.driver,
                     thread_id,
-                    "invalidated query cancellation confirmed"
+                    "invalidated query cancellation request sent"
                 ),
                 Err(error) => tracing::warn!(
                     operation = "sql_query_context_cancel",
@@ -49,10 +49,10 @@ impl QueryTab {
         .detach();
     }
 
-    /// Invalidates stale COUNT responses and requests cancellation on the database server.
+    /// 丢弃旧 COUNT 结果，并请求数据库取消仍在执行的统计。
     pub(super) fn cancel_total_count(&mut self, cx: &mut Context<Self>) {
         self.count_seq = self.count_seq.wrapping_add(1);
-        let _ = self.count_task.take();
+        let count_task = self.count_task.take();
         let Some(handle) = self.count_cancel_handle.take() else {
             return;
         };
@@ -71,13 +71,16 @@ impl QueryTab {
         };
         let service = self.service.clone();
         cx.background_spawn(async move {
-            match service.cancel_query(&conn, backend_id).await {
+            let result = service.cancel_query(&conn, backend_id).await;
+            // 保持注册到取消请求返回，再释放本地任务。
+            drop(count_task);
+            match result {
                 Ok(()) => tracing::info!(
                     operation = "sql_count_cancel",
                     connection_id = %conn.id,
                     driver = ?conn.driver,
                     thread_id = backend_id,
-                    "count query cancellation confirmed"
+                    "count query cancellation request sent"
                 ),
                 Err(error) => tracing::warn!(
                     operation = "sql_count_cancel",

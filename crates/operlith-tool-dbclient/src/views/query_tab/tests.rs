@@ -31,6 +31,9 @@ mod row_filter_reset_tests;
 #[path = "error_feedback_tests.rs"]
 mod error_feedback_tests;
 
+#[path = "count_cancellation_tests.rs"]
+mod count_cancellation_tests;
+
 #[cfg(unix)]
 #[path = "sqlite_permission_feedback_tests.rs"]
 mod sqlite_permission_feedback_tests;
