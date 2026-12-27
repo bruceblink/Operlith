@@ -13,6 +13,47 @@ use operlith_domain::{Tool, ToolMeta};
 
 use super::super::Shell;
 
+#[gpui_kit::test]
+fn home_search_shortcut_focuses_search_and_filters_tools(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let registry = Arc::new(ToolRegistry::new());
+    registry.register(Arc::new(KeyboardTool {
+        meta: ToolMeta::new("api", "API 测试", "发送 HTTP 请求"),
+    }));
+    registry.register(Arc::new(KeyboardTool {
+        meta: ToolMeta::new("git", "版本管理", "查看 Git 仓库"),
+    }));
+    let host = Arc::new(StaticPluginHost::new(registry.clone()));
+    let gate = Arc::new(DataSyncGate::default());
+    let mut home = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| crate::HomeView::new(registry.clone(), cx));
+        home = Some(view.clone());
+        let shell = cx.new(|cx| {
+            let mut shell = Shell::new(registry, host, gate, window, cx);
+            shell.set_home_view(view, window, cx);
+            shell
+        });
+        Root::new(shell, window, cx)
+    });
+    visual.run_until_parked();
+    visual.simulate_keystrokes("tab");
+    visual.run_until_parked();
+    let key = if cfg!(target_os = "macos") {
+        "cmd-f"
+    } else {
+        "ctrl-f"
+    };
+    visual.simulate_keystrokes(key);
+    visual.run_until_parked();
+    let home = home.expect("首页应创建");
+    assert!(visual.update(|window, cx| home.read(cx).search_is_focused(window, cx)));
+    visual.simulate_keystrokes("API");
+    visual.run_until_parked();
+    assert!(visual.debug_bounds("home-tool-api").is_some());
+    assert!(visual.debug_bounds("home-tool-git").is_none());
+}
+
 struct KeyboardTool {
     meta: ToolMeta,
 }

@@ -12,8 +12,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     AppContext as _, BorrowAppContext as _, ClickEvent, Context, DragMoveEvent, Entity,
-    EventEmitter, IntoElement, MouseButton, ParentElement, Render, ScrollHandle, SharedString,
-    Styled, Subscription, Window, div, prelude::*, px,
+    EventEmitter, Focusable as _, IntoElement, MouseButton, ParentElement, Render, ScrollHandle,
+    SharedString, Styled, Subscription, Window, div, prelude::*, px,
 };
 
 use operlith_app::ToolRegistry;
@@ -166,7 +166,21 @@ impl HomeView {
                 cx.emit(gpui_kit::component::input::InputEvent::Change);
             });
         }
+        self.focus_search(window, cx);
         cx.notify();
+    }
+
+    /// Focus the existing search input without changing its query or category.
+    pub(crate) fn focus_search(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let search = self.ensure_search(window, cx);
+        search.read(cx).focus_handle(cx).focus(window, cx);
+    }
+
+    #[cfg(test)]
+    pub(crate) fn search_is_focused(&self, window: &Window, cx: &gpui_kit::App) -> bool {
+        self.search
+            .as_ref()
+            .is_some_and(|search| search.read(cx).focus_handle(cx).is_focused(window))
     }
 
     /// 在释放时一次性提交最终槽位，保存偏好并通知首页与侧栏同步重绘。

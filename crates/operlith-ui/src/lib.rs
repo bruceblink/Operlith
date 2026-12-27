@@ -126,8 +126,8 @@ pub use workbench::{
     WORKBENCH_TAB_HEIGHT, WORKBENCH_TOOLBAR_HEIGHT, initial_navigation_width, is_compact_workbench,
 };
 pub use workbench_components::{
-    responsive_toolbar, workbench_header, workbench_panel, workbench_section_heading,
-    workbench_section_heading_with_theme, workbench_toolbar,
+    WorkbenchFeedback, responsive_toolbar, workbench_feedback, workbench_header, workbench_panel,
+    workbench_section_heading, workbench_section_heading_with_theme, workbench_toolbar,
 };
 
 pub const FEEDBACK_ISSUE_URL: &str = "https://github.com/bruceblink/operlith/issues/new";

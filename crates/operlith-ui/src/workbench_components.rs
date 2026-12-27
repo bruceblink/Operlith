@@ -5,9 +5,49 @@
 
 use gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use gpui_kit::{
-    Div, InteractiveElement as _, ParentElement as _, SharedString, Styled as _,
+    AnyElement, Div, InteractiveElement as _, ParentElement as _, SharedString, Styled as _,
     prelude::FluentBuilder as _, px,
 };
+
+/// 工作区任务的可见状态。调用方提供具体原因与可执行的恢复动作。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WorkbenchFeedback {
+    Loading,
+    Empty,
+    Failed,
+    Stale,
+    Cancelled,
+    Unavailable,
+}
+
+fn feedback_status(status: WorkbenchFeedback) -> (&'static str, crate::pulse_ui::PulseStatus) {
+    use crate::pulse_ui::PulseStatus;
+    match status {
+        WorkbenchFeedback::Loading => ("加载中", PulseStatus::Unavailable),
+        WorkbenchFeedback::Empty => ("无结果", PulseStatus::Unavailable),
+        WorkbenchFeedback::Failed => ("操作失败", PulseStatus::Failed),
+        WorkbenchFeedback::Stale => ("数据过期", PulseStatus::Stale),
+        WorkbenchFeedback::Cancelled => ("已取消", PulseStatus::Unavailable),
+        WorkbenchFeedback::Unavailable => ("不可用", PulseStatus::Unavailable),
+    }
+}
+
+/// 显示任务状态、原因和可选操作。取消成功须由调用方确认任务已停止后传入。
+pub fn workbench_feedback(
+    status: WorkbenchFeedback,
+    message: impl Into<SharedString>,
+    action: Option<AnyElement>,
+    cx: &gpui_kit::App,
+) -> Div {
+    let (label, style) = feedback_status(status);
+    crate::pulse_ui::pulse_status_notice_with_label(style, label, message, cx)
+        .flex_wrap()
+        .when_some(action, |notice, action| notice.child(action))
+}
+
+#[cfg(test)]
+#[path = "workbench_feedback_tests.rs"]
+mod feedback_tests;
 
 /// 创建可在窄窗口换行的通用工具栏。调用方可补充对齐方式和内边距。
 pub fn responsive_toolbar() -> Div {

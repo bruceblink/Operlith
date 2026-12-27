@@ -306,7 +306,7 @@ fn home_search_matches_name_description_and_id_and_clears_empty_state(cx: &mut T
     cx.update(gpui_kit::component::init);
     let registry = registry_with_catalog_tools();
     let registry_for_view = registry.clone();
-    let (_, visual) = cx.add_window_view(move |_, cx| HomeTestHost::new(registry_for_view, cx));
+    let (host, visual) = cx.add_window_view(move |_, cx| HomeTestHost::new(registry_for_view, cx));
     visual.simulate_resize(size(px(360.0), px(640.0)));
     visual.run_until_parked();
 
@@ -351,6 +351,7 @@ fn home_search_matches_name_description_and_id_and_clears_empty_state(cx: &mut T
     assert!(visual.debug_bounds("home-filter-empty").is_some());
     assert!(visual.debug_bounds("home-tool-dbclient").is_none());
     click(visual, "home-filter-clear");
+    assert!(visual.update(|window, cx| host.read(cx).view.read(cx).search_is_focused(window, cx)));
     assert!(visual.debug_bounds("home-tool-dbclient").is_some());
     assert!(visual.debug_bounds("home-tool-api").is_some());
     assert!(

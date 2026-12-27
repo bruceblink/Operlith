@@ -35,7 +35,7 @@ pub struct Shell {
     registry: Arc<ToolRegistry>,
     tool_views: HashMap<String, AnyView>,
     standard_entries: HashMap<String, (String, PluginEntryDescriptor)>,
-    home_view: Option<AnyView>,
+    home_view: Option<Entity<crate::HomeView>>,
     settings_view: Option<AnyView>,
     /// None=首页，Some(tool_id)=某工具
     selected: Option<String>,
@@ -92,6 +92,16 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
+        let search_key = if cfg!(target_os = "macos") {
+            "cmd-f"
+        } else {
+            "ctrl-f"
+        };
+        cx.bind_keys([gpui_kit::KeyBinding::new(
+            search_key,
+            crate::actions::FocusHomeSearch,
+            Some("HomeSearch"),
+        )]);
         let activity_bar = cx.new(|cx| ActivityBar::new(registry.clone(), plugin_host.clone(), cx));
         let navigation_toggle_focus = cx.focus_handle();
         let navigation_drawer_focus = cx.focus_handle().tab_stop(true);
@@ -286,7 +296,7 @@ impl Shell {
             },
         );
         self.retain_subscription(subscription);
-        self.home_view = Some(view.into());
+        self.home_view = Some(view);
     }
 
     pub fn set_settings_view(&mut self, view: AnyView) {

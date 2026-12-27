@@ -36,7 +36,7 @@ impl Render for Shell {
             self.settings_view.clone()
         } else {
             match &self.selected {
-                None => self.home_view.clone(),
+                None => self.home_view.clone().map(Into::into),
                 Some(id) => self.tool_views.get(id).cloned(),
             }
         };
@@ -213,13 +213,30 @@ impl Render for Shell {
             .relative()
             .bg(bg_color)
             .text_color(fg_color)
-            .key_context("Shell")
+            .key_context(
+                if self.selected.is_none() && !self.settings_selected && !self.navigation_open {
+                    "HomeSearch"
+                } else {
+                    "Shell"
+                },
+            )
             .on_key_down(cx.listener(|this, event: &KeyDownEvent, window, cx| {
                 if this.navigation_open && event.keystroke.key == "escape" {
                     this.close_navigation(window, cx);
                     cx.stop_propagation();
                 }
             }))
+            .on_action(
+                cx.listener(|this, _: &crate::actions::FocusHomeSearch, window, cx| {
+                    if this.selected.is_none()
+                        && !this.settings_selected
+                        && !this.navigation_open
+                        && let Some(home) = this.home_view.clone()
+                    {
+                        home.update(cx, |home, cx| home.focus_search(window, cx));
+                    }
+                }),
+            )
             .on_action(
                 cx.listener(|this, action: &crate::actions::OpenTool, window, cx| {
                     this.navigate_to(NavTarget::Tool(action.tool_id.clone()), window, cx);

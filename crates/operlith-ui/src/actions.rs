@@ -12,6 +12,11 @@ pub struct CloseTab;
 #[action(namespace = operlith)]
 pub struct OpenRecentItems;
 
+/// Focus the tool search field on the home page.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, JsonSchema, Action)]
+#[action(namespace = operlith)]
+pub(crate) struct FocusHomeSearch;
+
 /// 从首页工具卡片打开对应的工具入口。
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize, JsonSchema, Action)]
 #[action(namespace = operlith)]

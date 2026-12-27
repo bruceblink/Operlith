@@ -531,7 +531,7 @@ impl Render for HomeView {
                             .w(px(grid_width))
                             .justify_between()
                             .items_center()
-                            .child(div().text_sm().child("全部工具"))
+                            .child(div().text_sm().child(if filtering { "筛选结果" } else { "全部工具" }))
                             .child(
                                 div()
                                     .text_xs()
@@ -551,8 +551,12 @@ impl Render for HomeView {
                                 .border_1()
                                 .border_color(border.opacity(0.65))
                                 .rounded(px(6.0))
-                                .child(div().text_sm().child("没有匹配的工具。"))
-                                .child(clear_filters),
+                                .child(crate::workbench_feedback(
+                                    crate::WorkbenchFeedback::Empty,
+                                    "没有匹配的工具。请调整搜索词或分类。",
+                                    Some(clear_filters.into_any_element()),
+                                    cx,
+                                )),
                         )
                     })
                     .when(!filter_empty, |content| content.child(tool_grid))
