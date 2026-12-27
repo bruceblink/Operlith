@@ -83,6 +83,7 @@ impl WorkspaceView {
             cx.notify();
             return;
         }
+        data.process_action.reconcile_exit(&snapshot);
         if !self.fixture_mode {
             let mut visible_gpu = snapshot.monitors.iter().any(|m| {
                 crate::layout::is_gpu(&m.id)

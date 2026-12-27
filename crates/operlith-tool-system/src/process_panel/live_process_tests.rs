@@ -316,6 +316,18 @@ fn confirmed_action_ends_only_the_selected_owned_process(cx: &mut TestAppContext
     deliver(&workspace, next, cx);
     assert!(cx.read(|cx| panel.read(cx).selected.is_none()));
     assert!(cx.debug_bounds("process-detail-field:6").is_none());
+    assert!(
+        cx.read(|cx| {
+            panel
+                .read(cx)
+                .shared
+                .borrow()
+                .process_action
+                .notice
+                .contains("已退出")
+        }),
+        "新采样确认目标已退出后应更新操作提示"
+    );
     let directory = children.directory.clone();
     drop(children);
     assert!(!directory.exists());

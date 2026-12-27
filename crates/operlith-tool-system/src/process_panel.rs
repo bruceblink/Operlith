@@ -10,8 +10,12 @@ use gpui_kit::component::{
 use operlith_infra_system::process_control::{self, ProcessSignal};
 use std::rc::Rc;
 
+#[path = "process_panel/action_state.rs"]
+mod action_state;
 #[path = "process_panel/details.rs"]
 mod details;
+use action_state::PendingProcessExit;
+pub(crate) use action_state::ProcessActionState;
 
 #[derive(Default)]
 pub(super) struct ProcessPanelState {
@@ -20,39 +24,6 @@ pub(super) struct ProcessPanelState {
     query: String,
     sort: ProcessSort,
     confirmation: Option<(ProcessIdentity, String, ProcessSignal)>,
-}
-
-// The workspace retains this state while native windows and controls are recreated.
-#[derive(Default)]
-pub(crate) struct ProcessActionState {
-    busy: bool,
-    notice: String,
-}
-
-impl ProcessActionState {
-    fn finish_action(
-        &mut self,
-        name: &str,
-        pid: u32,
-        result: Result<process_control::ProcessActionOutcome, String>,
-    ) {
-        self.busy = false;
-        self.notice = match result {
-            Ok(process_control::ProcessActionOutcome::SignalSent) => {
-                format!("已向 {name}（PID {pid}）发送请求。正在等待进程列表更新。")
-            }
-            Ok(process_control::ProcessActionOutcome::ExitObserved) => {
-                format!("{name}（PID {pid}）已退出。")
-            }
-            Ok(process_control::ProcessActionOutcome::CloseRequested) => format!(
-                "已请求关闭 {name}（PID {pid}）。请查看该进程窗口的响应；目前尚未确认退出。"
-            ),
-            Ok(process_control::ProcessActionOutcome::TerminationPending) => format!(
-                "已请求终止 {name}（PID {pid}），但进程仍在运行。再次操作前请先查看进程列表。"
-            ),
-            Err(error) => error,
-        };
-    }
 }
 
 const UNVERIFIED_PROCESS_NOTICE: &str = "进程源没有提供可验证的启动时间标识，因此此行只能查看。";
@@ -84,6 +55,7 @@ impl MonitorPanel {
         if self.shared.borrow().process_action.busy {
             return;
         }
+        self.shared.borrow_mut().process_action.pending_exit = None;
         if let Some(reason) = process_action_block_reason(&identity) {
             self.process_state.confirmation = None;
             self.shared.borrow_mut().process_action.notice = reason.into();
@@ -133,16 +105,36 @@ impl MonitorPanel {
         self.shared.borrow_mut().process_action.notice =
             format!("正在向 {name}（PID {}）发送请求…", identity.pid);
         let shared = self.shared.clone();
+        let after_sequence = self
+            .shared
+            .borrow()
+            .snapshot
+            .as_ref()
+            .map_or(0, |s| s.sequence);
         cx.spawn(async move |weak, cx| {
             let pid = identity.pid;
+            let tracked_identity = identity.clone();
             let result = smol::unblock(move || {
                 process_control::send_signal_with_authentication(&identity, signal)
             })
             .await;
-            shared
-                .borrow_mut()
-                .process_action
-                .finish_action(&name, pid, result);
+            let track_exit = matches!(
+                &result,
+                Ok(process_control::ProcessActionOutcome::SignalSent)
+            );
+            let mut data = shared.borrow_mut();
+            data.process_action.finish_action(&name, pid, result);
+            if track_exit {
+                data.process_action.pending_exit = Some(PendingProcessExit {
+                    identity: tracked_identity,
+                    name,
+                    after_sequence,
+                });
+                if let Some(snapshot) = data.snapshot.clone() {
+                    data.process_action.reconcile_exit(&snapshot);
+                }
+            }
+            drop(data);
             let _ = weak.update(cx, |_, cx| cx.notify());
             // A reopened dashboard owns a new panel. Deliver completion there even
             // when the original panel no longer exists.

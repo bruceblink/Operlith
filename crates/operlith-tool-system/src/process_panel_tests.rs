@@ -314,6 +314,68 @@ fn completion_releases_busy_state_without_claiming_unobserved_exit() {
     assert_eq!(state.notice, "Unknown outcome; check the process list");
 }
 
+#[test]
+fn exit_notice_requires_a_newer_available_list_and_the_original_identity_to_disappear() {
+    use super::{PendingProcessExit, ProcessActionState};
+    use operlith_infra_system::{Availability, ProcessIdentity};
+
+    let mut snapshot = crate::screen_tests::fixture::snapshot(10);
+    let identity = ProcessIdentity {
+        pid: 4242,
+        start_time_ticks: 100,
+    };
+    let mut state = ProcessActionState {
+        notice: "等待进程列表更新".into(),
+        pending_exit: Some(PendingProcessExit {
+            identity: identity.clone(),
+            name: "owned target".into(),
+            after_sequence: 10,
+        }),
+        ..Default::default()
+    };
+    state.reconcile_exit(&snapshot);
+    assert_eq!(state.notice, "等待进程列表更新");
+    snapshot.processes[0].identity = identity.clone();
+    snapshot.sequence = 11;
+    state.reconcile_exit(&snapshot);
+    assert_eq!(state.notice, "等待进程列表更新");
+
+    snapshot.processes[0].identity.start_time_ticks = 0;
+    state.reconcile_exit(&snapshot);
+    assert_eq!(state.notice, "等待进程列表更新");
+    snapshot.processes.remove(0);
+    let count = snapshot
+        .readings
+        .iter_mut()
+        .find(|reading| reading.sensor_id == "cpu:host/processes")
+        .test_unwrap_msg("process enumeration");
+    count.availability = Availability::Failed;
+    state.reconcile_exit(&snapshot);
+    assert_eq!(state.notice, "等待进程列表更新");
+
+    snapshot
+        .readings
+        .iter_mut()
+        .find(|reading| reading.sensor_id == "cpu:host/processes")
+        .test_unwrap_msg("process enumeration")
+        .availability = Availability::Available;
+    state.reconcile_exit(&snapshot);
+    assert_eq!(state.notice, "owned target（PID 4242）已退出。");
+    assert!(state.pending_exit.is_none());
+
+    state.pending_exit = Some(PendingProcessExit {
+        identity: identity.clone(),
+        name: "owned target".into(),
+        after_sequence: 10,
+    });
+    snapshot.processes[0].identity = ProcessIdentity {
+        start_time_ticks: 101,
+        ..identity
+    };
+    state.reconcile_exit(&snapshot);
+    assert!(state.pending_exit.is_none());
+}
+
 #[gpui_kit::test]
 fn recreated_process_panel_cannot_resubmit_an_inflight_action(cx: &mut TestAppContext) {
     let (_view, processes, cx) = process_harness(cx);
