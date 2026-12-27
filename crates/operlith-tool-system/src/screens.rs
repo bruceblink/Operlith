@@ -88,6 +88,15 @@ impl ApplicationView {
         Self::from_workspace(workspace, window, cx)
     }
 
+    pub(crate) fn new_workload(
+        size: crate::workload::ProcessWorkloadSize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let workspace = cx.new(|cx| WorkspaceView::new_workload(size, window, cx));
+        Self::from_workspace(workspace, window, cx)
+    }
+
     /// Preserve monitoring and saved preferences after the native window closes.
     pub fn detach_window(&mut self, cx: &mut Context<Self>) {
         self._workspace
@@ -396,27 +405,8 @@ impl Render for ScreenView {
             .unwrap_or_else(|| window.viewport_size().width.as_f32())
             - 32.)
             .max(320.);
-        let interval = match operlith_ui::monitor_settings(cx).refresh_rate {
-            operlith_ui::MonitorRefreshRate::HalfSecond => 0.5,
-            operlith_ui::MonitorRefreshRate::OneSecond => 1.0,
-            operlith_ui::MonitorRefreshRate::TwoSeconds => 2.0,
-            operlith_ui::MonitorRefreshRate::FiveSeconds => 5.0,
-        };
-        let current = data
-            .history
-            .latest("cpu:host", "cpu:host/usage")
-            .is_some_and(|sample| sample.status == system_pulse_model::ReadingStatus::Current);
-        let status = if data.snapshot.is_none() {
-            "等待系统数据"
-        } else if current {
-            "实时系统数据"
-        } else {
-            "数据准备中或更新延迟"
-        };
-        let status_text = format!(
-            "{status} · {} 个可读取进程 · 每 {interval} 秒更新",
-            data.process_count()
-        );
+        let status_text = crate::workload::status(&data, cx);
+        let current = crate::workload::is_current(&data);
         let ui_font = cx.theme().font_family.clone();
         let page = match active {
             Screen::Summary => crate::screen_summary::render(&data, width, cx),

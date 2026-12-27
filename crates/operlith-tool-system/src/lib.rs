@@ -28,9 +28,11 @@ mod settings;
 mod storage;
 #[cfg(test)]
 mod test_support;
+mod workload;
 pub mod workspace;
 
 pub use screens::ApplicationView as SystemView;
+pub use workload::ProcessWorkloadSize;
 
 /// Dispatch fixed-operation helpers before GPUI or storage initialization.
 /// The bounded argument list includes the executable; ordinary launches retain
@@ -74,6 +76,19 @@ pub fn create_system_view(window: &mut Window, cx: &mut App) -> Entity<SystemVie
         eprintln!("{error}");
     }
     cx.new(|cx_inner| SystemView::new(window, cx_inner))
+}
+
+/// Create an isolated synthetic process workload for explicit UI acceptance runs.
+/// No native collector, process actions, or user monitor settings are used.
+pub fn create_process_workload_view(
+    size: ProcessWorkloadSize,
+    window: &mut Window,
+    cx: &mut App,
+) -> Entity<SystemView> {
+    if let Err(error) = assets::install(cx) {
+        eprintln!("{error}");
+    }
+    cx.new(|cx| SystemView::new_workload(size, window, cx))
 }
 
 /// 系统工具在 Operlith 工具注册表中的元数据。

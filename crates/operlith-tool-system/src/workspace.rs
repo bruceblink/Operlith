@@ -14,7 +14,7 @@ use gpui_kit::component::{ActiveTheme, menu::ContextMenuExt};
 use gpui_kit::{prelude::FluentBuilder, *};
 use operlith_infra_system::{SamplingService, Snapshot};
 use std::{
-    cell::RefCell,
+    cell::{Cell, RefCell},
     collections::{BTreeMap, BTreeSet},
     path::PathBuf,
     rc::Rc,
@@ -34,7 +34,9 @@ pub(crate) struct Data {
     pub(crate) bounds: BTreeMap<String, Bounds<Pixels>>,
     pub(crate) scroll: ScrollHandle,
     pub(crate) processes: Vec<crate::live::ProcessView>,
-    accepted_clock: Option<(std::time::Instant, u64)>,
+    pub(crate) accepted_clock: Option<(std::time::Instant, u64)>,
+    pub(crate) workload: Option<crate::workload::ProcessWorkloadSize>,
+    pub(crate) workload_rows: Cell<(u64, usize)>,
     process_presentation_stale: Option<bool>,
     pub(crate) process_widths: [f32; 8],
     pub(crate) allow_process_actions: bool,
@@ -314,6 +316,7 @@ pub struct WorkspaceView {
     fixture_mode: bool,
     initial_layout_pending: bool,
     service: Option<SamplingService>,
+    workload_sampler: Option<crate::workload::ProcessSampler>,
     monitor_settings_subscription: Option<Subscription>,
     accepted_unix_ns: u64,
     accepted_model_timing: Option<(u64, u64)>,
@@ -344,6 +347,9 @@ impl WorkspaceView {
 
     /// Observes one settings update and refreshes stale thresholds and status text.
     fn sync_monitor_settings(&mut self, cx: &mut Context<Self>) {
+        if self.shared.borrow().workload.is_some() {
+            return;
+        }
         let interval_ms =
             Self::effective_interval_ms(self.shared.borrow().session.workspace.interval_ms, cx);
         if let Some(service) = &self.service
@@ -390,4 +396,7 @@ mod freshness_recovery_tests;
 mod tests;
 #[path = "workspace/view.rs"]
 mod view;
+#[cfg(test)]
+#[path = "workspace/workload_tests.rs"]
+mod workload_tests;
 pub(crate) use view::{initial_catalog, restore_session, scroll_viewport};

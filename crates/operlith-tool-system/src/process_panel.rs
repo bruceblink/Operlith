@@ -193,7 +193,8 @@ impl MonitorPanel {
                         let disabled =
                             self.selected.as_ref().is_none_or(|identity| {
                                 process_action_block_reason(identity).is_some()
-                            }) || self.shared.borrow().process_action.busy;
+                            }) || self.shared.borrow().process_action.busy
+                                || self.shared.borrow().workload.is_some();
                         Button::new(id)
                             .small()
                             .ghost()
@@ -336,7 +337,8 @@ impl MonitorPanel {
             sizes,
             move |this, range, _, cx| {
                 let data = this.shared.borrow();
-                range
+                let synthetic = data.workload.is_some();
+                let elements: Vec<_> = range
                     .filter_map(|index| {
                         let process = data.processes.get(*rows.get(index)?)?;
                         let identity = process.identity.clone();
@@ -379,7 +381,8 @@ impl MonitorPanel {
                                 ] {
                                     let identity = menu_identity.clone();
                                     let entity = entity.clone();
-                                    let disabled = process_action_block_reason(&identity).is_some();
+                                    let disabled = process_action_block_reason(&identity).is_some()
+                                        || synthetic;
                                     menu = menu.item(
                                         PopupMenuItem::new(label).disabled(disabled).on_click(
                                             move |_, _, cx| {
@@ -398,7 +401,13 @@ impl MonitorPanel {
                             }),
                         )
                     })
-                    .collect()
+                    .collect();
+                if synthetic {
+                    let (builds, _) = data.workload_rows.get();
+                    data.workload_rows
+                        .set((builds.saturating_add(1), elements.len()));
+                }
+                elements
             },
         )
         .track_scroll(&self.table_scroll);

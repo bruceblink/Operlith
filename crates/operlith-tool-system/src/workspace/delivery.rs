@@ -11,7 +11,16 @@ impl WorkspaceView {
             self.notice = error;
             cx.notify();
         }
-        if let Some(snapshot) = self.service.as_ref().and_then(SamplingService::take_latest) {
+        let snapshot = self
+            .service
+            .as_ref()
+            .and_then(SamplingService::take_latest)
+            .or_else(|| {
+                self.workload_sampler
+                    .as_ref()
+                    .and_then(|sampler| sampler.take_latest())
+            });
+        if let Some(snapshot) = snapshot {
             if let Some(window) = window {
                 self.accept_snapshot(snapshot, window, cx);
             } else {
@@ -310,8 +319,11 @@ impl WorkspaceView {
         if let Some(rejected) = self.shared.borrow().session.rejected.clone() {
             session.rejected = Some(rejected);
         }
-        session.workspace.interval_ms =
-            Self::effective_interval_ms(session.workspace.interval_ms, cx);
+        session.workspace.interval_ms = if self.shared.borrow().workload.is_some() {
+            crate::workload::INTERVAL_MS
+        } else {
+            Self::effective_interval_ms(session.workspace.interval_ms, cx)
+        };
         let interval = Duration::from_millis(session.workspace.interval_ms);
         if let Some(service) = &self.service
             && let Err(e) = service.set_interval(interval)

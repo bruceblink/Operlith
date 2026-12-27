@@ -4,6 +4,7 @@
 //! SQLite 表设计器：cargo run --locked -p operlith-bin --example ui-preview -- sqlite-designer dark 1024 768
 //! 该模式仅连接本次预览创建的本地样例库。
 //! SQLite 窄屏验收：sqlite-designer dark 360 640 --compact-window
+//! 系统进程负载：system-process-1k 或 system-process-10k；仅使用每秒一次的合成采样。
 //! API：api-local；连接 scripts/api-test 的本机 HTTP/gRPC 服务，包含可延迟的验收请求。
 //! Kafka：kafka；默认本机 Broker 19092。可通过 OPERLITH_KAFKA_PREVIEW_BROKER_PORT
 //! 以及 METRICS_PORT、REGISTRY_PORT、CONNECT_PORT、KSQLDB_PORT（同一前缀）
@@ -30,6 +31,10 @@ mod mqtt;
 mod object_storage;
 #[path = "ui_preview/offline_database.rs"]
 mod offline_database;
+#[path = "ui_preview/preview_navigation.rs"]
+mod preview_navigation;
+#[path = "ui_preview/system_process.rs"]
+mod system_process;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -48,7 +53,7 @@ use operlith_domain::{
 };
 use operlith_infra_ssh::OpenSshDriver;
 use operlith_infra_storage::RedbStorage;
-use operlith_ui::{HomeView, Mode, NavTarget, OperlithAssets, SettingsView, Shell};
+use operlith_ui::{HomeView, Mode, OperlithAssets, SettingsView, Shell};
 
 /// 只用于原生 UI 验收的最小静态工具，不进入生产组合根。
 struct PreviewTool {
@@ -515,7 +520,7 @@ fn main() -> anyhow::Result<()> {
                         )
                     });
                     let ssh_view = operlith_tool_ssh::create_ssh_view(ssh, window, cx);
-                    let monitor = operlith_tool_system::create_system_view(window, cx);
+                    let monitor = system_process::view(&page, window, cx);
                     let dbclient = preview.create_view(window, cx);
                     let mqtt_view = mqtt.as_ref().map(|service| {
                         operlith_tool_mqtt::create_mqtt_view(service.clone(), window, cx)
@@ -548,19 +553,7 @@ fn main() -> anyhow::Result<()> {
                         if let Some(kafka_view) = kafka_view {
                             shell.register_tool_view("kafka", kafka_view.into());
                         }
-                        let target = match page.as_str() {
-                            "settings" | "update" | "plugin-empty" | "plugin-failure" => {
-                                NavTarget::Settings
-                            }
-                            mode if SYNC_PREVIEW_MODES.contains(&mode) => {
-                                NavTarget::Tool("dbclient".into())
-                            }
-                            "home" => NavTarget::Home,
-                            "sqlite-designer" => NavTarget::Tool("dbclient".into()),
-                            "api-local" => NavTarget::Tool("api".into()),
-                            "container-local" => NavTarget::Tool("container".into()),
-                            _ => NavTarget::Tool(page),
-                        };
+                        let target = preview_navigation::target(page);
                         shell.navigate_to(target, window, cx);
                         shell
                     });

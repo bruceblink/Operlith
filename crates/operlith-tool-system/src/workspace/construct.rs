@@ -1,16 +1,29 @@
 use super::*;
 impl WorkspaceView {
     pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self::construct(false, window, cx)
+        Self::construct(false, None, window, cx)
+    }
+
+    pub(crate) fn new_workload(
+        size: crate::workload::ProcessWorkloadSize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        Self::construct(false, Some(size), window, cx)
     }
 
     #[cfg(test)]
     pub(crate) fn new_fixture(window: &mut Window, cx: &mut Context<Self>) -> Self {
-        Self::construct(true, window, cx)
+        Self::construct(true, None, window, cx)
     }
 
-    fn construct(fixture_mode: bool, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let live = !fixture_mode;
+    fn construct(
+        fixture_mode: bool,
+        workload: Option<crate::workload::ProcessWorkloadSize>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Self {
+        let live = !fixture_mode && workload.is_none();
         let initial = initial_catalog(fixture_mode);
         let mut workspace = if fixture_mode {
             Workspace::new(
@@ -76,8 +89,12 @@ impl WorkspaceView {
             live::catalog(&session.workspace)
         };
         live::discover(&mut session.workspace, &catalog);
-        session.workspace.interval_ms =
-            Self::effective_interval_ms(session.workspace.interval_ms, cx);
+        session.workspace.interval_ms = if workload.is_some() {
+            session.workspace.screens.active = system_pulse_model::Screen::Processes;
+            crate::workload::INTERVAL_MS
+        } else {
+            Self::effective_interval_ms(session.workspace.interval_ms, cx)
+        };
         let interval = Duration::from_millis(session.workspace.interval_ms);
         let service = if live {
             match SamplingService::start(interval) {
@@ -90,6 +107,11 @@ impl WorkspaceView {
         } else {
             None
         };
+        let workload_sampler = workload.and_then(|size| {
+            crate::workload::ProcessSampler::start(size)
+                .map_err(|error| notice = error)
+                .ok()
+        });
         let diagnostics = if live {
             crate::diagnostics::Writer::from_env().unwrap_or_else(|e| {
                 notice = e;
@@ -107,6 +129,8 @@ impl WorkspaceView {
             catalog,
             processes: Vec::new(),
             accepted_clock: None,
+            workload,
+            workload_rows: Cell::new((0, 0)),
             process_presentation_stale: None,
             process_widths: live::PROCESS_WIDTHS,
             allow_process_actions: live && !fixture_mode,
@@ -139,6 +163,7 @@ impl WorkspaceView {
             fixture_mode,
             initial_layout_pending: live && !has_saved_workspace && !read_blocked,
             service,
+            workload_sampler,
             monitor_settings_subscription: None,
             accepted_unix_ns: 0,
             accepted_model_timing: None,
@@ -154,17 +179,21 @@ impl WorkspaceView {
             confirm_layout_reset: false,
             cancel_layout_reset_focus: cx.focus_handle(),
         };
-        view.monitor_settings_subscription = Some(
-            cx.observe_global::<operlith_ui::MonitorSettingsGlobal>(|this, cx| {
-                this.sync_monitor_settings(cx);
-            }),
-        );
+        if workload.is_none() {
+            view.monitor_settings_subscription = Some(
+                cx.observe_global::<operlith_ui::MonitorSettingsGlobal>(|this, cx| {
+                    this.sync_monitor_settings(cx);
+                }),
+            );
+        }
         #[cfg(test)]
         if fixture_mode {
             view.advance(cx);
         }
-        if live {
+        if live || workload.is_some() {
             view.timer = Some(Self::sampling_timer(cx));
+        }
+        if live {
             // The final native window closes before App quits. Retain this view
             // until the App-level callback snapshots it; a weak entity callback
             // can otherwise disappear with the window before writing state.

@@ -320,6 +320,9 @@ impl WorkspaceView {
                 return;
             }
             Command::Interval(ms) => {
+                if self.shared.borrow().workload.is_some() {
+                    return;
+                }
                 let rate = match ms {
                     500 => operlith_ui::MonitorRefreshRate::HalfSecond,
                     1_000 => operlith_ui::MonitorRefreshRate::OneSecond,
