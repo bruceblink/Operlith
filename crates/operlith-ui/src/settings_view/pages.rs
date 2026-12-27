@@ -118,31 +118,27 @@ impl SettingsView {
             .child(
                 v_flex()
                     .w_full()
-                    .max_w(px(if page == SettingsPage::System {
-                        1180.0
-                    } else {
-                        820.0
-                    }))
-                    .mx_auto()
-                    .p(px(if compact { 16.0 } else { 28.0 }))
+                    .items_start()
+                    .px(px(crate::workbench::WORKBENCH_PAGE_INSET))
+                    .pt(px(crate::workbench::WORKBENCH_PAGE_TOP))
+                    .pb(px(crate::workbench::WORKBENCH_PAGE_BOTTOM))
                     .gap(px(if compact { 16.0 } else { 24.0 }))
+                    .child(crate::pulse_ui::pulse_page_title(
+                        page.title(),
+                        Some(page.description()),
+                        cx,
+                    ))
+                    // 设置项保留可读宽度，页面标题始终从公共边距开始。
                     .child(
                         v_flex()
-                            .gap(px(6.0))
-                            .child(
-                                div()
-                                    .text_xl()
-                                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                    .child(page.title()),
-                            )
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(cx.theme().muted_foreground)
-                                    .child(page.description()),
-                            ),
-                    )
-                    .child(content),
+                            .w_full()
+                            .max_w(px(if page == SettingsPage::System {
+                                1180.0
+                            } else {
+                                820.0
+                            }))
+                            .child(content),
+                    ),
             )
             .into_any_element()
     }
@@ -350,6 +346,7 @@ fn settings_navigation_item(
     on_click: impl Fn(&ClickEvent, &mut Window, &mut gpui_kit::App) + 'static,
 ) -> impl IntoElement {
     let debug_selector = format!("settings-page-{}", page.id());
+    let label_selector = format!("{debug_selector}-label");
     let on_click = Rc::new(on_click);
     let background = if selected {
         style.active
@@ -372,7 +369,7 @@ fn settings_navigation_item(
             item.w(px(SETTINGS_COMPACT_NAV_ITEM_WIDTH)).flex_none()
         })
         .px(px(10.0))
-        .gap(px(9.0))
+        .gap(px(8.0))
         .items_center()
         .rounded(px(6.0))
         .bg(background)
@@ -404,8 +401,19 @@ fn settings_navigation_item(
                 }
             }
         })
-        .child(page.icon().small())
-        .child(div().text_sm().child(page.title()))
+        .child(
+            div()
+                .w(px(16.0))
+                .h(px(16.0))
+                .flex_none()
+                .items_center()
+                .justify_center()
+                .child(page.icon().size(px(16.0))),
+        )
+        .child(
+            crate::workbench::workbench_navigation_label(page.title(), None, label_selector)
+                .text_sm(),
+        )
         .when(show_update_badge, |item| {
             item.child(
                 div()
@@ -489,3 +497,7 @@ fn managed_in_module_card(title: &'static str, theme: &gpui_kit::component::Them
 #[cfg(test)]
 #[path = "pages_tests.rs"]
 mod tests;
+
+#[cfg(test)]
+#[path = "page_alignment_tests.rs"]
+mod page_alignment_tests;

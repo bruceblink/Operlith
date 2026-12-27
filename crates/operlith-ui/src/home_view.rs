@@ -358,6 +358,10 @@ fn render_home_header(
 mod visual_tests;
 
 #[cfg(test)]
+#[path = "home_view_page_layout_tests.rs"]
+mod page_layout_tests;
+
+#[cfg(test)]
 #[path = "home_view_accessibility_tests.rs"]
 mod accessibility_tests;
 

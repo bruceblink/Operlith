@@ -43,8 +43,10 @@ impl Render for StandardPluginEntryView {
             .min_w_0()
             .min_h_0()
             .overflow_y_scroll()
-            .p(px(24.0))
-            .gap(px(16.0))
+            .px(px(crate::workbench::WORKBENCH_PAGE_INSET))
+            .pt(px(crate::workbench::WORKBENCH_PAGE_TOP))
+            .pb(px(crate::workbench::WORKBENCH_PAGE_BOTTOM))
+            .gap(px(14.0))
             .child(
                 v_flex()
                     .id("plugin-entry-header")

@@ -60,6 +60,18 @@ fn standard_entry_contract_stays_inside_supported_windows(cx: &mut TestAppContex
             .expect("未绑定入口应使用公共状态提示");
 
         assert_eq!(root.size.width, px(width));
+        if width >= 1008.0 {
+            assert_eq!(
+                header.left() - root.left(),
+                px(crate::workbench::WORKBENCH_PAGE_INSET),
+                "插件入口应使用工作台页面左边距"
+            );
+            assert_eq!(
+                header.top() - root.top(),
+                px(crate::workbench::WORKBENCH_PAGE_TOP),
+                "插件入口标题应与工作台页面顶部对齐"
+            );
+        }
         for child in [header, page_title, contract, input, output, unbound, notice] {
             assert!(child.origin.x >= root.origin.x);
             assert!(child.right() <= root.right());
