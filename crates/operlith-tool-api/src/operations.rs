@@ -1,5 +1,4 @@
 use super::context::{apply_extracted_variables_to_view, environment_from_view, request_record};
-use super::grpc_proto::{self, GrpcImportKind};
 use super::*;
 
 use std::io::Read;
@@ -107,88 +106,6 @@ impl ApiView {
                         ));
                     }
                     Err(error) => view.notice = Some((format!("导入失败：{error}"), true)),
-                }
-                cx.notify();
-            });
-        })
-        .detach();
-    }
-
-    /// 读取有界的本地 FileDescriptorSet，供 gRPC 发现和请求执行共同使用。
-    pub(crate) fn import_grpc_descriptor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.import_grpc_source(window, cx, GrpcImportKind::DescriptorSet);
-    }
-
-    /// 编译有界的本地 `.proto` 文件，供 gRPC 发现和请求执行共同使用。
-    pub(crate) fn import_grpc_proto(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.import_grpc_source(window, cx, GrpcImportKind::ProtoSource);
-    }
-
-    fn import_grpc_source(
-        &mut self,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-        kind: GrpcImportKind,
-    ) {
-        if self.protocol != ApiProtocol::Grpc
-            || self.saving
-            || self.importing
-            || self.loading
-            || self.grpc_discovering
-        {
-            return;
-        }
-        self.importing = true;
-        self.notice = None;
-        cx.notify();
-        cx.spawn_in(window, async move |this, async_cx| {
-            let outcome: std::result::Result<_, String> = async {
-                let handle = match kind {
-                    GrpcImportKind::DescriptorSet => {
-                        rfd::AsyncFileDialog::new()
-                            .set_title("选择 gRPC DescriptorSet 文件")
-                            .add_filter("Protobuf FileDescriptorSet", &["bin", "fds", "desc"])
-                            .add_filter("所有文件", &["*"])
-                            .pick_file()
-                            .await
-                    }
-                    GrpcImportKind::ProtoSource => {
-                        rfd::AsyncFileDialog::new()
-                            .set_title("选择 gRPC .proto 源文件")
-                            .add_filter("Protobuf 源文件（.proto）", &["proto"])
-                            .add_filter("所有文件", &["*"])
-                            .pick_file()
-                            .await
-                    }
-                };
-                let Some(handle) = handle else {
-                    return Ok(None);
-                };
-                let path = handle.path().to_path_buf();
-                let descriptor =
-                    operlith_app::run_blocking(move || grpc_proto::load_grpc_import(kind, &path))
-                        .await
-                        .map_err(|error| format!("读取 gRPC 描述文件失败：{error}"))?;
-                Ok(Some(descriptor))
-            }
-            .await;
-
-            let _ = this.update_in(async_cx, |view, _, cx| {
-                view.importing = false;
-                match outcome {
-                    Ok(None) => {}
-                    Ok(Some(descriptor)) => {
-                        let bytes = match &descriptor {
-                            ApiGrpcDescriptor::FileDescriptorSet { bytes } => bytes.len(),
-                            ApiGrpcDescriptor::Reflection => 0,
-                        };
-                        view.grpc_descriptor = descriptor;
-                        view.grpc_services.clear();
-                        view.notice = Some((kind.success_message(bytes), false));
-                    }
-                    Err(error) => {
-                        view.notice = Some((kind.failure_message(error), true));
-                    }
                 }
                 cx.notify();
             });

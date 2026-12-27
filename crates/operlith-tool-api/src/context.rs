@@ -429,6 +429,7 @@ pub(crate) fn apply_request_to_view(
     // 选择侧栏请求就是切换执行上下文；即使请求协议相同，也必须隔离旧回调。
     view.invalidate_request_context();
     view.invalidate_grpc_discovery_context();
+    view.invalidate_grpc_import_context();
     view.active_request_id = Some(request.id.clone());
     view.compact_pane = ApiCompactPane::Request;
     view.request_baseline = Some(request.request.clone());

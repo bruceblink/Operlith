@@ -71,7 +71,7 @@ pub(super) fn render_request_toolbar(
         .debug_selector(|| "api-cancel".into())
         .xsmall()
         .label("取消")
-        .disabled(!view.loading && !view.grpc_discovering)
+        .disabled(!view.loading && !view.grpc_discovering && view.grpc_import_token.is_none())
         .ghost()
         .on_click(cx.listener(|view, _: &ClickEvent, _, cx| view.cancel(cx)));
     operlith_ui::workbench_toolbar(cx)
@@ -104,9 +104,12 @@ pub(super) fn render_request_toolbar(
                             actions.child(discover)
                         })
                         .child(send)
-                        .when(view.loading || view.grpc_discovering, |actions| {
-                            actions.child(cancel)
-                        })
+                        .when(
+                            view.loading
+                                || view.grpc_discovering
+                                || view.grpc_import_token.is_some(),
+                            |actions| actions.child(cancel),
+                        )
                         .child(render_collection_button(view, cx)),
                 ),
         )

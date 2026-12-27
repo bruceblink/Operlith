@@ -27,6 +27,8 @@ use operlith_domain::error::{DomainError, Result};
 mod auth;
 #[path = "context.rs"]
 mod context;
+#[path = "grpc_import.rs"]
+mod grpc_import;
 #[path = "grpc_proto.rs"]
 mod grpc_proto;
 #[path = "history_operations.rs"]
@@ -284,6 +286,8 @@ pub struct ApiView {
     pub(crate) clearing_history: bool,
     pub(crate) pending_history_executions: Arc<AtomicUsize>,
     pub(crate) importing: bool,
+    /// 仅标记当前 gRPC 描述导入，避免取消其他工作区导入。
+    pub(crate) grpc_import_token: Option<Arc<()>>,
     pub(crate) notice: Option<(String, bool)>,
     pub(crate) workspace: ApiWorkspace,
     pub(crate) request_generation: u64,
@@ -469,6 +473,7 @@ impl ApiView {
             clearing_history: false,
             pending_history_executions: Arc::new(AtomicUsize::new(0)),
             importing: false,
+            grpc_import_token: None,
             notice: None,
             workspace: ApiWorkspace::new("API Workspace"),
             request_generation: 0,

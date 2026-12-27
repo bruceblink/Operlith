@@ -32,6 +32,7 @@ impl ApiView {
         // 切换协议会使当前请求上下文失效；先取消后台驱动并递增代际，避免旧响应回写新编辑器。
         self.invalidate_request_context();
         self.invalidate_grpc_discovery_context();
+        self.invalidate_grpc_import_context();
         self.protocol = protocol;
         self.compact_pane = ApiCompactPane::Request;
         self.request_tab = ApiRequestTab::Body;
@@ -59,16 +60,22 @@ impl ApiView {
     pub(crate) fn cancel(&mut self, cx: &mut Context<Self>) {
         let request_active = self.loading || self.cancelled.is_some();
         let was_discovering = self.grpc_discovering;
+        let was_importing = self.grpc_import_token.is_some();
         if request_active {
             self.invalidate_request_context();
         }
         if was_discovering {
             self.invalidate_grpc_discovery_context();
         }
-        if request_active || was_discovering {
+        if was_importing {
+            self.invalidate_grpc_import_context();
+        }
+        if request_active || was_discovering || was_importing {
             self.notice = Some((
                 if request_active {
                     "请求已取消"
+                } else if was_importing {
+                    "gRPC 描述导入已取消"
                 } else {
                     "gRPC Service 发现已取消"
                 }
