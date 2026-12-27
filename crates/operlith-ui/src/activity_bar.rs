@@ -164,7 +164,7 @@ impl ActivityBar {
         Icon::default().path(tool_icon_path(&meta.id, meta.icon.as_deref()))
     }
 
-    /// 共享导航沿用原型的 API 花括号图标；首页继续使用产品原有图标。
+    /// 共享导航使用 API 花括号图标；首页继续使用工具声明的图标。
     fn navigation_icon_for_meta(meta: &ToolMeta) -> Icon {
         if meta.id == "api" {
             Icon::new(gpui_kit::assets::IconName::Braces)
@@ -568,7 +568,7 @@ impl Render for ActivityBar {
             cx,
         ));
         container = container.child(command_section);
-        // 原型的侧栏页脚只出现在完整文字导航中，不进入图标栏和窄屏抽屉。
+        // 侧栏页脚只出现在完整文字导航中，不进入图标栏和窄屏抽屉。
         if viewport_width > crate::shell::SHELL_NARROW_BREAKPOINT && !inline_compact {
             container = container.child(
                 div()

@@ -2,7 +2,7 @@
 
 本文面向第一次参与 Operlith 开发的贡献者。先建立可运行基线，再沿一条真实功能调用链理解项目。
 
-架构细节请配合阅读[架构说明](02-architecture.md)，任务范围和执行顺序统一参考[主线开发计划](01-development-plan.md)，构建和发布流程请参考[桌面端构建与发布](06-desktop-release.md)。
+架构细节见[架构说明](02-architecture.md)，任务范围和执行顺序见[主线设计与开发计划](01-development-plan.md)，构建和发布流程见[桌面端构建与发布](06-desktop-release.md)。
 
 ## 1. 开始之前
 
@@ -198,7 +198,7 @@ open_main_window()
 
 ### 6.1 新增 Tool 的典型改动范围
 
-新增业务工具须先由用户明确提出，并更新主线开发计划。确认范围后通常需要：
+新增业务工具的范围见[主线设计与开发计划](01-development-plan.md)。确认范围后通常需要：
 
 1. 新建 `operlith-tool-*` crate 并实现 `Tool`。
 2. 将 crate 加入 workspace。
@@ -208,24 +208,9 @@ open_main_window()
 
 这会同时涉及多个 crate，不建议作为第一次改动。
 
-## 7. 第一个开发任务如何选择
+## 7. 确定改动范围
 
-第一次改动应尽量限制在一个 crate 内，例如：
-
-- 调整一个已有页面的交互或布局
-- 修复一个范围明确的小问题
-- 为纯函数补充边界处理和单元测试
-- 给现有 Service 增加一个不改变跨层接口约定的小能力
-
-不建议从以下任务开始：
-
-- 新增一种数据库类型
-- 新增完整工具
-- 重构 `Storage`
-- 统一 SQL、KV、文档数据库等语义不同的接口
-- 升级 GPUI 或重新解析整个 `Cargo.lock`
-
-这些任务通常会同时穿过 Domain、App、Infra、Tool 和 Bin，需要先充分理解现有接口约定。
+按[主线设计与开发计划](01-development-plan.md)选择当前任务。先确认所属层、影响的接口和验证环境。首次改动可从已有页面或纯函数测试入手。
 
 ## 8. 开发时必须守住的边界
 
@@ -287,17 +272,13 @@ make db-test
 
 #### 隔离的 DBClient 原生验收
 
-`ui-preview` 复用生产 Shell 和 DBClient 视图，使用进程专属临时 redb、固定测试密钥和三条无密码 MySQL 记录。SQL 连接不注册驱动；Redis/MongoDB 使用拒绝网络请求的验收驱动。数据库表单测试、打开连接、版本读取和同步读取均返回不可用错误，不创建数据库网络连接。正常退出后清理本次临时文件，不读取用户连接或系统凭据。
+`ui-preview` 复用正式 Shell 和 DBClient 视图，使用独立临时 redb、测试密钥和合成连接。驱动拒绝外部请求，不能证明真实数据库连接或正式入口的启动行为。使用以下命令检查列表失败、恢复、长错误和对话框取消。
 
 ```powershell
 & .\scripts\windows\invoke-cargo-msvc.ps1 -CargoCommand run -CargoOptions @('--locked','-p','operlith-bin','--example','ui-preview','--','dbclient','dark','1024','768')
 ```
 
-参数依次为页面、主题、宽度和高度。主题使用 `dark` 或 `light`；最后追加 `large` 使用 18px 字号，省略时使用 16px。原生窗口最小尺寸为 1008x672。
-
-列表首次加载后，F6 模拟列表读取失败，F8 模拟长错误，F7 恢复正常读取。每次控制都通过保存临时样例增加连接修订号，再由生产列表刷新。失败状态下可以点击“重试”验证连续失败；搜索框和旧连接应保留。行操作验收只打开编辑、同步或删除对话框，然后取消返回。
-
-此入口验证生产组件的真实窗口行为。完整 `operlith.exe` 的启动、用户配置、驱动连接和跨工具流程需要单独记录；360x640 属于 headless 防御检查。
+页面后依次指定主题、宽度和高度。F6 模拟列表读取失败，F8 模拟长错误，F7 恢复。真实数据库操作须另用隔离服务验证。正式入口的调试存储开关只切换数据库，隔离剪贴板媒体、日志、插件状态和凭据前不得以测试库启动正式入口。
 
 ### 9.4 提交
 
@@ -395,6 +376,43 @@ pwsh -File scripts/kafka-test/kafka-test.ps1 -Command clean
 这只处理脚本声明的专用容器，不删除数据卷。数据库凭据和 Kafka 数据仍按各脚本的
 `down`/`clean` 策略处理。持久开发服务不能套用一次性测试环境的清理流程。
 
+### 9.8 性能复测
+
+使用相同机器、Release 配置、数据和操作步骤比较基线与候选。记录提交、采样工具、样本量、分位数和资源峰值。真实窗口、服务和可见反馈的证据按[主线计划的性能验收](01-development-plan.md#性能验收)分别记录。
+
+Git 测试使用仓库外新建的绝对路径，按需生成 1k、10k 或 100k 文件。以下示例生成 10k 文件并运行刷新基准。
+
+```sh
+workload_dir=$(mktemp -d /tmp/operlith-git-workload.XXXXXX)
+python3 scripts/git-test/generate-workload.py --size 10000 --directory "$workload_dir/repo"
+OPERLITH_PERF_REPO="$workload_dir/repo" OPERLITH_PERF_ITERATIONS=50 \
+  cargo test --locked --release -p operlith-infra-git --test performance \
+  reports_workspace_refresh_latency -- --ignored --nocapture
+cargo test --locked --release -p operlith-infra-git \
+  reports_large_diff_parse_latency -- --ignored --nocapture
+cargo test --locked --release -p operlith-tool-vcs reports_large_ -- --ignored --nocapture
+```
+
+SQLite 固定负载的生成、摘要核验与隔离测试命令见[SQLite 固定负载](../scripts/db-test/sqlite-workload.md)。系统进程负载使用以下测试。
+
+```sh
+cargo test --locked -p operlith-tool-system workload -- --test-threads=1
+```
+
+剪贴板基准使用临时加密数据库。百万条数据会占用时间和磁盘空间，运行前确认本机容量。
+
+```sh
+OPERLITH_PERF_CLIP_ITEMS=1000000 OPERLITH_PERF_ITERATIONS=3 \
+  cargo test --locked --release -p operlith-infra-storage \
+  reports_large_encrypted_clip_search_latency -- --ignored --nocapture
+OPERLITH_PERF_ITERATIONS=200 cargo test --locked --release -p operlith-infra-storage \
+  reports_clip_save_latency -- --ignored --nocapture
+OPERLITH_PERF_CLIP_ITEMS=1000000 cargo test --locked --release -p operlith-infra-storage \
+  reports_large_selection_latency -- --ignored --nocapture
+```
+
+测试结束后核对临时目录并清理本次生成的数据。数据库往返测试只使用隔离服务和专用测试库。远程延迟、系统剪贴板和真实窗口需单独测量。
+
 ## 10. 常见问题
 
 ### 首次编译很慢
@@ -437,7 +455,7 @@ GPUI 的异步执行环境不是 Tokio。数据库、Redis、MongoDB 和 SSH 已
 ## 12. 文档与图表维护
 
 `docs/README.md` 按连续两位编号列出现行文档。编号表示阅读顺序，不表示新增开发阶段。
-任务范围、进度和后续安排只维护在 `01-development-plan.md`；历史测试报告按日期保留，不重新编号。
+任务范围、进度和后续安排只维护在 [主线设计与开发计划](01-development-plan.md)。技术文档按编号保留各自职责。
 接口、架构、环境和验收方法分别放入所属文档，避免同一规则保留多个副本。
 
 Markdown 中所有设计图、流程图、架构图、时序图、部署图、状态图和文本图均须兼顾

@@ -4,7 +4,7 @@
 >
 > 更新日期：2026-12-13。
 >
-> 版本记录：[CHANGELOG.md](../CHANGELOG.md)；开发与验收缺口统一见[主线开发计划](01-development-plan.md)。
+> 版本记录：[CHANGELOG.md](../CHANGELOG.md)；开发与验收缺口统一见[主线设计与开发计划](01-development-plan.md)。
 >
 > 本地负责开发与复现。Desktop CI 生成并验证安装包，Desktop Release 复用这些安装包并发布。
 

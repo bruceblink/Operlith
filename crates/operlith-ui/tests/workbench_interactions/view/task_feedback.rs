@@ -73,7 +73,7 @@ impl Workbench {
             })
         });
         let status = div()
-            .id("operlith-home-status")
+            .id("workbench-test-status")
             .debug_selector(|| "home-task-status".into())
             .role(gpui_kit::Role::Status)
             .min_w_0()

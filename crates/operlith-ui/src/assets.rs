@@ -109,15 +109,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn loads_absolute_files_for_markdown_images() {
+    fn loads_absolute_files_for_markdown_images() -> std::io::Result<()> {
         let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../docs/screenshots/v0.0.5/settings-system-tray-windows.png");
+            .join("../../scripts/icons/operlith-mark-light.svg");
         let loaded = OperlithAssets
             .load(path.to_string_lossy().as_ref())
             .ok()
             .flatten();
 
-        assert!(loaded.is_some());
+        let expected = std::fs::read(path)?;
+        assert_eq!(loaded.as_deref(), Some(expected.as_slice()));
+        Ok(())
     }
 
     #[test]
@@ -131,7 +133,7 @@ mod tests {
         }
     }
 
-    /// 确认窄屏快捷导航的两枚原型图标可由统一资产源加载。
+    /// 确认窄屏快捷导航图标可由统一资产源加载。
     #[test]
     fn embeds_home_and_compact_navigation_icons() {
         for path in [
@@ -160,7 +162,7 @@ mod tests {
     }
 
     #[test]
-    fn embeds_prototype_header_mark() {
+    fn embeds_brand_header_marks() {
         for (path, expected) in [
             (
                 crate::icons::operlith_header_mark(),

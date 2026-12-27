@@ -180,7 +180,7 @@ fn component_tokens_follow_palette_after_theme_round_trip(cx: &mut gpui_kit::Tes
 }
 
 #[gpui_kit::test]
-fn neutral_surface_tokens_match_the_prototype_in_both_modes(cx: &mut gpui_kit::TestAppContext) {
+fn neutral_surface_tokens_match_in_both_modes(cx: &mut gpui_kit::TestAppContext) {
     cx.update(gpui_kit::component::init);
     for (mode, expected) in [
         (

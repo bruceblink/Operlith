@@ -48,7 +48,9 @@ fn tasks_reject_late_results_and_retry_only_the_failed_attempt() {
         tasks.get(first).map(|task| task.phase),
         Some(TaskPhase::Failed)
     );
-    let retry = tasks.retry(first).expect("failed attempt can be retried");
+    let Some(retry) = tasks.retry(first) else {
+        unreachable!("failed attempt can be retried");
+    };
     assert_ne!(first, retry);
     assert!(tasks.begin(retry));
     let other = tasks.start(TaskTarget::Resource(Resource::Repo));

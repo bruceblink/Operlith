@@ -1,38 +1,23 @@
 # Operlith 文档索引
 
-[主线开发计划](01-development-plan.md)是唯一开发计划。任务范围、执行顺序、验收缺口和状态只在该文件维护。
-本目录不再保留独立路线图、专项计划、发布计划或历史计划副本。旧记录通过 Git 历史查阅。
+[主线设计与开发计划](01-development-plan.md)统一维护产品设计、开发顺序、UI 与性能验收要求。任务状态和后续安排也在该文件更新。
 
-## 编号与职责
+## 技术文档
 
-编号表示阅读顺序。只有 `01` 维护开发任务；其他文档提供规范、设计、操作方法或证据。
-设计中尚未实现的能力不自动进入主线。一个主题只维护一份说明。
+| 文档 | 用途 |
+|---|---|
+| [主线设计与开发计划](01-development-plan.md) | 产品定位、设计语言、开发阶段与验收 |
+| [架构说明](02-architecture.md) | 分层、组件和依赖方向 |
+| [开发入门指南](03-development-guide.md) | 开发环境、命令、本地服务与文档维护 |
+| [静态插件接口与开发手册](05-plugin-development-guide.md) | 插件接口、生命周期、权限与测试 |
+| [桌面端构建与发布](06-desktop-release.md) | 版本准备、打包、签名、发布与验收 |
+| [Kafka 工作台说明](07-kafka-workbench.md) | 工作台、传输、指标与测试 |
+| [本地能力安全规范](09-local-capability-security.md) | 资源授权、进程管理、回收与安全验收 |
 
-| 编号 | 文档 | 用途 |
-|---|---|---|
-| 01 | [主线开发计划](01-development-plan.md) | 范围、后续任务、依赖、完成条件和回滚边界 |
-| 02 | [架构说明](02-architecture.md) | 分层、组件和依赖方向 |
-| 03 | [开发入门指南](03-development-guide.md) | 环境、代码阅读、命令、本地服务与文档维护 |
-| 04 | [UI 验收标准](04-ui-acceptance-standard.md) | UI 条件、数据库矩阵、性能与证据要求 |
-| 05 | [静态插件接口与开发手册](05-plugin-development-guide.md) | 接口、生命周期、权限、设置、任务与测试 |
-| 06 | [桌面端构建与发布](06-desktop-release.md) | 唯一发布规范：版本准备、打包 CI、Tag 前置门禁、发布资产、签名与验收 |
-| 07 | [Kafka 工作台说明](07-kafka-workbench.md) | 工作台、传输、指标和验收边界 |
-| 08 | [性能报告](08-performance.md) | 历史测量及环境限制，不作为当前性能保证 |
-| 09 | [本地能力安全规范](09-local-capability-security.md) | 独立资源授权、进程所有权、真实回收、实际 J1 证据与未决条件 |
-| 10 | [原生桌面产品设计](10-vnext-product-design.md) | 现有工作台布局、品牌、工具交互与性能原则 |
-| 11 | [现有工具用例盘点](11-v0-tool-inventory.md) | 工具入口、操作影响与[Mac ARM64 实窗复验](11-v0-tool-inventory.md#mac-arm64-实窗复验)历史证据 |
+## 测试记录
 
-现行桌面界面以 GPUI 正式入口为准。PR #127 的[单文件原型](prototypes/operlith-v0.5/README.md)和 `operlith-home` 独立预览保留为历史资料。
+[UI 集成测试报告](testing/2026-10-06-ui-integration-test-report.md)保留测试与数据恢复记录。
 
-## 历史证据与版本
+[Linux cgroup v2 进程回收研究](testing/2026-12-19-cgroup-tree-lab/RESEARCH.md)和[复跑说明](testing/2026-12-19-cgroup-tree-lab/README.md)记录独立实验及其限制。测试记录只适用于对应版本和环境。
 
-[2026-10-06 测试报告](testing/2026-10-06-ui-integration-test-report.md)保留当次测试和数据恢复记录。
-[2026-12-19 Rust/Linux cgroup v2 完整进程树回收研究](testing/2026-12-19-cgroup-tree-lab/RESEARCH.md)保留独立实验、[复跑说明](testing/2026-12-19-cgroup-tree-lab/README.md)、源码和原始证据，不改变主线验收状态。
-测试报告与截图按日期或版本命名，不参加现行说明文档的编号。
-[版本变更记录](../CHANGELOG.md)保留已交付版本的用户可见变化。
-
-旧联合设计和冗长计划的完整历史可由 [清理前固定 Git 提交](https://github.com/bruceblink/operlith/tree/6468e6fc1b34e0cf7d1462fb40c7da7b7cff992c) 复核。PR #127 单文件原型保留为历史资料。现行产品设计只有 10，执行顺序只有 01。
-
-新增技术文档先明确职责，再更新此索引；已有主题优先更新所属文档，不创建重复说明。
-技术规范不承担任务状态和执行排期。所有设计图、流程图、架构图、状态图和文本图按 A4
-打印与屏幕阅读要求排布，具体条件见[开发入门指南](03-development-guide.md#12-文档与图表维护)。
+[版本变更记录](../CHANGELOG.md)记录已交付版本的用户可见变化。

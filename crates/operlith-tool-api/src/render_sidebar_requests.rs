@@ -55,7 +55,7 @@ pub(super) fn render(
                         context::apply_request_to_view(view, &request, window, cx);
                         cx.notify();
                     }));
-            // 活动请求沿用原型的中性选中表面，不把主操作强调色用于导航。
+            // 活动请求使用中性选中表面，导航与主操作使用不同颜色。
             item = item.ghost().selected(selected);
             items.push(item.into_any_element());
             visible_request_count += 1;

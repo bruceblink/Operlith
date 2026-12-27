@@ -194,7 +194,7 @@ pub(super) fn command_section(short_viewport: bool, inline_compact: bool) -> gpu
     }
 }
 
-/// 窄屏抽屉显示原型标题，桌面与图标栏继续使用产品品牌行。
+/// 窄屏抽屉显示导航标题，桌面与图标栏继续使用产品品牌行。
 pub(super) fn activity_brand_row(
     narrow_drawer: bool,
     inline_compact: bool,

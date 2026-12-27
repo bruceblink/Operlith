@@ -159,7 +159,7 @@ pub fn operlith_brand_icon() -> &'static str {
     "icons/operlith.svg"
 }
 
-/// 原生工作台页眉使用原型中的双色 Facet 标志。
+/// 原生工作台页眉使用双色 Facet 标志。
 #[inline]
 pub fn operlith_header_mark() -> &'static str {
     "icons/operlith-header.svg"

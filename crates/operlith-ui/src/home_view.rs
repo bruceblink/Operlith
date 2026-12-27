@@ -43,12 +43,12 @@ const TOOL_CARD_GAP: f32 = 16.0;
 const MAX_GRID_COLUMNS: f32 = 8.0;
 const TOOL_GRID_WIDTH: f32 =
     TOOL_CARD_WIDTH * MAX_GRID_COLUMNS + TOOL_CARD_GAP * (MAX_GRID_COLUMNS - 1.0);
-/// 列表视图遵循原型的固定 64px 行高，不随全局卡片密度变化。
+/// 列表视图使用固定 64px 行高，不随全局卡片密度变化。
 const HOME_LIST_ROW_HEIGHT: f32 = 64.0;
-/// 原型标准和紧凑网格卡片的内边距。
+/// 标准和紧凑网格卡片的内边距。
 const HOME_STANDARD_CARD_PADDING: f32 = 15.0;
 const HOME_COMPACT_CARD_PADDING: f32 = 12.0;
-/// 原型紧凑网格卡片的最小高度；大字号会按比例增加该值。
+/// 紧凑网格卡片的最小高度；大字号会按比例增加该值。
 const HOME_COMPACT_CARD_HEIGHT: f32 = 93.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -227,7 +227,7 @@ fn home_card_height(card_width: f32) -> f32 {
     card_width / GOLDEN_RATIO
 }
 
-/// 紧凑卡片沿用原型 93px 基准；较大界面字号按比例增加高度，避免标题挤压正文。
+/// 紧凑卡片以 93px 为基准；较大界面字号按比例增加高度，避免标题挤压正文。
 fn home_card_height_for_density(
     card_width: f32,
     density: crate::ContentDensity,
@@ -237,7 +237,7 @@ fn home_card_height_for_density(
     density.row_height(home_card_height(card_width), compact_height)
 }
 
-/// 密度档同时控制首页卡片内边距，与原型的标准和紧凑值保持一致。
+/// 密度档同时控制首页卡片的标准和紧凑内边距。
 fn home_card_padding_for_density(density: crate::ContentDensity) -> f32 {
     density.row_height(HOME_STANDARD_CARD_PADDING, HOME_COMPACT_CARD_PADDING)
 }

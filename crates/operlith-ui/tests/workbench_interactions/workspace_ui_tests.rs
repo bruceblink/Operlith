@@ -64,27 +64,47 @@ fn task_feedback_cancel_retry_and_resource_switch_share_records(cx: &mut TestApp
     visual.run_until_parked();
     click(visual, "home-nav-data");
     click(visual, "home-refresh");
-    let key = workbench.read_with(visual, |view, _| view.state.tasks.latest().unwrap().key);
+    let Some(key) = workbench.read_with(visual, |view, _| {
+        view.state.tasks.latest().map(|task| task.key)
+    }) else {
+        unreachable!("刷新应创建任务");
+    };
     assert_eq!(
-        workbench.read_with(visual, |view, _| view.state.tasks.get(key).unwrap().phase),
-        TaskPhase::Waiting
+        workbench.read_with(visual, |view, _| view
+            .state
+            .tasks
+            .get(key)
+            .map(|task| task.phase)),
+        Some(TaskPhase::Waiting)
     );
     advance(visual, 200);
     assert_eq!(
-        workbench.read_with(visual, |view, _| view.state.tasks.get(key).unwrap().phase),
-        TaskPhase::Running
+        workbench.read_with(visual, |view, _| view
+            .state
+            .tasks
+            .get(key)
+            .map(|task| task.phase)),
+        Some(TaskPhase::Running)
     );
     click(visual, "home-footer-activity");
     assert!(visual.debug_bounds("home-task-cancel").is_some());
     click(visual, "home-task-cancel");
     advance(visual, 4000);
     assert_eq!(
-        workbench.read_with(visual, |view, _| view.state.tasks.get(key).unwrap().phase),
-        TaskPhase::Cancelled
+        workbench.read_with(visual, |view, _| view
+            .state
+            .tasks
+            .get(key)
+            .map(|task| task.phase)),
+        Some(TaskPhase::Cancelled)
     );
     click(visual, "home-tab-database");
     click(visual, "home-refresh");
-    let second = workbench.read_with(visual, |view, _| view.state.tasks.latest().unwrap().key);
+    let Some(second) = workbench.read_with(visual, |view, _| {
+        view.state.tasks.latest().map(|task| task.key)
+    }) else {
+        unreachable!("第二次刷新应创建任务");
+    };
     advance(visual, 200);
     click(visual, "home-nav-develop");
     advance(visual, 4000);
@@ -93,17 +113,23 @@ fn task_feedback_cancel_retry_and_resource_switch_share_records(cx: &mut TestApp
             .state
             .tasks
             .get(second)
-            .unwrap()
-            .phase),
-        TaskPhase::Failed
+            .map(|task| task.phase)),
+        Some(TaskPhase::Failed)
     );
     click(visual, "home-footer-activity");
     click(visual, "home-footer-retry");
-    let retry = workbench.read_with(visual, |view, _| view.state.tasks.latest().unwrap().key);
+    let Some(retry) = workbench.read_with(visual, |view, _| {
+        view.state.tasks.latest().map(|task| task.key)
+    }) else {
+        unreachable!("重试应创建任务");
+    };
     assert_ne!(retry, second);
     advance(visual, 200);
     advance(visual, 4000);
-    let result = workbench.read_with(visual, |view, _| *view.state.tasks.get(retry).unwrap());
+    let Some(result) = workbench.read_with(visual, |view, _| view.state.tasks.get(retry).copied())
+    else {
+        unreachable!("重试任务应保留结果");
+    };
     assert_eq!(result.target, TaskTarget::Resource(Resource::Database));
     assert_eq!(result.phase, TaskPhase::Succeeded);
     assert_eq!(

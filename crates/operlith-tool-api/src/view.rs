@@ -59,7 +59,7 @@ const FIELD_BYTES: usize = 64 * 1024;
 const API_PAGE_INSET: f32 = 16.0;
 /// 工作台边框内侧留白；宽度计算另加 1px 外框。
 const API_WORKBENCH_INSET: f32 = 1.0;
-/// 保留原型请求集合栏的紧凑宽度，同时给长名称留出可滚动空间。
+/// 请求集合栏保持紧凑宽度，同时给长名称留出可滚动空间。
 const API_SIDEBAR_WIDTH: f32 = 180.0;
 const API_SIDEBAR_MIN_WIDTH: f32 = 180.0;
 const API_SIDEBAR_MAX_WIDTH: f32 = 360.0;

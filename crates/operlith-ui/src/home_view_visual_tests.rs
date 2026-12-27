@@ -570,7 +570,7 @@ fn home_shared_density_updates_grid_and_preserves_drag_geometry(cx: &mut TestApp
     assert_eq!(
         f32::from(bounds(visual, "home-tool-home-test-1").size.height),
         super::HOME_LIST_ROW_HEIGHT,
-        "共享密度不改变原型规定的列表行高"
+        "共享密度不改变列表行高"
     );
     click(visual, "home-layout-grid");
     let standard_card = bounds(visual, "home-tool-home-test-2");

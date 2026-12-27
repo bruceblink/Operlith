@@ -1,7 +1,6 @@
 # Kafka 工作台说明
 
-本文汇总 Kafka 工作台、传输适配器、Broker 指标和验证边界。当前任务与执行顺序见[主线开发计划](01-development-plan.md)。
-历史测试只证明当时的环境与范围；运行时能力、真实服务和原生窗口分别验证。
+本文汇总 Kafka 工作台、传输适配器、Broker 指标和验证边界。当前任务与执行顺序见[主线设计与开发计划](01-development-plan.md)。
 
 ## 术语与边界
 
@@ -71,9 +70,9 @@ Operlith 不直接连接 JMX。部署侧 exporter 需要提供 UTF-8 Prometheus/
 
 ## 验证与证据
 
-- 2026-09 的本机 Docker KRaft 测试记录覆盖元数据、消息读取与搜索、消费者组及 Topic 管理；纯 Rust 候选另有本机读取和时间范围测试记录。
-- 本地静态 OpenMetrics 测试响应验证 HTTP 接入；`apache/kafka:4.0.0` 与 JMX Exporter `1.6.0` 的本机测试另外验证 JVM 指标与认证响应。
-- 上述结果不证明生产 exporter 配置、多 Broker 部署、TLS/SASL/ACL 服务兼容或真实窗口交互。缺少对应环境时保持未验证。
+- 本机 KRaft 服务用于核对元数据、消息读取与搜索、消费者组及 Topic 管理。native 和纯 Rust 路径分别测试。
+- OpenMetrics 测试响应检查指标解析和 HTTP 错误。使用实际 exporter 时还需检查指标与认证。
+- 生产 exporter 配置、多 Broker 部署、TLS/SASL/ACL 服务兼容和原生窗口交互须分别验证。缺少对应环境时记录未验证。
 - 仓库的本机服务启动、端口、健康检查和清理方法见[开发入门指南](03-development-guide.md#96-本地-kafka-服务与指标验收)。
 - 修改功能时分别运行受影响 crate 的目标测试、适用的本机 Docker 服务测试和 UI 验收；headless 结果不能代替原生窗口操作。
 

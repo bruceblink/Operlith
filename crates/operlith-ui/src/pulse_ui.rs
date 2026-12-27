@@ -94,7 +94,7 @@ pub(crate) fn pulse_palette_for_mode(mode: crate::theme::Mode) -> PulsePalette {
             raised: rgb(0xf4f4f4).into(),
             border: rgb(0xe4e4e4).into(),
             text: rgb(0x171717).into(),
-            // 采用原型的 r-muted；选中项和常用小字在最浅表面上仍通过对比检查。
+            // 选中项和常用小字在最浅表面上仍须通过对比检查。
             muted: rgb(0x656565).into(),
             selected: rgb(0xf4f4f4).into(),
         }

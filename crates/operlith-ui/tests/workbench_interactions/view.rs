@@ -442,7 +442,7 @@ impl Render for Workbench {
         let header = self.header(width <= 800.0, p, cx);
         let nav = self.navigation(narrow, slim, p, cx);
         let mut main = v_flex()
-            .id("operlith-home-main")
+            .id("workbench-test-main")
             .debug_selector(|| "home-main".into())
             .flex_1()
             .min_w_0()
@@ -492,7 +492,7 @@ impl Render for Workbench {
             workspace = workspace.child(self.resource_tabs(narrow, p, cx));
         }
         workspace = workspace.child(
-            gpui_kit::base::ScrollBounce::new("operlith-home-scroll", scroll, main)
+            gpui_kit::base::ScrollBounce::new("workbench-test-scroll", scroll, main)
                 .enabled(false)
                 .scroll_wheel(false),
         );
@@ -508,7 +508,7 @@ impl Render for Workbench {
         if !stacked_inspector && !self.state.focus {
             body = body.child(
                 div()
-                    .id("operlith-home-inspector-panel")
+                    .id("workbench-test-inspector-panel")
                     .w(px(if slim { 190.0 } else { 238.0 }))
                     .flex_none()
                     .border_l_1()
@@ -520,7 +520,7 @@ impl Render for Workbench {
         }
         div()
             .debug_selector(|| "home-root".into())
-            .id("operlith-home")
+            .id("workbench-test")
             .key_context("OperlithHome")
             .track_focus(&self.workspace_focus)
             .on_action(

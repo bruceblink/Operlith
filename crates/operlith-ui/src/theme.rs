@@ -62,7 +62,7 @@ pub fn apply_theme(mode: Mode, cx: &mut App) {
     crate::system_settings::apply_display_settings(cx);
 }
 
-/// 把原型的蓝黑表面、选中状态和组件令牌映射到 GPUI 主题。
+/// 把蓝黑表面、选中状态和组件令牌映射到 GPUI 主题。
 /// 工具选中背景使用 raised；键盘焦点继续使用独立的蓝色 ring。
 fn normalize_component_palette(theme: &mut Theme) {
     theme.radius = gpui_kit::px(6.0);
@@ -100,7 +100,7 @@ fn normalize_component_palette(theme: &mut Theme) {
     normalize_button_palette(theme);
 }
 
-/// 主按钮使用原型的中性色；状态按钮保留各自的状态色。
+/// 主按钮使用中性色；状态按钮保留各自的状态色。
 fn normalize_button_palette(theme: &mut Theme) {
     theme.button = theme.secondary;
     theme.button_hover = theme.muted;
@@ -343,7 +343,7 @@ fn apply_light_palette(theme: &mut Theme) {
     theme.danger_active = rgb(0x921a1a).into();
     theme.danger_foreground = theme.primary_foreground;
 
-    // 原型浅色 r-green 在状态底色上不足 4.5:1，轻微加深后保留绿色语义。
+    // 浅色绿色在状态底色上需加深，以满足 4.5:1 的文字对比度。
     theme.success = rgb(0x176f46).into();
     theme.success_hover = rgb(0x14653f).into();
     theme.success_active = rgb(0x105336).into();

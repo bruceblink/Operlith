@@ -23,7 +23,7 @@ impl Render for Shell {
         let border_color = cx.theme().border;
         let muted_foreground = cx.theme().muted_foreground;
         let compact = f32::from(window.viewport_size().width) <= SHELL_NARROW_BREAKPOINT;
-        // 顶栏留白按原型的窄屏、中宽和桌面断点调整。
+        // 顶栏留白按窄屏、中宽和桌面断点调整。
         let header_padding = if compact {
             16.0
         } else if f32::from(window.viewport_size().width) <= 1100.0 {
@@ -133,7 +133,7 @@ impl Render for Shell {
                     ),
             );
         }
-        // 窄屏顶栏只显示当前页面名称，与原型中的单段面包屑一致。
+        // 窄屏顶栏只显示当前页面名称。
         header = header
             .child(
                 div()
@@ -434,7 +434,7 @@ fn render_compact_navigation(
         .border_t_1()
         .border_color(border);
 
-    // 窄屏底栏使用原型指定的布局网格与花括号图标。
+    // 窄屏底栏使用布局网格与花括号图标。
     navigation = navigation.child(compact_navigation_button(
         CompactNavigationItem {
             id: "home",

@@ -182,7 +182,7 @@ fn activity_bar_footer_keeps_short_height_tools_and_actions_reachable(cx: &mut T
 
 /// API 与数据库工作区只在 761–1100px 使用图标栏；更窄时抽屉显示完整文字。
 #[gpui_kit::test]
-fn activity_bar_compact_workbench_layout_obeys_prototype_width_boundaries(cx: &mut TestAppContext) {
+fn activity_bar_compact_workbench_layout_obeys_width_boundaries(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
     let registry = Arc::new(ToolRegistry::new());
     registry.register(Arc::new(TestTool {
@@ -421,7 +421,7 @@ fn activity_bar_compact_workbench_layout_obeys_prototype_width_boundaries(cx: &m
 
 /// 确认 API 导航在桌面、紧凑栏和抽屉布局中都显示图标。
 #[gpui_kit::test]
-fn api_navigation_icon_renders_across_prototype_breakpoints(cx: &mut TestAppContext) {
+fn api_navigation_icon_renders_across_layout_breakpoints(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
     let registry = Arc::new(ToolRegistry::new());
     registry.register(Arc::new(TestTool {
