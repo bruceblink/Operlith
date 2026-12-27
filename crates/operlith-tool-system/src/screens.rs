@@ -6,7 +6,7 @@ use crate::{
     screen_style::{self, palette},
     workspace::{Command, Shared},
 };
-use gpui_kit::base::{ElementExt, Scrollbar, ScrollbarMode, Tab};
+use gpui_kit::base::{ElementExt, Tab};
 use gpui_kit::component::{
     ActiveTheme, Disableable, Sizable,
     button::{Button, ButtonVariants},
@@ -18,6 +18,8 @@ use system_pulse_model::Screen;
 
 #[path = "screens/application_view.rs"]
 mod application_view;
+#[path = "screens/page_layout.rs"]
+mod page_layout;
 pub use application_view::ApplicationView;
 
 pub(crate) struct DevicePickerState {
@@ -381,7 +383,7 @@ impl Render for ScreenView {
         let width = (self
             .content_width
             .unwrap_or_else(|| window.viewport_size().width.as_f32())
-            - 32.)
+            - 2. * operlith_ui::workbench::WORKBENCH_PAGE_INSET)
             .max(320.);
         let status_text = crate::workload::status(&data, cx);
         let current = crate::workload::is_current(&data);
@@ -415,15 +417,22 @@ impl Render for ScreenView {
         let owner = data.owner.clone();
         drop(data);
         let header = div()
+            .debug_selector(|| "system-page-header".into())
             .flex()
             .flex_wrap()
             .items_center()
             .justify_between()
-            .gap_2()
-            .px_4()
-            .py_3()
+            .gap(px(12.))
+            .px(px(operlith_ui::workbench::WORKBENCH_PAGE_INSET))
+            .pt(px(operlith_ui::workbench::WORKBENCH_PAGE_TOP))
+            .pb(px(operlith_ui::workbench::WORKBENCH_PAGE_BOTTOM))
             .flex_none()
-            .child(screen_style::heading(active.title(), 32., cx))
+            .child(
+                operlith_ui::pulse_ui::pulse_page_title(active.title(), None::<SharedString>, cx)
+                    .w_auto()
+                    .flex_1()
+                    .debug_selector(|| "system-page-title".into()),
+            )
             .when(
                 active == Screen::Processes && self.summary_origin.is_some(),
                 |header| {
@@ -480,30 +489,7 @@ impl Render for ScreenView {
             )
         });
         let scroll = self.scrolls[&active].clone();
-        let content = if matches!(active, Screen::Processes | Screen::Settings) {
-            div()
-                .size_full()
-                .px_4()
-                .pb_3()
-                .child(page)
-                .into_any_element()
-        } else {
-            div()
-                .size_full()
-                .relative()
-                .child(
-                    crate::workspace::scroll_viewport(
-                        "screen-scroll",
-                        format!("screen:{}:viewport", active.id()),
-                    )
-                    .size_full()
-                    .overflow_y_scroll()
-                    .track_scroll(&scroll)
-                    .child(div().px_4().pb_4().child(page)),
-                )
-                .child(Scrollbar::vertical(&scroll).mode(ScrollbarMode::Always))
-                .into_any_element()
-        };
+        let content = page_layout::content(active, page, scroll);
         let screen_owner = cx.weak_entity();
         div()
             .id("system-pulse-screens")
@@ -540,7 +526,13 @@ impl Render for ScreenView {
             .child(navigation)
             .child(header)
             .when_some(notice, |view, notice| {
-                view.child(div().px_4().pb_2().text_sm().child(notice))
+                view.child(
+                    div()
+                        .px(px(operlith_ui::workbench::WORKBENCH_PAGE_INSET))
+                        .pb_2()
+                        .text_sm()
+                        .child(notice),
+                )
             })
             .when(rejected, |view| {
                 view.child(
@@ -575,7 +567,7 @@ impl Render for ScreenView {
                     .items_center()
                     .gap_2()
                     .h(px(27.))
-                    .px_4()
+                    .px(px(operlith_ui::workbench::WORKBENCH_PAGE_INSET))
                     .flex_none()
                     .border_t_1()
                     .border_color(colors.border)

@@ -87,5 +87,6 @@ mod device_statuses;
 mod environmental_failures;
 mod memory_summary;
 mod navigation;
+mod page_layout;
 mod process_table;
 mod rendered_screens;

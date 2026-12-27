@@ -535,10 +535,15 @@ pub(crate) fn render(
         matches!(screen, Screen::Energy | Screen::Thermals) || channel.is_some()
     })
     .collect();
-    // Keep each of five cards at least 320px wide. Below that, use balanced
-    // rows of three and two; grid tracks fill each row without rounded widths
-    // causing an extra flex wrap on scaled displays.
-    let columns = if width >= 5. * 320. + 4. * 12. { 5 } else { 3 };
+    // 每张图保留至少 280px，另计卡片内边距和边框。
+    // 较宽页面使用五列，空间不足时依次使用三列和两列。
+    let columns = if width >= 5. * 320. + 4. * 12. {
+        5
+    } else if width >= 3. * (280. + 18.) + 2. * 12. {
+        3
+    } else {
+        2
+    };
     div()
         .flex()
         .flex_col()
@@ -572,29 +577,5 @@ pub(crate) fn render(
 }
 
 #[cfg(test)]
-mod tests {
-    use super::memory_metric_detail;
-    use crate::screen_data::compact_value;
-    use system_pulse_model::{Quantity, ReadingStatus, Sample};
-
-    #[::core::prelude::v1::test]
-    fn memory_metric_detail_preserves_long_failure_reason_with_compact_visible_status() {
-        let reason = "cache read denied by the platform memory provider ".repeat(8);
-        let sample = Sample {
-            at_ms: 1,
-            value: None,
-            text: String::new(),
-            unit: "GiB".into(),
-            status: ReadingStatus::Unavailable,
-            quantity: Quantity::Capacity,
-            total: None,
-            reason: Some(reason.clone()),
-        };
-
-        assert_eq!(compact_value(Some(&sample)), "不可用");
-        let detail = memory_metric_detail(Some(&sample), "Measured channel on memory:host");
-        assert!(detail.contains("不可用 · GiB"));
-        assert!(detail.contains(&reason));
-        assert!(detail.contains("Measured channel on memory:host"));
-    }
-}
+#[path = "screen_summary/tests.rs"]
+mod tests;

@@ -218,9 +218,10 @@ fn summary_graphs_fill_rows_when_the_window_resizes(cx: &mut TestAppContext) {
         (1800., 5),
         (2560., 5),
         (1280., 3),
-        (960., 3),
-        (1680., 5),
-        (1679., 3),
+        (960., 2),
+        (966., 3),
+        (1696., 5),
+        (1695., 3),
     ] {
         cx.simulate_resize(gpui_kit::size(gpui_kit::px(width), gpui_kit::px(1200.)));
         draw(cx);
@@ -242,13 +243,18 @@ fn summary_graphs_fill_rows_when_the_window_resizes(cx: &mut TestAppContext) {
             assert_eq!(row[0].origin.x, charts[0].origin.x);
             let right = row.last().test_unwrap().right();
             assert!(
-                (right.as_f32() - (width - 25.)).abs() <= 1.,
+                (right.as_f32() - (width - operlith_ui::workbench::WORKBENCH_PAGE_INSET - 9.))
+                    .abs()
+                    <= 1.,
                 "Summary row left unused space at {width}px: {charts:?}"
             );
             for pair in row.windows(2) {
                 assert!(pair[0].right() < pair[1].origin.x);
             }
-            assert!(row.iter().all(|bounds| bounds.size.width.as_f32() >= 280.));
+            assert!(
+                row.iter().all(|bounds| bounds.size.width.as_f32() >= 280.),
+                "Summary cards are too narrow at {width}px: {row:?}"
+            );
         }
         if columns < charts.len() {
             assert!(charts[columns].origin.y > charts[0].bottom());
