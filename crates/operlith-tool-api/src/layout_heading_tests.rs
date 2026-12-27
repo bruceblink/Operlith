@@ -12,6 +12,11 @@ pub(super) fn assert_heading_geometry(cx: &mut VisualTestContext) {
     let subtitle = bounds(cx, "api-request-context");
     let actions = bounds(cx, "api-page-actions");
     let content = bounds(cx, "api-content");
+    assert_eq!(
+        heading.left() - root.left(),
+        px(operlith_ui::workbench::WORKBENCH_PAGE_INSET),
+        "标题应使用页面左边距"
+    );
     assert_eq!(title.left(), subtitle.left(), "标题与说明的左缘应对齐");
     assert_eq!(
         title.top() - root.top(),

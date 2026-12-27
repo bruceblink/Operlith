@@ -7,8 +7,10 @@ use gpui_kit::{
     prelude::FluentBuilder as _, px, rems,
 };
 
-use super::{pulse_display_heading, pulse_palette, pulse_panel};
-use crate::workbench::{WORKBENCH_PAGE_BOTTOM, WORKBENCH_PAGE_INSET, WORKBENCH_PAGE_TOP};
+use super::{pulse_palette, pulse_panel};
+use crate::workbench::{
+    WORKBENCH_PAGE_BOTTOM, WORKBENCH_PAGE_GAP, WORKBENCH_PAGE_INSET, WORKBENCH_PAGE_TOP,
+};
 
 /// 创建工具页面的标题和说明，使用与可编辑标题相同的行高和间距。
 pub fn pulse_page_title(
@@ -27,7 +29,11 @@ pub fn pulse_page_title(
         .min_w_0()
         .gap(px(WORKBENCH_TITLE_GAP))
         .child(
-            pulse_display_heading(title, 22.0, cx)
+            div()
+                .font_family(cx.theme().font_family.clone())
+                .font_weight(gpui_kit::FontWeight::MEDIUM)
+                .text_color(pulse_palette(cx).text)
+                .child(title.into())
                 .text_size(px(WORKBENCH_TITLE_FONT_SIZE))
                 .line_height(rems(WORKBENCH_TITLE_LINE_HEIGHT))
                 .debug_selector(|| "pulse-page-title-text".into()),
@@ -54,7 +60,7 @@ pub fn pulse_home_frame(cx: &gpui_kit::App) -> Div {
         .px(px(WORKBENCH_PAGE_INSET))
         .pt(px(WORKBENCH_PAGE_TOP))
         .pb(px(WORKBENCH_PAGE_BOTTOM))
-        .gap(px(14.0))
+        .gap(px(WORKBENCH_PAGE_GAP))
         .bg(pulse_palette(cx).background)
 }
 

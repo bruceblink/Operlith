@@ -175,7 +175,7 @@ fn render_editable_title(
                         .size_full()
                         .px_0()
                         .py_0()
-                        .font_family("Michroma")
+                        .font_family(theme.font_family.clone())
                         .font_weight(gpui_kit::FontWeight::MEDIUM)
                         .text_size(px(WORKBENCH_TITLE_FONT_SIZE))
                         .line_height(gpui_kit::rems(WORKBENCH_TITLE_LINE_HEIGHT))

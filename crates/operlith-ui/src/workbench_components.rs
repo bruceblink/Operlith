@@ -9,7 +9,7 @@ use gpui_kit::{
     prelude::FluentBuilder as _, px,
 };
 
-use crate::workbench::{WORKBENCH_PAGE_BOTTOM, WORKBENCH_PAGE_INSET, WORKBENCH_PAGE_TOP};
+use crate::workbench::{WORKBENCH_PAGE_GAP, WORKBENCH_PAGE_INSET, WORKBENCH_PAGE_TOP};
 
 /// 工作区任务的可见状态。调用方提供具体原因与可执行的恢复动作。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,7 +79,7 @@ pub fn workbench_header(cx: &gpui_kit::App) -> Div {
         .gap(px(12.0))
         .px(px(WORKBENCH_PAGE_INSET))
         .pt(px(WORKBENCH_PAGE_TOP))
-        .pb(px(WORKBENCH_PAGE_BOTTOM))
+        .pb(px(WORKBENCH_PAGE_GAP))
         .border_b_1()
         .border_color(theme.border.opacity(0.72))
         .bg(theme.background)

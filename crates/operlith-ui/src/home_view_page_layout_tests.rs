@@ -1,7 +1,7 @@
 //! 首页标题和工具网格应使用工作台页面边距。
 
 use super::visual_tests::{HomeTestHost, registry_with_catalog_tools};
-use crate::workbench::{WORKBENCH_PAGE_INSET, WORKBENCH_PAGE_TOP};
+use crate::workbench::{WORKBENCH_PAGE_GAP, WORKBENCH_PAGE_INSET, WORKBENCH_PAGE_TOP};
 use gpui_kit::{TestAppContext, px, size};
 
 #[gpui_kit::test]
@@ -31,6 +31,11 @@ fn home_heading_uses_workbench_page_inset(cx: &mut TestAppContext) {
                 "{width}"
             );
             assert_eq!(heading.left(), toolbar.left(), "{width}");
+            assert_eq!(
+                toolbar.top() - heading.bottom(),
+                px(WORKBENCH_PAGE_GAP),
+                "{width}"
+            );
             assert_eq!(heading.left(), grid.left(), "{width}");
         }
     }

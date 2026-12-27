@@ -138,7 +138,7 @@ pub(super) fn render(
         .size_full()
         .min_w_0()
         .min_h_0()
-        .gap(px(14.0))
+        .gap(px(operlith_ui::workbench::WORKBENCH_PAGE_GAP))
         .px(px(API_PAGE_INSET))
         .pb(px(operlith_ui::workbench::WORKBENCH_PAGE_BOTTOM))
         .bg(theme.background)

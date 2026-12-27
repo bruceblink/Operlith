@@ -98,7 +98,7 @@ impl ObjectStorageView {
                     })),
             );
         let header = operlith_ui::pulse_ui::pulse_page_title(
-            "对象存储",
+            "云存储",
             Some(format!(
                 "{} 个账号 · Bucket 与对象管理",
                 self.accounts.len()
@@ -118,9 +118,10 @@ impl ObjectStorageView {
                 .justify_center()
                 .px(px(16.0))
                 .child(
-                    operlith_ui::pulse_ui::pulse_panel(cx)
+                    v_flex()
                         .id("object-account-empty-state")
                         .debug_selector(|| "object-account-empty-state".into())
+                        .w_full()
                         .max_w(px(480.0))
                         .border_0()
                         .min_h(px(220.0))

@@ -563,28 +563,3 @@ impl Focusable for KafkaView {
         self.focus_handle.clone()
     }
 }
-
-impl Render for KafkaView {
-    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let show_sidebar = !kafka_sidebar_is_narrow(window) && !self.cluster_dialog_open;
-        h_flex()
-            .id("kafka-root")
-            .debug_selector(|| "kafka-root".into())
-            .track_focus(&self.focus_handle)
-            .size_full()
-            .min_w_0()
-            .min_h_0()
-            .bg(cx.theme().background)
-            .when(!kafka_sidebar_is_narrow(window), |root| {
-                root.px(px(operlith_ui::workbench::WORKBENCH_PAGE_INSET))
-                    .pt(px(operlith_ui::workbench::WORKBENCH_PAGE_TOP))
-                    .pb(px(operlith_ui::workbench::WORKBENCH_PAGE_BOTTOM))
-                    .gap(px(24.0))
-                    .items_stretch()
-            })
-            .when(show_sidebar, |root| {
-                root.child(self.render_sidebar(cx, false))
-            })
-            .child(self.render_main(window, cx))
-    }
-}

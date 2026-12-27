@@ -55,10 +55,8 @@ fn workbench_shell_header_stays_inside_supported_window_sizes(cx: &mut TestAppCo
         let theme = bounds(visual_cx, "shell-theme-toggle");
         let expected_padding = if width <= SHELL_NARROW_BREAKPOINT {
             16.0
-        } else if width <= 1100.0 {
-            23.0
         } else {
-            26.0
+            crate::workbench::WORKBENCH_PAGE_INSET
         };
         assert_eq!(header.right() - theme.right(), px(expected_padding));
         if width <= SHELL_NARROW_BREAKPOINT {
@@ -200,6 +198,11 @@ fn pulse_shell_keeps_titles_actions_and_navigation_reachable(cx: &mut TestAppCon
             if width > SHELL_NARROW_BREAKPOINT {
                 let workspace = bounds(visual, "workbench-shell-workspace");
                 let separator = bounds(visual, "workbench-shell-separator");
+                assert_eq!(
+                    workspace.left() - header.left(),
+                    px(crate::workbench::WORKBENCH_PAGE_INSET),
+                    "面包屑应与工具页面左边距对齐"
+                );
                 assert!(workspace.right() <= separator.left());
                 assert!(separator.right() <= title.left());
             } else {

@@ -78,7 +78,11 @@ impl Render for ObjectStorageView {
             .size_full()
             .bg(palette.background)
             .text_color(palette.text)
-            .child(self.render_sessions(cx))
+            // 没有打开账号时，管理页从页面标题开始，无需重复显示云存储标签。
+            .when(
+                !self.management_visible || !self.open_account_ids.is_empty(),
+                |view| view.child(self.render_sessions(cx)),
+            )
             .child(div().flex_1().min_h_0().child(body))
     }
 }

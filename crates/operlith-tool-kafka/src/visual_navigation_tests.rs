@@ -53,11 +53,15 @@ fn kafka_navigation_aligns_with_page_and_keeps_profile_names_left(cx: &mut TestA
         let sidebar = bounds("kafka-sidebar");
         let main = bounds("kafka-main");
         let title = bounds("kafka-page-title");
+        let header = bounds("kafka-header");
         let tabs = bounds("kafka-workspace-tabs");
         assert_eq!(sidebar.left(), root.left() + px(24.0), "width={width}");
+        assert_eq!(title.left(), sidebar.left(), "width={width}");
+        assert_eq!(title.top(), root.top() + px(22.0), "width={width}");
+        assert_eq!(sidebar.top(), header.bottom() + px(14.0), "width={width}");
+        assert_eq!(main.top(), sidebar.top(), "width={width}");
         assert_eq!(main.left(), sidebar.right() + px(24.0), "width={width}");
-        assert_eq!(title.left(), main.left(), "width={width}");
-        assert_eq!(title.left(), tabs.left(), "width={width}");
+        assert_eq!(main.left(), tabs.left(), "width={width}");
         let first_name = bounds("kafka-cluster-name-0");
         let second_name = bounds("kafka-cluster-name-1");
         assert_eq!(first_name.left(), second_name.left(), "width={width}");

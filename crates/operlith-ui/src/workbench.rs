@@ -24,6 +24,8 @@ pub const WORKBENCH_PAGE_INSET: f32 = 24.0;
 pub const WORKBENCH_PAGE_TOP: f32 = 22.0;
 /// 标题区底部留白。
 pub const WORKBENCH_PAGE_BOTTOM: f32 = 16.0;
+/// 页面标题与正文之间的间距。
+pub const WORKBENCH_PAGE_GAP: f32 = 14.0;
 /// 工具页面标题的字号和行高。行高使用根字体单位以支持界面字号设置。
 pub const WORKBENCH_TITLE_FONT_SIZE: f32 = 22.0 * 0.86;
 pub const WORKBENCH_TITLE_LINE_HEIGHT: f32 = 1.625;

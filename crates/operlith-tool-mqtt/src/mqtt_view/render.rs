@@ -15,10 +15,18 @@ impl Render for MqttView {
             .debug_selector(|| "mqtt-main".into())
             .flex_1()
             .min_w_0()
-            .h_full()
+            .min_h_0()
             .bg(theme.background)
             .when(!narrow, |main| main.gap(px(14.0)))
-            .child(self.render_header(window, cx))
+            .child(
+                gpui_kit::div()
+                    .id("mqtt-workspace-tabs")
+                    .debug_selector(|| "mqtt-workspace-tabs".into())
+                    .w_full()
+                    .min_w_0()
+                    .flex_none()
+                    .child(self.render_tabs(cx)),
+            )
             .child(match self.section {
                 MqttSection::Config => self.render_config(window, cx).into_any_element(),
                 MqttSection::Overview => self.render_overview(window, cx).into_any_element(),
@@ -27,7 +35,7 @@ impl Render for MqttView {
                 MqttSection::LocalServer => self.render_local_server(window, cx).into_any_element(),
                 MqttSection::Mosquitto => self.render_mosquitto(window, cx).into_any_element(),
             });
-        h_flex()
+        v_flex()
             .id("mqtt-root")
             .debug_selector(|| "mqtt-root".into())
             .track_focus(&self.focus_handle)
@@ -39,12 +47,22 @@ impl Render for MqttView {
                 root.px(px(operlith_ui::workbench::WORKBENCH_PAGE_INSET))
                     .pt(px(operlith_ui::workbench::WORKBENCH_PAGE_TOP))
                     .pb(px(operlith_ui::workbench::WORKBENCH_PAGE_BOTTOM))
-                    .gap(px(24.0))
+                    .gap(px(operlith_ui::workbench::WORKBENCH_PAGE_GAP))
+            })
+            .child(self.render_header(window, cx))
+            .child(
+                h_flex()
+                    .id("mqtt-body")
+                    .debug_selector(|| "mqtt-body".into())
+                    .flex_1()
+                    .min_h_0()
+                    .min_w_0()
                     .items_stretch()
-            })
-            .when(!narrow && !self.profile_dialog_open, |root| {
-                root.child(self.render_sidebar(cx, false))
-            })
-            .child(main)
+                    .gap(px(24.0))
+                    .when(!narrow && !self.profile_dialog_open, |body| {
+                        body.child(self.render_sidebar(cx, false))
+                    })
+                    .child(main),
+            )
     }
 }

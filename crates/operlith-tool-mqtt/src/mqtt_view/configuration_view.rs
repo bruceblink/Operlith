@@ -234,7 +234,6 @@ impl MqttView {
     }
 
     fn render_header(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme().clone();
         let narrow = Self::sidebar_is_narrow(window);
         let selected_name = self.selected_profile().map_or_else(
             || "新建 MQTT 配置".to_string(),
@@ -303,14 +302,15 @@ impl MqttView {
                 actions.child(self.profile_dialog_button(cx))
             });
         operlith_ui::workbench_header(cx)
-            .when(!narrow, |header| header.px_0().pt_0())
+            .id("mqtt-header")
+            .debug_selector(|| "mqtt-header".into())
+            .when(!narrow, |header| header.p_0())
             .flex_col()
             .items_stretch()
             .w_full()
             .flex_none()
             .gap(px(10.0))
-            .border_b_1()
-            .border_color(theme.border)
+            .border_0()
             .child(
                 h_flex()
                     .w_full()
@@ -319,7 +319,7 @@ impl MqttView {
                     .items_center()
                     .justify_between()
                     .gap(px(12.0))
-                    .when(window.viewport_size().width < px(900.0), |row| {
+                    .when(window.viewport_size().width < px(800.0), |row| {
                         row.flex_col().items_stretch()
                     })
                     .child(
@@ -343,7 +343,6 @@ impl MqttView {
                     )
                     .child(actions),
             )
-            .child(self.render_tabs(cx))
     }
 
     fn render_config(&self, window: &Window, cx: &mut Context<Self>) -> impl IntoElement {

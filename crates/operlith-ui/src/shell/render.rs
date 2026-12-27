@@ -23,13 +23,11 @@ impl Render for Shell {
         let border_color = cx.theme().border;
         let muted_foreground = cx.theme().muted_foreground;
         let compact = f32::from(window.viewport_size().width) <= SHELL_NARROW_BREAKPOINT;
-        // 顶栏留白按窄屏、中宽和桌面断点调整。
+        // 桌面面包屑与工具页使用相同的水平边距。
         let header_padding = if compact {
             16.0
-        } else if f32::from(window.viewport_size().width) <= 1100.0 {
-            23.0
         } else {
-            26.0
+            crate::workbench::WORKBENCH_PAGE_INSET
         };
 
         let content_view: Option<AnyView> = if self.settings_selected {

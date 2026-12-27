@@ -314,7 +314,10 @@ fn mqtt_sidebar_collapses_and_can_be_reopened_in_narrow_window(cx: &mut TestAppC
                 .expect("打开配置栏后主工作区应渲染");
             assert!(sidebar.right() <= root.right());
             assert!(sidebar.bottom() <= root.bottom());
-            assert_eq!(main.origin.y, root.origin.y);
+            let header = visual_cx
+                .debug_bounds("mqtt-header")
+                .expect("窄窗口标题应渲染");
+            assert_eq!(main.origin.y, header.bottom());
             assert!(visual_cx.update(|window, cx| window.has_active_dialog(cx)));
             assert!(visual_cx.debug_bounds("mqtt-hide-sidebar").is_some());
 
@@ -362,12 +365,14 @@ fn mqtt_profile_sidebar_shows_name_and_endpoint(cx: &mut TestAppContext) {
     let page_title = visual_cx
         .debug_bounds("mqtt-page-title")
         .expect("MQTT Pulse 页面标题应渲染");
-    let main = visual_cx
-        .debug_bounds("mqtt-main")
-        .expect("MQTT 主区应渲染");
+    let root = visual_cx
+        .debug_bounds("mqtt-root")
+        .expect("MQTT 根布局应渲染");
     assert!(
-        page_title.right() <= main.right() && page_title.bottom() <= main.bottom(),
-        "MQTT 页面标题不能越出主区: title={page_title:?}, main={main:?}"
+        page_title.left() >= root.left()
+            && page_title.right() <= root.right()
+            && page_title.bottom() <= root.bottom(),
+        "MQTT 页面标题不能越出根布局: title={page_title:?}, root={root:?}"
     );
     for selector in ["mqtt-profile-name", "mqtt-profile-status"] {
         let bounds = visual_cx
@@ -415,7 +420,7 @@ fn mqtt_header_keeps_status_and_actions_compact_at_supported_widths(cx: &mut Tes
             title.right() <= actions.right() && actions.right() <= px(width),
             "MQTT 页头内容不能越出窗口: width={width}, title={title:?}, actions={actions:?}"
         );
-        if width < 900.0 {
+        if width < 800.0 {
             assert!(
                 actions.origin.y >= status.bottom(),
                 "窄窗口操作组应位于状态徽章之后: width={width}, status={status:?}, actions={actions:?}"

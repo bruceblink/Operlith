@@ -525,8 +525,15 @@ impl Render for HomeView {
                     .pb(px(crate::workbench::WORKBENCH_PAGE_BOTTOM))
                     .gap(px(if compact { 16.0 } else { 24.0 }))
                     .items_start()
-                    .child(render_home_header(tools.len(), tool_manager, grid_width, cx))
-                    .child(toolbar)
+                    .child(
+                        v_flex()
+                            .w_full()
+                            .min_w_0()
+                            .items_start()
+                            .gap(px(crate::workbench::WORKBENCH_PAGE_GAP))
+                            .child(render_home_header(tools.len(), tool_manager, grid_width, cx))
+                            .child(toolbar),
+                    )
                     .child(
                         h_flex()
                             .id("home-tool-count")

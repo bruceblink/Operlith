@@ -132,6 +132,7 @@ impl ObjectStorageView {
 
         h_flex()
             .id("object-workspace-tabs")
+            .debug_selector(|| "object-workspace-tabs".into())
             .w_full()
             .flex_none()
             .border_b_1()
