@@ -1,0 +1,340 @@
+//! 使用真实对象树与连接服务验证 Server Objects 的加载和重试。
+
+use std::collections::VecDeque;
+use std::sync::{Mutex, atomic::AtomicUsize};
+
+use futures::channel::oneshot;
+use gpui_kit::{Entity, VisualTestContext};
+use operlith_domain::entities::{ServerObject, ServerObjectGroup};
+use operlith_domain::error::DomainError;
+
+use super::*;
+
+type ObjectResult = Result<Vec<ServerObjectGroup>>;
+
+enum Reply {
+    Ready(ObjectResult),
+    Pending(oneshot::Receiver<ObjectResult>),
+}
+
+#[derive(Default)]
+struct ObjectsDriver {
+    calls: AtomicUsize,
+    replies: Mutex<VecDeque<Reply>>,
+}
+
+impl ObjectsDriver {
+    fn reply(&self, reply: Reply) {
+        self.replies.lock().unwrap().push_back(reply);
+    }
+
+    fn calls(&self) -> usize {
+        self.calls.load(Ordering::SeqCst)
+    }
+}
+
+#[async_trait]
+impl Driver for ObjectsDriver {
+    fn name(&self) -> &'static str {
+        "objects-test"
+    }
+
+    async fn test_connection(&self, _: &ConnectionConfig) -> Result<()> {
+        Ok(())
+    }
+
+    async fn execute(&self, _: &ConnectionConfig, _: &Query) -> Result<QueryResult> {
+        Err(DomainError::NotImplemented("execute".into()))
+    }
+
+    async fn list_schemas(&self, _: &ConnectionConfig) -> Result<Vec<Schema>> {
+        Ok(Vec::new())
+    }
+
+    async fn list_server_objects(&self, _: &ConnectionConfig) -> ObjectResult {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let reply = self.replies.lock().unwrap().pop_front();
+        match reply {
+            Some(Reply::Ready(result)) => result,
+            Some(Reply::Pending(receiver)) => receiver.await.unwrap(),
+            None => Err(DomainError::Other("意外的对象请求".into())),
+        }
+    }
+
+    async fn list_tables(&self, _: &ConnectionConfig, _: &str) -> Result<Vec<Table>> {
+        Ok(Vec::new())
+    }
+
+    async fn list_columns(&self, _: &ConnectionConfig, _: &str, _: &str) -> Result<Vec<Column>> {
+        Ok(Vec::new())
+    }
+
+    async fn list_indexes(&self, _: &ConnectionConfig, _: &str, _: &str) -> Result<Vec<Index>> {
+        Ok(Vec::new())
+    }
+
+    async fn list_foreign_keys(
+        &self,
+        _: &ConnectionConfig,
+        _: &str,
+        _: &str,
+    ) -> Result<Vec<ForeignKey>> {
+        Ok(Vec::new())
+    }
+}
+
+fn open_tree(
+    cx: &mut TestAppContext,
+    driver: Arc<ObjectsDriver>,
+) -> (Entity<TableTreePanel>, &mut VisualTestContext) {
+    cx.update(gpui_kit::component::init);
+    let storage: Arc<dyn Storage> = Arc::new(NoopStorage);
+    let mut drivers = HashMap::new();
+    drivers.insert(DriverKind::Mysql, driver as Arc<dyn Driver>);
+    let service = Arc::new(ConnectionService::new(drivers, storage));
+    let (list_service, redis_service, mongo_service) = build_services();
+    let mut entity = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let list = cx.new(|cx| {
+            ConnectionListPanel::new(list_service, redis_service, mongo_service, window, cx)
+        });
+        let panel =
+            cx.new(|cx| TableTreePanel::new(service, SchemaCache::new_shared(), list, window, cx));
+        entity = Some(panel.clone());
+        gpui_kit::component::Root::new(panel, window, cx)
+    });
+    (entity.unwrap(), visual)
+}
+
+fn connect(panel: &Entity<TableTreePanel>, visual: &mut VisualTestContext, name: &str) {
+    let config = ConnectionConfig::new_mysql(name, "127.0.0.1", 3306, "root");
+    panel.update(visual, |panel, cx| panel.set_connection(Some(config), cx));
+    visual.run_until_parked();
+}
+
+#[gpui_kit::test]
+fn server_objects_are_not_requested_until_expanded(cx: &mut TestAppContext) {
+    let driver = Arc::new(ObjectsDriver::default());
+    let (panel, visual) = open_tree(cx, driver.clone());
+    connect(&panel, visual, "first");
+    assert_eq!(driver.calls(), 0, "收起的服务对象不应发起查询");
+}
+
+fn groups(name: &str) -> Vec<ServerObjectGroup> {
+    vec![ServerObjectGroup {
+        name: "users".into(),
+        items: vec![ServerObject {
+            name: name.into(),
+            detail: None,
+        }],
+    }]
+}
+
+fn click_row(visual: &mut VisualTestContext, selector: &'static str) {
+    let row = visual.debug_bounds(selector).expect("对象树操作入口应渲染");
+    visual.simulate_click(row.center(), Modifiers::default());
+    visual.run_until_parked();
+}
+
+const ROOT: &str = "server-object-row-Root-0-Server Objects";
+
+#[gpui_kit::test]
+fn expanding_server_objects_loads_once_and_reuses_the_result(cx: &mut TestAppContext) {
+    let driver = Arc::new(ObjectsDriver::default());
+    driver.reply(Reply::Ready(Ok(groups("current-user"))));
+    let (panel, visual) = open_tree(cx, driver.clone());
+    connect(&panel, visual, "first");
+    assert_eq!(driver.calls(), 0);
+
+    click_row(visual, ROOT);
+    assert_eq!(driver.calls(), 1);
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-current-user")
+            .is_some()
+    );
+
+    click_row(visual, ROOT);
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-current-user")
+            .is_none()
+    );
+    click_row(visual, ROOT);
+    assert_eq!(driver.calls(), 1, "重新展开应使用已加载的结果");
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-current-user")
+            .is_some()
+    );
+}
+
+#[gpui_kit::test]
+fn failed_server_objects_can_be_retried_from_the_tree(cx: &mut TestAppContext) {
+    let driver = Arc::new(ObjectsDriver::default());
+    driver.reply(Reply::Ready(Err(DomainError::Forbidden(
+        "敏感服务端错误".into(),
+    ))));
+    driver.reply(Reply::Ready(Ok(groups("recovered-user"))));
+    let (panel, visual) = open_tree(cx, driver.clone());
+    connect(&panel, visual, "first");
+    click_row(visual, ROOT);
+    assert_eq!(driver.calls(), 1);
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-recovered-user")
+            .is_none()
+    );
+
+    click_row(visual, "server-object-retry");
+    assert_eq!(driver.calls(), 2);
+    assert!(visual.debug_bounds("server-object-retry").is_none());
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-recovered-user")
+            .is_some()
+    );
+}
+
+#[gpui_kit::test]
+fn late_server_objects_do_not_replace_the_new_connection(cx: &mut TestAppContext) {
+    let driver = Arc::new(ObjectsDriver::default());
+    let (send, receive) = oneshot::channel();
+    driver.reply(Reply::Pending(receive));
+    driver.reply(Reply::Ready(Ok(groups("new-user"))));
+    let (panel, visual) = open_tree(cx, driver.clone());
+    connect(&panel, visual, "first");
+    click_row(visual, ROOT);
+    assert_eq!(driver.calls(), 1);
+
+    connect(&panel, visual, "second");
+    click_row(visual, ROOT);
+    assert_eq!(driver.calls(), 2);
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-new-user")
+            .is_some()
+    );
+    assert!(
+        send.send(Ok(groups("old-user"))).is_ok(),
+        "旧请求应仍可完成"
+    );
+    visual.run_until_parked();
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-new-user")
+            .is_some()
+    );
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-old-user")
+            .is_none()
+    );
+}
+
+#[gpui_kit::test]
+fn refresh_skips_unvisited_objects_and_keeps_old_rows_on_failure(cx: &mut TestAppContext) {
+    let driver = Arc::new(ObjectsDriver::default());
+    driver.reply(Reply::Ready(Ok(groups("cached-user"))));
+    driver.reply(Reply::Ready(Ok(groups("updated-user"))));
+    driver.reply(Reply::Ready(Err(DomainError::QueryFailed(
+        "敏感错误".into(),
+    ))));
+    driver.reply(Reply::Ready(Ok(groups("refreshed-user"))));
+    let (panel, visual) = open_tree(cx, driver.clone());
+    connect(&panel, visual, "first");
+    panel.update(visual, |panel, cx| panel.refresh(cx));
+    visual.run_until_parked();
+    assert_eq!(driver.calls(), 0, "未访问的节点不应随全局刷新发起查询");
+
+    click_row(visual, ROOT);
+    assert_eq!(driver.calls(), 1);
+    click_row(visual, ROOT);
+    panel.update(visual, |panel, cx| panel.refresh(cx));
+    visual.run_until_parked();
+    assert_eq!(driver.calls(), 2, "已加载的节点应随全局刷新更新");
+    click_row(visual, ROOT);
+    assert_eq!(driver.calls(), 2);
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-updated-user")
+            .is_some()
+    );
+
+    panel.update(visual, |panel, cx| panel.refresh(cx));
+    visual.run_until_parked();
+    assert_eq!(driver.calls(), 3);
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-updated-user")
+            .is_some()
+    );
+    click_row(visual, "server-object-retry");
+    assert_eq!(driver.calls(), 4);
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-updated-user")
+            .is_none()
+    );
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-refreshed-user")
+            .is_some()
+    );
+}
+
+#[gpui_kit::test]
+fn switching_connections_reloads_server_objects_for_active_search(cx: &mut TestAppContext) {
+    let driver = Arc::new(ObjectsDriver::default());
+    driver.reply(Reply::Ready(Ok(groups("shared-old"))));
+    driver.reply(Reply::Ready(Ok(groups("shared-new"))));
+    let (panel, visual) = open_tree(cx, driver.clone());
+    connect(&panel, visual, "first");
+    panel.update_in(visual, |panel, window, cx| {
+        panel
+            .search
+            .update(cx, |search, cx| search.set_value("shared", window, cx));
+    });
+    visual.run_until_parked();
+    assert_eq!(driver.calls(), 1);
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-shared-old")
+            .is_some()
+    );
+
+    connect(&panel, visual, "second");
+    assert_eq!(driver.calls(), 2, "保留搜索时应查询新连接");
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-shared-new")
+            .is_some()
+    );
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-shared-old")
+            .is_none()
+    );
+}
+
+#[gpui_kit::test]
+fn schema_refresh_does_not_discard_pending_server_objects(cx: &mut TestAppContext) {
+    let driver = Arc::new(ObjectsDriver::default());
+    let (send, receive) = oneshot::channel();
+    driver.reply(Reply::Pending(receive));
+    let (panel, visual) = open_tree(cx, driver.clone());
+    connect(&panel, visual, "first");
+    click_row(visual, ROOT);
+    assert_eq!(driver.calls(), 1);
+    panel.update(visual, |panel, cx| panel.refresh(cx));
+    visual.run_until_parked();
+    assert_eq!(driver.calls(), 1, "加载中的请求不应重复发起");
+
+    assert!(send.send(Ok(groups("completed-user"))).is_ok());
+    visual.run_until_parked();
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Item-0-completed-user")
+            .is_some()
+    );
+}

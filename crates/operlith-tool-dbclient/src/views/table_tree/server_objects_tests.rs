@@ -7,7 +7,7 @@ use super::TableTreeNavigation;
 use super::navigation::TableTreeFilter;
 use super::row::TreeRow;
 use super::rows::build_tree_rows_with_navigation;
-use super::server_objects::{ExplorerRowKind, ServerObjectsState};
+use super::server_objects::{ExplorerRowKind, ServerObjectsError, ServerObjectsState};
 use super::virtual_views::VirtualViewsState;
 
 #[test]
@@ -65,12 +65,100 @@ fn rows_keep_datagrip_group_counts_and_children() {
 fn error_is_not_rendered_as_empty_data() {
     let state = ServerObjectsState {
         is_expanded: true,
-        error: Some("权限不足".into()),
+        error: Some(ServerObjectsError::Permission),
         ..Default::default()
     };
     let view = build(&state);
     assert!(view.rows.iter().any(|row| {
         matches!(row, TreeRow::SchemaPlaceholder { text, is_error: true } if text.contains("权限不足"))
+    }));
+}
+
+#[test]
+fn loaded_empty_server_objects_has_an_explicit_empty_state() {
+    let state = ServerObjectsState {
+        is_expanded: true,
+        groups_initialized: true,
+        ..Default::default()
+    };
+    let view = build(&state);
+    assert!(view.rows.iter().any(|row| {
+        matches!(row, TreeRow::SchemaPlaceholder { text, is_error: false } if text.contains("无服务级对象"))
+    }));
+}
+
+#[test]
+fn server_object_errors_do_not_expose_driver_details() {
+    let state = ServerObjectsState {
+        is_expanded: true,
+        error: Some(ServerObjectsError::from_domain(&DomainError::QueryFailed(
+            "driver detail password=private-value".into(),
+        ))),
+        ..Default::default()
+    };
+    let view = build(&state);
+    assert!(
+        view.rows
+            .iter()
+            .any(|row| { matches!(row, TreeRow::SchemaPlaceholder { is_error: true, .. }) })
+    );
+    assert!(!view.rows.iter().any(|row| {
+        matches!(row, TreeRow::SchemaPlaceholder { text, .. } if text.contains("private-value"))
+    }));
+}
+
+#[test]
+fn server_object_errors_distinguish_permission_and_unsupported() {
+    assert_eq!(
+        ServerObjectsError::from_domain(&DomainError::NotImplemented("driver".into())),
+        ServerObjectsError::Unsupported
+    );
+    for error in [
+        DomainError::Forbidden("private".into()),
+        DomainError::QueryFailed("权限不足：private".into()),
+        DomainError::QueryFailed("权限不足，无法执行该操作（private）".into()),
+    ] {
+        assert_eq!(
+            ServerObjectsError::from_domain(&error),
+            ServerObjectsError::Permission
+        );
+    }
+    assert_eq!(
+        ServerObjectsError::from_domain(&DomainError::QueryFailed("private".into())),
+        ServerObjectsError::Failed
+    );
+}
+
+#[test]
+fn failed_refresh_keeps_old_rows_and_offers_retry() {
+    let state = ServerObjectsState {
+        is_expanded: true,
+        groups_initialized: true,
+        error: Some(ServerObjectsError::Permission),
+        groups: vec![ServerObjectGroup {
+            name: "users".into(),
+            items: vec![ServerObject {
+                name: "alice".into(),
+                detail: None,
+            }],
+        }],
+        ..Default::default()
+    };
+    let view = build(&state);
+    assert!(view.rows.iter().any(|row| {
+        matches!(row, TreeRow::SchemaPlaceholder { text, is_error: true } if text.contains("权限不足") && text.contains("保留上次结果"))
+    }));
+    assert!(view.rows.iter().any(|row| {
+        matches!(
+            row,
+            TreeRow::ServerObject {
+                kind: ExplorerRowKind::Retry,
+                ..
+            }
+        )
+    }));
+    assert!(view.rows.iter().any(|row| {
+        matches!(row, TreeRow::ServerObject { kind: ExplorerRowKind::Group, label, .. } if label == "users")
     }));
 }
 

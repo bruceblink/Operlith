@@ -223,6 +223,7 @@ impl TableTreePanel {
                 this.search_query = query;
                 // 非空搜索覆盖全库。
                 this.ensure_search_coverage(cx);
+                this.ensure_server_objects_for_search(cx);
                 this.invalidate_tree_rows();
                 cx.notify();
             }),
@@ -299,7 +300,7 @@ impl TableTreePanel {
         }
         self.cancel_full_search(cx);
         self.load_schemas(cx);
-        self.load_server_objects(cx);
+        self.refresh_visited_server_objects(cx);
         self.load_virtual_views(cx);
     }
 
@@ -335,7 +336,7 @@ impl TableTreePanel {
         self.invalidate_tree_rows();
         if self.connection.is_some() {
             self.load_schemas(cx);
-            self.load_server_objects(cx);
+            self.ensure_server_objects_for_search(cx);
             self.load_virtual_views(cx);
         } else {
             self.metadata_generation = self.metadata_generation.wrapping_add(1);

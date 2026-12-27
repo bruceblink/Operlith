@@ -20,6 +20,7 @@ use crate::views::connection_list::ConnectionListPanel;
 
 mod navigation_filter_tests;
 mod server_object_layout_tests;
+mod server_objects_interaction_tests;
 
 #[derive(Default)]
 struct NoopStorage;
