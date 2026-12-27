@@ -191,10 +191,11 @@ fn different_upload_retry_rejects_changed_source_or_host() {
 
 #[test]
 fn unknown_records_survive_clear_until_explicit_local_removal() {
+    let source = tempfile::NamedTempFile::new().unwrap();
     let profile = SshProfile::new("test", "server.example");
     let service = SshService::new(Arc::new(TerminalDriver), Arc::new(NoopStorage::default()));
     let id = service
-        .enqueue_upload(&profile, Path::new("/tmp/source"), "/target")
+        .enqueue_upload(&profile, source.path(), "/target")
         .unwrap();
     service.transfers.begin(&id).unwrap();
     service.transfers.finish(
