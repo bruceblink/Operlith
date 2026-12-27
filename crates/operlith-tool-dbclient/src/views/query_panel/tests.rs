@@ -18,6 +18,13 @@ use super::{
 use crate::sql_completion::SchemaCache;
 use crate::views::result_panel::ResultState;
 
+impl QueryPanel {
+    /// 复用查询面板测试存储，不接触用户数据。
+    pub(crate) fn test_storage() -> Arc<dyn Storage> {
+        Arc::new(NoopStorage::default())
+    }
+}
+
 /// Test host that renders the query panel together with the component dialog layer.
 struct HistoryDialogTestHost {
     panel: Entity<QueryPanel>,

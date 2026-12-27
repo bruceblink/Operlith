@@ -22,19 +22,8 @@ impl QueryPanel {
             window,
             |this: &mut Self, _, event: &HistoryEvent, window, cx| {
                 this.history_sub = None;
-                match event {
-                    HistoryEvent::FillEditor(sql) => {
-                        window.close_dialog(cx);
-                        this.fill_active_sql(sql.clone(), window, cx);
-                    }
-                    HistoryEvent::RunSql(sql) => {
-                        window.close_dialog(cx);
-                        this.fill_active_sql(sql.clone(), window, cx);
-                        if let Some(tab) = this.tabs.get(this.active) {
-                            tab.update(cx, |tab, cx| tab.run(window, cx));
-                        }
-                    }
-                }
+                window.close_dialog(cx);
+                this.handle_history_event(event, window, cx);
             },
         ));
 
@@ -66,5 +55,23 @@ impl QueryPanel {
                 .margin_top(operlith_ui::responsive_dialog_top(window))
                 .content(move |content, _, _| content.child(list.clone()))
         });
+    }
+
+    pub(super) fn handle_history_event(
+        &mut self,
+        event: &HistoryEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            HistoryEvent::FillEditor(sql) => {
+                self.fill_active_sql(sql.clone(), window, cx);
+            }
+            HistoryEvent::RunSql(sql) => {
+                if let Some(tab) = self.fill_active_sql(sql.clone(), window, cx) {
+                    tab.update(cx, |tab, cx| tab.run(window, cx));
+                }
+            }
+        }
     }
 }

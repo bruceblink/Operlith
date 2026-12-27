@@ -508,22 +508,32 @@ impl QueryPanel {
     }
 
     /// 填入 SQL 并聚焦；有草稿时新建标签。
-    fn fill_active_sql(&mut self, sql: String, window: &mut Window, cx: &mut Context<Self>) {
+    fn fill_active_sql(
+        &mut self,
+        sql: String,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Option<Entity<QueryTab>> {
         self.draft_load_pending = false;
         let needs_new_tab = self.tabs.is_empty() || self.active_has_draft(cx);
         if needs_new_tab && !self.add_tab(window, cx) {
-            return;
+            return None;
         }
-        if let Some(tab) = self.tabs.get(self.active) {
-            tab.update(cx, |t, cx| {
-                if !t.set_sql(sql, window, cx) {
-                    return;
-                }
+        let tab = self.tabs.get(self.active)?.clone();
+        let filled = tab.update(cx, |t, cx| {
+            if t.set_sql(sql, window, cx) {
                 t.focus_editor(window, cx);
-            });
+                true
+            } else {
+                false
+            }
+        });
+        if !filled {
+            return None;
         }
         self.schedule_draft_persist(cx);
         cx.notify();
+        Some(tab)
     }
 }
 
@@ -554,5 +564,8 @@ fn active_index_after_close(active: usize, closed: usize, remaining: usize) -> u
 #[cfg(test)]
 #[path = "query_panel/context_tests.rs"]
 mod context_tests;
+#[cfg(test)]
+#[path = "query_panel/history_tests.rs"]
+mod history_tests;
 #[cfg(test)]
 mod tests;
