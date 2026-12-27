@@ -2,6 +2,7 @@
 """Run the SFTP recovery test with an isolated local OpenSSH service."""
 
 import asyncio
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
@@ -213,7 +214,9 @@ def stop_child(process):
         process.wait()
 
 
-def run(arguments):
+@contextmanager
+def isolated_service():
+    """Own the temporary OpenSSH service, relay, credentials and test environment."""
     project = "operlith-sftp-recovery-" + uuid.uuid4().hex
     image = project + ":local"
     if subprocess.run(["docker", "image", "inspect", image], stdout=subprocess.DEVNULL,
@@ -223,7 +226,6 @@ def run(arguments):
         root = Path(temporary).resolve()
         prepare(root, project)
         relay = None
-        child = None
         started = False
         try:
             started = True
@@ -248,11 +250,8 @@ def run(arguments):
                 "OPERLITH_TEST_SSH_RELAY_PATH": str(root / "ssh"),
                 "OPERLITH_TEST_SSH_RELAY_CONTROL": str(Path(__file__).resolve()),
             })
-            child = subprocess.Popen(arguments or DEFAULT_TEST, env=env, start_new_session=True)
-            return child.wait()
+            yield project, root, env
         finally:
-            if child is not None:
-                stop_child(child)
             if relay is not None and relay.poll() is None:
                 try:
                     control(root, "stop")
@@ -266,6 +265,15 @@ def run(arguments):
                 finally:
                     subprocess.run(["docker", "image", "rm", image], stdout=subprocess.DEVNULL,
                                    stderr=subprocess.DEVNULL, check=False)
+
+
+def run(arguments):
+    with isolated_service() as (_, _, env):
+        child = subprocess.Popen(arguments or DEFAULT_TEST, env=env, start_new_session=True)
+        try:
+            return child.wait()
+        finally:
+            stop_child(child)
 
 
 def main():

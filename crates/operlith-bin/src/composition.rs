@@ -16,8 +16,9 @@ pub(super) fn install_tls_crypto_provider() -> anyhow::Result<()> {
     Ok(())
 }
 
-pub(super) fn build_connection_service()
--> anyhow::Result<(Arc<ConnectionService>, Arc<dyn Storage>)> {
+pub(super) fn build_connection_service(
+    ui_test_dir: Option<&std::path::Path>,
+) -> anyhow::Result<(Arc<ConnectionService>, Arc<dyn Storage>)> {
     use operlith_domain::entities::DriverKind;
     use std::collections::HashMap;
 
@@ -26,8 +27,8 @@ pub(super) fn build_connection_service()
     drivers.insert(DriverKind::Postgres, Arc::new(PostgresDriver::new()));
     drivers.insert(DriverKind::Sqlite, Arc::new(SqliteDriver::new()));
 
-    let storage_impl =
-        open_application_storage().map_err(|e| anyhow::anyhow!("初始化 redb 存储失败: {e}"))?;
+    let storage_impl = open_application_storage(ui_test_dir)
+        .map_err(|e| anyhow::anyhow!("初始化 redb 存储失败: {e}"))?;
     info!(operation = "storage_open", path = %storage_impl.path().display(), "storage opened");
     let storage: Arc<dyn Storage> = Arc::new(storage_impl);
 
@@ -35,19 +36,13 @@ pub(super) fn build_connection_service()
     Ok((svc, storage))
 }
 
-/// Debug UI acceptance can use an absolute, isolated data directory while
-/// retaining the normal system-key encryption. Release builds always open
-/// the platform data directory; this switch never copies existing records.
-fn open_application_storage() -> operlith_domain::error::Result<RedbStorage> {
-    #[cfg(debug_assertions)]
-    if let Some(directory) = std::env::var_os("OPERLITH_UI_TEST_DATA_DIR") {
-        let directory = std::path::PathBuf::from(directory);
-        if !directory.is_absolute() {
-            return Err(operlith_domain::error::DomainError::Storage(
-                "UI 测试数据目录必须是绝对路径".into(),
-            ));
-        }
-        return RedbStorage::open(&directory.join("operlith.redb"));
+/// 测试数据使用固定测试密钥，正常启动继续从系统凭据库读取主密钥。
+fn open_application_storage(
+    ui_test_dir: Option<&std::path::Path>,
+) -> operlith_domain::error::Result<RedbStorage> {
+    if let Some(directory) = ui_test_dir {
+        const UI_TEST_KEY: [u8; 32] = [0x54; 32];
+        return RedbStorage::open_with_key(&directory.join("operlith.redb"), &UI_TEST_KEY);
     }
     RedbStorage::open_default()
 }
@@ -86,6 +81,18 @@ pub(super) fn read_preferences(
 pub(super) fn build_plugin_host_with_storage(
     storage: Option<Arc<dyn Storage>>,
 ) -> Arc<StaticPluginHost> {
+    build_plugin_host(storage, true)
+}
+
+/// 测试窗口不注册需要访问系统剪贴板的工具。
+pub(super) fn build_isolated_plugin_host(storage: Arc<dyn Storage>) -> Arc<StaticPluginHost> {
+    build_plugin_host(Some(storage), false)
+}
+
+fn build_plugin_host(
+    storage: Option<Arc<dyn Storage>>,
+    clipboard_enabled: bool,
+) -> Arc<StaticPluginHost> {
     let permission_policy = PluginPermissionPolicy::default();
     let host = match storage {
         Some(storage) => Arc::new(StaticPluginHost::with_storage_and_permissions(
@@ -109,7 +116,11 @@ pub(super) fn build_plugin_host_with_storage(
     register_container_tool(&host);
     register_system_tool(&host);
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    register_clipboard_tool(&host);
+    if clipboard_enabled {
+        register_clipboard_tool(&host);
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    let _ = clipboard_enabled;
     let report = host.initialize_all();
     for failure in report.failures {
         warn!(
@@ -132,8 +143,10 @@ type PluginInstallationLoad = (
     Option<std::path::PathBuf>,
 );
 
-pub(super) fn load_plugin_installations() -> PluginInstallationLoad {
-    plugin_installations::load_plugin_installations()
+pub(super) fn load_plugin_installations(
+    ui_test_dir: Option<&std::path::Path>,
+) -> PluginInstallationLoad {
+    plugin_installations::load_plugin_installations(ui_test_dir)
 }
 
 #[cfg(test)]
@@ -418,6 +431,15 @@ pub(super) fn build_mqtt_service(storage: Arc<dyn Storage>) -> Arc<MqttService> 
     )
 }
 
+/// 仅正常启动构造系统剪贴板驱动，测试启动不执行构造闭包。
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+pub(super) fn build_clipboard_if_enabled<T>(
+    ui_test_dir: Option<&std::path::Path>,
+    build: impl FnOnce() -> T,
+) -> Option<T> {
+    ui_test_dir.is_none().then(build)
+}
+
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 pub(super) fn build_clipboard_service(storage: Arc<dyn Storage>) -> Arc<ClipboardService> {
     let driver: Arc<dyn ClipboardDriver> = Arc::new(PlatformClipboardDriver::new());
@@ -483,102 +505,5 @@ pub(super) fn build_container_registry_service()
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{
-        api_plugin_descriptor, ssh_plugin_descriptor, system_plugin_descriptor,
-        vcs_plugin_descriptor,
-    };
-
-    #[test]
-    fn ssh_plugin_descriptor_preserves_stable_entry_and_minimal_capability() {
-        let result = ssh_plugin_descriptor();
-        assert!(result.is_ok(), "SSH 插件描述应始终有效：{:?}", result.err());
-        let Some(descriptor) = result.ok() else {
-            return;
-        };
-
-        assert_eq!(descriptor.id.as_str(), "ssh");
-        assert_eq!(descriptor.entry_id, "ssh");
-        assert_eq!(descriptor.entry_descriptors().len(), 1);
-        assert_eq!(descriptor.capabilities.len(), 1);
-        assert_eq!(descriptor.capabilities[0].as_str(), "ui.entry");
-        assert!(descriptor.settings.is_empty());
-    }
-
-    #[test]
-    fn vcs_plugin_descriptor_preserves_stable_entry_and_minimal_capability() {
-        let result = vcs_plugin_descriptor();
-        assert!(
-            result.is_ok(),
-            "版本管理插件描述应始终有效：{:?}",
-            result.err()
-        );
-        let Some(descriptor) = result.ok() else {
-            return;
-        };
-
-        assert_eq!(descriptor.id.as_str(), "vcs");
-        assert_eq!(descriptor.entry_id, "vcs");
-        assert_eq!(descriptor.entry_descriptors().len(), 1);
-        assert_eq!(descriptor.capabilities.len(), 1);
-        assert_eq!(descriptor.capabilities[0].as_str(), "ui.entry");
-        assert!(descriptor.settings.is_empty());
-    }
-
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    use super::clipboard_plugin_descriptor;
-
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    #[test]
-    fn clipboard_plugin_descriptor_preserves_stable_entry_and_minimal_capability() {
-        let result = clipboard_plugin_descriptor();
-        assert!(
-            result.is_ok(),
-            "剪贴板插件描述应始终有效：{:?}",
-            result.err()
-        );
-        let Some(descriptor) = result.ok() else {
-            return;
-        };
-
-        assert_eq!(descriptor.id.as_str(), "clipboard");
-        assert_eq!(descriptor.entry_id, "clipboard");
-        assert_eq!(descriptor.entry_descriptors().len(), 1);
-        assert_eq!(descriptor.capabilities.len(), 1);
-        assert_eq!(descriptor.capabilities[0].as_str(), "ui.entry");
-        assert!(descriptor.settings.is_empty());
-    }
-
-    #[test]
-    fn api_plugin_descriptor_preserves_stable_entry_and_minimal_capability() {
-        let result = api_plugin_descriptor();
-        assert!(result.is_ok(), "API 插件描述应始终有效：{:?}", result.err());
-        let Some(descriptor) = result.ok() else {
-            return;
-        };
-
-        assert_eq!(descriptor.id.as_str(), "api");
-        assert_eq!(descriptor.entry_id, "api");
-        assert_eq!(descriptor.entry_descriptors().len(), 1);
-        assert_eq!(descriptor.capabilities.len(), 1);
-        assert_eq!(descriptor.capabilities[0].as_str(), "ui.entry");
-        assert!(descriptor.settings.is_empty());
-    }
-
-    #[test]
-    fn system_plugin_descriptor_preserves_stable_entry_and_minimal_capability() {
-        let result = system_plugin_descriptor();
-        assert!(result.is_ok(), "系统插件描述应始终有效：{:?}", result.err());
-        let Some(descriptor) = result.ok() else {
-            return;
-        };
-
-        assert_eq!(descriptor.id.as_str(), "system");
-        assert_eq!(descriptor.entry_id, "system");
-        assert_eq!(descriptor.entry_descriptors().len(), 1);
-        assert_eq!(descriptor.entry_descriptors()[0].id, "system");
-        assert_eq!(descriptor.capabilities.len(), 1);
-        assert_eq!(descriptor.capabilities[0].as_str(), "ui.entry");
-        assert!(descriptor.settings.is_empty());
-    }
-}
+#[path = "composition_tests.rs"]
+mod tests;

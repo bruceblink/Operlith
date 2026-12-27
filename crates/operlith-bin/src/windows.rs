@@ -14,6 +14,7 @@ const MAIN_WINDOW_DEFAULT_HEIGHT: f32 = MAIN_WINDOW_DEFAULT_WIDTH / operlith_ui:
 /// 主窗口重建时复用的依赖。
 #[derive(Clone)]
 pub(super) struct AppDeps {
+    pub(super) ui_test_mode: bool,
     pub(super) plugin_host: Arc<StaticPluginHost>,
     pub(super) plugin_installation_store: Option<Arc<operlith_app::PluginInstallationStore>>,
     pub(super) plugin_package_installer: Option<Arc<operlith_app::PluginPackageInstaller>>,
@@ -149,6 +150,7 @@ pub(super) fn open_main_window(deps: AppDeps, cx: &mut App) {
         .get(operlith_ui::PLUGIN_CATALOG_SOURCE_URL_PREF_KEY)
         .cloned();
     let AppDeps {
+        ui_test_mode,
         plugin_host,
         plugin_installation_store,
         plugin_package_installer,
@@ -172,15 +174,19 @@ pub(super) fn open_main_window(deps: AppDeps, cx: &mut App) {
         update_service,
         storage,
     } = deps;
-    let plugin_catalog_fetcher = match PluginPackageCatalogFetcher::new() {
-        Ok(fetcher) => Some(Arc::new(fetcher)),
-        Err(error) => {
-            warn!(
-                operation = "plugin_catalog_fetcher_init",
-                error = %error,
-                "远程插件目录获取器初始化失败"
-            );
-            None
+    let plugin_catalog_fetcher = if ui_test_mode {
+        None
+    } else {
+        match PluginPackageCatalogFetcher::new() {
+            Ok(fetcher) => Some(Arc::new(fetcher)),
+            Err(error) => {
+                warn!(
+                    operation = "plugin_catalog_fetcher_init",
+                    error = %error,
+                    "远程插件目录获取器初始化失败"
+                );
+                None
+            }
         }
     };
     let plugin_catalog_store = plugin_package_download_root
@@ -337,7 +343,15 @@ pub(super) fn open_main_window(deps: AppDeps, cx: &mut App) {
                     ),
                     None => create_container_view(container_service.clone(), window, cx),
                 };
-                let system_view = create_system_view(window, cx);
+                let system_view = if ui_test_mode {
+                    operlith_tool_system::create_process_workload_view(
+                        operlith_tool_system::ProcessWorkloadSize::OneThousand,
+                        window,
+                        cx,
+                    )
+                } else {
+                    create_system_view(window, cx)
+                };
                 let settings_view = cx.new(|cx| {
                     SettingsView::new(
                         plugin_host.clone(),

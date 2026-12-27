@@ -1,6 +1,7 @@
 //! 使用显式指定的合成数据库检查真实 SQLite 驱动。
 
 use std::path::{Path, PathBuf};
+use std::time::Instant;
 
 use operlith_domain::entities::{ConnectionConfig, Query, Value};
 use operlith_domain::traits::Driver;
@@ -50,7 +51,15 @@ async fn check_workload(path: &Path, count: i64, digest: &str) -> TestResult {
             "SELECT * FROM workload ORDER BY id LIMIT 101 OFFSET 100",
         ),
     ] {
+        let started = Instant::now();
         let page = driver.execute(&config, &Query::new(sql)).await?;
+        if offset == 0 {
+            // Measure the real driver call, including connection and result decoding.
+            println!(
+                "P0_SQLITE_FIRST_PAGE {count} {}",
+                started.elapsed().as_nanos()
+            );
+        }
         if page.columns.len() != 22 || page.rows.len() != 101 {
             return Err("分页列数或行数不匹配".into());
         }

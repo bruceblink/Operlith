@@ -8,6 +8,8 @@ mod logging;
 #[cfg(any(target_os = "windows", target_os = "linux"))]
 #[cfg_attr(target_os = "linux", path = "single_instance_linux.rs")]
 mod single_instance;
+mod startup_actions;
+mod startup_isolation;
 #[cfg(target_os = "windows")]
 mod tray;
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -18,6 +20,7 @@ use app_actions::{confirm_ssh_host, open_path_in_file_manager};
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use clipboard_runtime::*;
 use composition::*;
+use startup_actions::*;
 use windows::*;
 
 use std::collections::HashMap;
@@ -101,40 +104,28 @@ use tracing::{error, info, warn};
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 use crate::window_layout::{drawer_bounds, preferred_display};
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, JsonSchema, Action)]
-#[action(namespace = operlith)]
-struct Quit;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, JsonSchema, Action)]
-#[action(namespace = operlith)]
-struct OpenLogDir;
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, JsonSchema, Action)]
-#[action(namespace = operlith)]
-struct OpenFeedbackIssue;
-
-fn show_startup_error(title: &str, description: &str) {
-    if std::io::stderr().is_terminal() {
-        eprintln!("{title}\n\n{description}");
-        return;
-    }
-
-    let _ = rfd::MessageDialog::new()
-        .set_level(rfd::MessageLevel::Error)
-        .set_title(title)
-        .set_description(description)
-        .show();
-}
-
 fn main() -> ExitCode {
-    if let Some(code) = operlith_tool_system::system_helper_entry(std::env::args_os()) {
-        std::process::exit(code);
+    let ui_test_dir = match startup_isolation::ui_test_data_dir() {
+        Ok(directory) => directory,
+        Err(error) => {
+            eprintln!("无法使用 UI 测试目录：{error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    if ui_test_dir.is_some() && std::env::args_os().nth(1).is_some() {
+        eprintln!("UI 测试模式不接受辅助程序或其他启动参数");
+        return ExitCode::FAILURE;
     }
-    if let Some(exit_code) = operlith_infra_ssh::run_askpass_helper(confirm_ssh_host) {
-        std::process::exit(exit_code);
+    if ui_test_dir.is_none() {
+        if let Some(code) = operlith_tool_system::system_helper_entry(std::env::args_os()) {
+            std::process::exit(code);
+        }
+        if let Some(exit_code) = operlith_infra_ssh::run_askpass_helper(confirm_ssh_host) {
+            std::process::exit(exit_code);
+        }
     }
 
-    let log_path = logging::init();
+    let log_path = logging::init(ui_test_dir.as_deref());
     info!(
         operation = "application_start",
         version = env!("CARGO_PKG_VERSION"),
@@ -156,19 +147,23 @@ fn main() -> ExitCode {
 
     // 单实例：通知已有进程唤起主窗口后退出，避免 redb 锁冲突；macOS 由 LaunchServices 保证。
     #[cfg(any(target_os = "windows", target_os = "linux"))]
-    let instance_guard = match single_instance::acquire() {
-        single_instance::InstanceRole::Secondary => {
-            info!(
-                operation = "application_single_instance",
-                role = "secondary",
-                "another instance is running; asked it to reveal and exiting"
-            );
-            return ExitCode::SUCCESS;
+    let instance_guard = if ui_test_dir.is_some() {
+        None
+    } else {
+        match single_instance::acquire() {
+            single_instance::InstanceRole::Secondary => {
+                info!(
+                    operation = "application_single_instance",
+                    role = "secondary",
+                    "another instance is running; asked it to reveal and exiting"
+                );
+                return ExitCode::SUCCESS;
+            }
+            single_instance::InstanceRole::Primary(guard) => Some(guard),
         }
-        single_instance::InstanceRole::Primary(guard) => guard,
     };
 
-    let (conn_service, storage) = match build_connection_service() {
+    let (conn_service, storage) = match build_connection_service(ui_test_dir.as_deref()) {
         Ok(pair) => pair,
         Err(e) => {
             error!(
@@ -210,7 +205,9 @@ fn main() -> ExitCode {
         data_sync_gate.clone(),
     ));
     #[cfg(any(target_os = "macos", target_os = "windows"))]
-    let clipboard_service = Some(build_clipboard_service(storage.clone()));
+    let clipboard_service = build_clipboard_if_enabled(ui_test_dir.as_deref(), || {
+        build_clipboard_service(storage.clone())
+    });
     #[cfg(not(any(target_os = "macos", target_os = "windows")))]
     let clipboard_service: Option<Arc<ClipboardService>> = None;
     let ssh_service: Arc<SshService> = build_ssh_service(storage.clone());
@@ -225,14 +222,18 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let update_service = build_update_service(storage.clone());
+    let update_service = if ui_test_dir.is_none() {
+        build_update_service(storage.clone())
+    } else {
+        None
+    };
     let (
         plugin_installation_store,
         plugin_package_installer,
         plugin_installations,
         plugin_package_downloader,
         plugin_package_download_root,
-    ) = load_plugin_installations();
+    ) = load_plugin_installations(ui_test_dir.as_deref());
     let container_service: Arc<ContainerService> = build_container_service();
     let container_registry_service = match build_container_registry_service() {
         Ok(service) => Some(service),
@@ -289,7 +290,11 @@ fn main() -> ExitCode {
         .cloned();
 
     // 采集开关只控制剪贴板行为，不控制工具入口可见性。
-    let plugin_host = build_plugin_host_with_storage(Some(storage.clone()));
+    let plugin_host = if ui_test_dir.is_some() {
+        build_isolated_plugin_host(storage.clone())
+    } else {
+        build_plugin_host_with_storage(Some(storage.clone()))
+    };
     let registry = plugin_host.registry();
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     {
@@ -331,6 +336,7 @@ fn main() -> ExitCode {
     );
 
     let deps = AppDeps {
+        ui_test_mode: ui_test_dir.is_some(),
         plugin_host,
         plugin_installation_store,
         plugin_package_installer,
@@ -441,52 +447,8 @@ fn main() -> ExitCode {
         })
         .detach();
 
-        // Windows 仅在系统设置开启且托盘安装成功时维持后台运行。
-        // macOS 依靠 dock 的 on_reopen，无需此回调。
-        #[cfg(target_os = "windows")]
-        {
-            let tray = std::rc::Rc::new(std::cell::RefCell::new(tray::TrayIcon::install()));
-            let tray_resident = tray.borrow().is_some();
-            cx.set_global(TrayResident(tray_resident));
-            if tray_resident {
-                spawn_tray_loop(tray.clone(), deps.clone(), cx);
-            } else {
-                warn!(operation = "tray_install", reason = "unavailable", "tray unavailable; app quits when the last window closes");
-            }
-            // 退出前移除托盘图标，避免任务栏残影。
-            cx.on_app_quit(move |_| {
-                let tray = tray.borrow_mut().take();
-                async move {
-                    drop(tray);
-                }
-            })
-            .detach();
-            cx.on_window_closed(move |cx, _window_id| {
-                if cx.windows().is_empty()
-                    && !should_keep_running_in_tray(
-                        tray_resident,
-                        operlith_ui::system_settings(cx),
-                    )
-                {
-                    cx.quit();
-                }
-            })
-            .detach();
-            // 次实例通过命名事件请求唤起。
-            spawn_instance_activation(instance_guard, deps.clone(), cx);
-        }
-
-        // Linux 关闭最后窗口即退出；重复启动会唤起已有实例。
-        #[cfg(target_os = "linux")]
-        {
-            cx.on_window_closed(|cx, _window_id| {
-                if cx.windows().is_empty() {
-                    cx.quit();
-                }
-            })
-            .detach();
-            spawn_instance_activation(instance_guard, deps.clone(), cx);
-        }
+        #[cfg(any(target_os = "windows", target_os = "linux"))]
+        install_instance_lifecycle(instance_guard, &deps, cx);
 
         // 视图未消费 Cmd/Ctrl+W 时，才关闭非主窗口。
         // 必须延后关闭：按键分发期间窗口已被取出，直接更新会重入失败。
@@ -594,85 +556,6 @@ fn main() -> ExitCode {
     });
     info!(operation = "application_stop", "application stopped");
     ExitCode::SUCCESS
-}
-
-/// GPUI 的静态绑定需要显式修饰键，保留各平台原有的主快捷键。
-fn default_shortcut_bindings() -> [KeyBinding; 22] {
-    macro_rules! primary_key {
-        ($key:literal) => {
-            if cfg!(target_os = "macos") {
-                concat!("cmd-", $key)
-            } else {
-                concat!("ctrl-", $key)
-            }
-        };
-    }
-
-    [
-        KeyBinding::new(primary_key!("q"), Quit, None),
-        KeyBinding::new(primary_key!("p"), OpenRecentItems, None),
-        KeyBinding::new(primary_key!("enter"), RunQuery, None),
-        KeyBinding::new(primary_key!("shift-enter"), RunStatementAtCursor, None),
-        KeyBinding::new(primary_key!("t"), NewQueryTab, None),
-        KeyBinding::new(primary_key!("w"), CloseTab, None),
-        KeyBinding::new(primary_key!("f"), FindInResults, None),
-        KeyBinding::new(primary_key!("shift-f"), FormatSql, None),
-        KeyBinding::new(primary_key!("shift-e"), ExplainQuery, None),
-        KeyBinding::new(primary_key!("e"), ToggleSqlEditor, None),
-        KeyBinding::new(primary_key!("enter"), RunMongoQuery, Some("MongoQueryTab")),
-        KeyBinding::new(primary_key!("t"), NewMongoQueryTab, Some("MongoQueryPanel")),
-        KeyBinding::new(
-            primary_key!("shift-f"),
-            FormatMongoJson,
-            Some("MongoQueryTab"),
-        ),
-        KeyBinding::new(
-            primary_key!("e"),
-            ToggleMongoEditor,
-            Some("MongoQueryPanel"),
-        ),
-        KeyBinding::new(primary_key!("e"), ToggleRedisConsole, Some("RedisSession")),
-        KeyBinding::new(primary_key!("enter"), CommitNow, Some("VcsView")),
-        KeyBinding::new(primary_key!("shift-k"), PushNow, Some("VcsView")),
-        KeyBinding::new(primary_key!("t"), PullNow, Some("VcsView")),
-        KeyBinding::new(primary_key!("shift-h"), ToggleHistoryPane, Some("VcsView")),
-        KeyBinding::new(primary_key!("t"), NewSshTerminal, Some("SshWorkspace")),
-        KeyBinding::new(primary_key!("w"), CloseSshTerminal, Some("SshWorkspace")),
-        KeyBinding::new(primary_key!("w"), CloseSshTerminal, Some("Terminal")),
-    ]
-}
-
-const INITIAL_UPDATE_CHECK_DELAY: std::time::Duration = std::time::Duration::from_secs(3);
-const UPDATE_SETTINGS_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_secs(60);
-
-fn spawn_update_checks(service: Arc<UpdateService>, cx: &mut App) {
-    cx.spawn(async move |cx| {
-        cx.background_executor()
-            .timer(INITIAL_UPDATE_CHECK_DELAY)
-            .await;
-        loop {
-            let enabled = match service.auto_check_enabled().await {
-                Ok(enabled) => enabled,
-                Err(error) => {
-                    warn!(operation = "application_update_settings", error = %error, "load automatic update preference failed");
-                    false
-                }
-            };
-            if !enabled {
-                cx.background_executor().timer(UPDATE_SETTINGS_POLL_INTERVAL).await;
-                continue;
-            }
-            let result = service.check(false).await;
-            cx.update(|cx| match result {
-                Ok(result) => sync_update_indicator(&result, cx),
-                Err(error) => {
-                    warn!(operation = "application_update_check", error = %error, "automatic update check failed");
-                }
-            });
-            cx.background_executor().timer(UPDATE_SETTINGS_POLL_INTERVAL).await;
-        }
-    })
-    .detach();
 }
 
 #[cfg(test)]

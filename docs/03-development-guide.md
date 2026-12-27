@@ -278,7 +278,20 @@ make db-test
 & .\scripts\windows\invoke-cargo-msvc.ps1 -CargoCommand run -CargoOptions @('--locked','-p','operlith-bin','--example','ui-preview','--','dbclient','dark','1024','768')
 ```
 
-页面后依次指定主题、宽度和高度。F6 模拟列表读取失败，F8 模拟长错误，F7 恢复。真实数据库操作须另用隔离服务验证。正式入口的调试存储开关只切换数据库，隔离剪贴板媒体、日志、插件状态和凭据前不得以测试库启动正式入口。
+页面后依次指定主题、宽度和高度。F6 模拟列表读取失败，F8 模拟长错误，F7 恢复。真实数据库操作须另用隔离服务验证。
+
+#### 正式入口的 Debug 隔离验收
+
+在 macOS 终端从仓库根目录运行以下命令。每次启动使用专用空目录。
+
+```sh
+test_dir=$(mktemp -d /tmp/operlith-ui-test-XXXXXX)
+OPERLITH_UI_TEST_DATA_DIR="$test_dir" cargo run --locked -p operlith-bin --bin operlith
+```
+
+`OPERLITH_UI_TEST_DATA_DIR` 仅对上述一次 Debug 启动生效。启动时写入测试标记，再次使用同一专用目录时会核验标记与目录内容。正常启动保持原有数据路径和行为。固定测试密钥仅用于合成数据，不能用于真实连接或凭据。测试模式不装配系统剪贴板，关闭自动更新和插件下载，系统监控使用 1k 合成进程样本。
+
+Release 正式入口忽略此变量。Release 验收须使用已核实隔离的本机测试账号或环境。确认目录和数据归属后再清理本次测试数据。工具中的真实连接操作须另用隔离服务验证。
 
 ### 9.4 提交
 
@@ -379,6 +392,21 @@ pwsh -File scripts/kafka-test/kafka-test.ps1 -Command clean
 ### 9.8 性能复测
 
 使用相同机器、Release 配置、数据和操作步骤比较基线与候选。记录提交、采样工具、样本量、分位数和资源峰值。真实窗口、服务和可见反馈的证据按[主线计划的性能验收](01-development-plan.md#性能验收)分别记录。
+
+Mac 可使用以下脚本采集 Release 测试进程的耗时、CPU 时间和峰值内存。输出文件必须是现有目录下尚不存在的新路径。默认每项采样五轮。
+
+```sh
+report_dir=$(mktemp -d /tmp/operlith-p0-XXXXXX)
+python3 scripts/performance/p0-macos-baseline.py --output "$report_dir/baseline.json" --with-sftp
+```
+
+GPUI 离屏测试仅为 `gpui` 和 `gpui-macros` 依赖启用 Release 调试断言，以保留测试选择器。该组耗时不代表正式发布包速度。Git 和 SQLite 测试使用原版 Release 配置。SQLite 报告另记录两个数据规模的首个结果页驱动耗时，包含连接和结果解码。
+
+可追加 `--native-windows`，逐个启动并关闭隔离的首页和系统进程窗口。此选项默认关闭。窗口使用原版 Release 验收入口，每轮使用独立的临时目录。耗时截止到窗口创建回调，无法证明画面已呈现。脚本记录首轮、重复样本、退出状态和临时目录清理结果。
+
+脚本编译 Release 测试，使用临时 SQLite 数据和合成工作负载。带 `--with-sftp` 时会构建并启动独立的本机 Docker SSH 测试服务，完成后检查容器、网络和镜像清理。运行前确认 Docker 可用，磁盘空间足够，测试端口未被占用。中断或清理失败时，按本次 `operlith-sftp-recovery-` 项目的 Compose 标签核对资源。无需 SFTP 时可省略该参数。
+
+记录脚本输出对应的提交和工作树状态。测量包含离屏测试进程和本地服务操作的完整耗时。屏幕可见反馈时延需要单独采集合成器记录或同步高帧率录像。
 
 Git 测试使用仓库外新建的绝对路径，按需生成 1k、10k 或 100k 文件。以下示例生成 10k 文件并运行刷新基准。
 

@@ -1,6 +1,9 @@
 use super::*;
 use operlith_domain::entities::MAX_CLIPBOARD_ITEM_BYTES;
 
+#[path = "clipboard_cleanup_tests.rs"]
+mod clipboard_cleanup_tests;
+
 fn settings() -> ClipboardSettings {
     ClipboardSettings::default()
 }

@@ -520,7 +520,14 @@ fn main() -> anyhow::Result<()> {
                         )
                     });
                     let ssh_view = operlith_tool_ssh::create_ssh_view(ssh, window, cx);
-                    let monitor = system_process::view(&page, window, cx);
+                    // Home smoke tests still construct the shell's registered views.
+                    // Use synthetic monitor data so this path never samples the host.
+                    let monitor_page = if smoke && page == "home" {
+                        "system-process-1k"
+                    } else {
+                        &page
+                    };
+                    let monitor = system_process::view(monitor_page, window, cx);
                     let dbclient = preview.create_view(window, cx);
                     let mqtt_view = mqtt.as_ref().map(|service| {
                         operlith_tool_mqtt::create_mqtt_view(service.clone(), window, cx)

@@ -1,4 +1,4 @@
-//! 应用日志初始化：首选用户数据目录，失败时回退临时目录。
+//! 应用日志初始化。隔离测试只写测试目录，正常启动可回退到临时目录。
 
 use std::io::{self, Read, Seek, Write};
 use std::path::{Path, PathBuf};
@@ -86,7 +86,7 @@ impl Write for RotatingLogWriter {
     }
 }
 
-pub(crate) fn init() -> Option<PathBuf> {
+pub(crate) fn init(ui_test_dir: Option<&Path>) -> Option<PathBuf> {
     let (filter, filter_error) = match std::env::var("RUST_LOG") {
         Ok(value) => match EnvFilter::try_new(value) {
             Ok(filter) => (filter, None),
@@ -99,7 +99,7 @@ pub(crate) fn init() -> Option<PathBuf> {
         .with_writer(std::io::stderr)
         .with_target(true);
 
-    let (log_path, log_file, fallback_error) = open_log_file();
+    let (log_path, log_file, fallback_error) = open_log_file(ui_test_dir);
     let has_log_file = log_file.is_some();
     let file_layer = log_file.map(|file| {
         tracing_subscriber::fmt::layer()
@@ -160,7 +160,20 @@ fn install_panic_hook() {
     }));
 }
 
-fn open_log_file() -> (PathBuf, Option<RotatingLogWriter>, Option<String>) {
+fn open_log_file(
+    ui_test_dir: Option<&Path>,
+) -> (PathBuf, Option<RotatingLogWriter>, Option<String>) {
+    if let Some(directory) = ui_test_dir {
+        let log_dir = directory.join("logs");
+        return match try_open_log_file(&log_dir) {
+            Ok((path, file)) => (path, Some(file), None),
+            Err(error) => (
+                log_dir.join("operlith.log"),
+                None,
+                Some(format!("无法使用 UI 测试日志目录：{error}")),
+            ),
+        };
+    }
     let preferred_dir = directories::ProjectDirs::from("app", "likanug", "operlith")
         .map(|project| project.data_dir().join("logs"))
         .unwrap_or_else(|| std::env::temp_dir().join("operlith-logs"));
@@ -341,7 +354,72 @@ mod tests {
 
     #[cfg(unix)]
     use super::try_open_log_file;
-    use super::{rotate_if_oversized_at, try_open_log_file_at};
+    use super::{open_log_file, rotate_if_oversized_at, try_open_log_file_at};
+
+    #[test]
+    fn ui_test_logs_stay_under_the_test_root() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "operlith-test-log-root-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let (path, writer, error) = open_log_file(Some(&root));
+        assert_eq!(path, root.join("logs/operlith.log"));
+        assert!(writer.is_some());
+        assert!(error.is_none());
+        drop(writer);
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[test]
+    fn ui_test_log_failure_does_not_open_a_fallback() -> std::io::Result<()> {
+        let root = std::env::temp_dir().join(format!(
+            "operlith-test-log-failure-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        std::fs::create_dir(&root)?;
+        std::fs::write(root.join("logs"), b"keep")?;
+        let (path, writer, error) = open_log_file(Some(&root));
+        assert_eq!(path, root.join("logs/operlith.log"));
+        assert!(writer.is_none());
+        assert!(error.is_some());
+        assert_eq!(std::fs::read(root.join("logs"))?, b"keep");
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn ui_test_log_directory_link_does_not_touch_its_target() -> std::io::Result<()> {
+        use std::os::unix::fs::symlink;
+
+        let root = std::env::temp_dir().join(format!(
+            "operlith-test-log-link-{}-{}",
+            std::process::id(),
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .unwrap_or_default()
+                .as_nanos()
+        ));
+        let outside = root.join("outside");
+        std::fs::create_dir_all(&outside)?;
+        std::fs::write(outside.join("operlith.log"), b"keep")?;
+        symlink(&outside, root.join("logs"))?;
+        let (_, writer, error) = open_log_file(Some(&root));
+        assert!(writer.is_none());
+        assert!(error.is_some());
+        assert_eq!(std::fs::read(outside.join("operlith.log"))?, b"keep");
+        std::fs::remove_dir_all(root)?;
+        Ok(())
+    }
 
     #[test]
     fn oversized_log_backup_keeps_bounded_tail() -> std::io::Result<()> {
