@@ -33,6 +33,14 @@ python3 scripts/db-test/sqlite_workload.py queries
 2. 在数据工作区新建 SQLite 连接。文件路径填写生成器打印的绝对路径。分别检查两种规模。
 3. 在查询窗口执行 `SELECT * FROM workload ORDER BY id;`。保持 SQL 不含 `LIMIT`，以启用客户端分页。切换下一页、返回上一页，核对 `id`。调整每页行数，观察长文本和宽表的显示。
 4. 执行 `SELECT id, external_id, label, long_text FROM workload ORDER BY id;`，核对中文内容。页面中的长文本可按需展开。
-5. 从 `queries` 输出复制慢查询。查询运行时点击取消，随后执行 `SELECT 42;`。记录停止等待的提示、下一条查询完成时间和窗口状态。
+5. 从 `queries` 输出复制慢查询。查询运行时点击取消，随后执行 `SELECT 42;`。记录驱动取消结果、下一条查询完成时间和窗口状态。
 
-慢查询对前 10000 行执行有限的交叉连接，最多计算 1 亿组记录。两个规模使用相同查询。`verify` 使用 Python 自带的 SQLite 在运行期间调用 `interrupt()`，再在同一连接执行 `SELECT 42`。这项结果只证明原生 SQLite 中断和连接复用。当前 Operlith SQLite 驱动未提供后端取消确认。窗口停止等待后，SQLite 工作线程可能继续执行。应单独记录窗口和下一条查询的实际结果。
+慢查询对前 10000 行执行有限的交叉连接，最多计算 1 亿组记录。两个规模使用相同查询。`verify` 使用 Python 自带的 SQLite 在运行期间调用 `interrupt()`，再在同一连接执行 `SELECT 42`。这项结果只证明原生 SQLite 中断和连接复用。
+
+Operlith 的 SQLite 驱动使用连接上的进度处理器取消查询。`cargo test --locked -p operlith-infra-sqlite --test query_cancellation -- --test-threads=1` 使用真实驱动核对执行中取消、同一物理连接的后续查询、排队任务丢弃和事务回滚。
+
+Mac ARM64 实窗已用 100k 数据核对取消反馈和后续 `SELECT 42`。界面区分已请求取消与客户端停止等待，日志确认查询中断。临时会话表的写入 17 经回滚后无记录，写入 29 经提交后回读为 1 行且值为 29。截图位于 `target/p4-acceptance/after-cancel-current.png`、`tx-pending.png`、`tx-rolled-back.png` 和 `tx-committed.png`。
+
+手动事务中的查询和分页统计没有独立取消句柄。Mac 实窗使用 100k 数据核对任务运行时禁止提交和回滚，完成后可回滚。真正中断手动事务查询仍不支持。截图位于 `target/p4-acceptance/transaction-final-running.png`、`transaction-final-readback.png` 和 `transaction-final-ready.png`。
+
+列筛选输入 `label,status`，在 `WHERE` 后输入 `id <= 3` 并按回车，应显示 2 列 3 行。分别清空两个输入后，应恢复当前用例的分页结果。10k 用例恢复 10k 行，100k 用例恢复 100k 行。明暗主题和编辑器开关下，提示文字应与输入文字左对齐。

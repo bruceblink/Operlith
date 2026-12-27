@@ -1,6 +1,6 @@
 # Operlith 主线设计与开发计划
 
-当前以 `2cf45616` 的正式 GPUI 工作台为设计基线。P0 的 Debug 数据隔离与 Mac 五轮基线已验收。下一步推进 P1。
+当前以 `2cf45616` 的正式 GPUI 工作台为设计基线。P0 的 Debug 数据隔离与 Mac 五轮基线已验收。P1、P2 正在推进，其他独立任务可按下列顺序开展。
 
 阅读导航　[产品设计](#产品设计) · [开发顺序](#开发顺序) · [UI 验收标准](#ui-验收标准) · [性能验收](#性能验收) · [本地能力与安全](#本地能力与安全)
 
@@ -91,6 +91,12 @@ Git 大负载与 SFTP 部分并行，单独记录。各项测量范围不同，�
 
 **通过条件**　关键任务成功率不降低，误入、重复输入、重试或耗时至少一项有证据改善。基线已最优的路径保持原有效率。缺少真实试用证据时，易用性结论保持待验收，其他独立开发可继续。
 
+**已验证**　`a761c627` 包含首页和工具宽度对齐。Mac ARM64 实窗核对了三个规定尺寸及宽 1252 逻辑像素的窗口、导航拖动、主题和筛选。首页外层居中，卡片从第一列左对齐。截图位于 `target/p1-acceptance/polish/`。同批 UI、API 和入口测试共通过 525 项，忽略 3 项，日志位于 `target/p1-acceptance/aligned-final-test.log`。系统概览的实窗证据见 P2。
+
+**待验收**　无提示用户试用和完整辅助技术验收仍未完成。现有实窗检查不构成易用性通过结论。
+
+候选为 `72f3f983`，工作树仅有文档变更。两批各五轮复测的中位数中，工具搜索为 24.019 / 26.197 ms，打开工具为 16.291 / 28.461 ms，1k、10k 进程分别为 67.240 / 69.841、53.408 / 53.697 ms，Git 暂存和撤回分别为 172.968 / 166.279、167.154 / 169.091 ms。以上为完整测试进程耗时。SQLite 首页 10k、100k 分别为 1.121 / 1.217、1.038 / 1.229 ms。除搜索外均触发 P0 建议的复查条件。两批间本机 CPU 空闲率为 56.98%，Git 驱动源码未变，尚未排除后台负载影响。暂停相关性能验收，须在相同负载下重测基线与候选。上述数据不代表屏幕可见时延。日志位于 `target/p1-acceptance/quiet-repeat.json` 和 `post-build-five.json`。
+
 ### P2　完善系统诊断
 
 1. 从概览一次激活高占用进程，打开对应详情。一次返回恢复筛选、滚动和选择。PID 复用时清除旧选择。
@@ -98,6 +104,14 @@ Git 大负载与 SFTP 部分并行，单独记录。各项测量范围不同，�
 3. 在 Mac 实窗使用自行启动的测试进程核对退出确认、结果和权限拒绝。
 
 **通过条件**　详情不串进程，采样恢复状态正确，退出结果可核验。失败时保留可用采样并标记时间。
+
+**当前切片**　概览进程行可打开对应进程详情，返回时恢复概览焦点和滚动位置。使用 PID 与启动时间核对进程身份。Mac ARM64 正式 Debug 隔离实窗使用合成进程数据，已核对概览打开详情并返回。截图位于本机 `target/p1-acceptance/process-detail.png`。状态栏显示距最近一次快照的时间，使用采集端单调时钟计算。缺少时钟时显示未知，恢复采样后更新状态。
+
+Mac ARM64 正式 Debug 隔离实窗启动两个自有 `sleep` 进程。取消首次结束请求后，两个进程仍在。确认结束 PID 73960 后，界面显示该进程已退出，PID 73961 仍在运行。关闭窗口后，两个进程均已回收。截图位于本机 `target/p2-acceptance/process-confirmation.png` 和 `target/p2-acceptance/process-exited.png`。
+
+Mac 原生预览使用 10k 合成进程，已核对 PID 排序、键盘到达末行、按 PID 筛选，以及切换概览后保留筛选和进程选择。截图位于本机 `target/p2-acceptance/process-10k-last-row.png`。
+
+**已验证**　采样切片的系统包测试通过 128 项。加入自有进程实窗模式后，`cargo test --locked -p operlith-tool-system --lib -- --test-threads=1` 通过 130 项。固定 1k、10k 样本的 GPUI 离屏测试核对选择、排序、滚动到底、隐藏和过期恢复。固定时钟测试核对采样时间。系统包全目标严格 Clippy 通过。实窗权限拒绝、长期运行后的资源回收和可见反馈 P95 仍待核验，P2 整体验收尚未通过。
 
 ### P3　完善 Git 与 SSH/SFTP
 
@@ -107,6 +121,14 @@ Git 大负载与 SFTP 部分并行，单独记录。各项测量范围不同，�
 
 **通过条件**　Git 索引与预期一致，SFTP 内容回读一致，失败和重试可解释。失败时停止后续写入并保留草稿。
 
+**当前切片**　Mac ARM64 的 Git 原生预览使用 1k 合成仓库，已搜索长路径并打开差异，暂存和撤回指定片段。通过 `git diff --cached` 和 `git diff` 核对目标变化及其他文件保持原状。长路径提示已缩短，Mac 实窗核对了暂存反馈。完整路径可在差异页悬停查看。截图位于本机 `target/p1-acceptance/git-short-stage.png`。
+
+`91a9fe13` 修复 SFTP 提交响应丢失后的处理。界面保留未知状态、目标和备份路径。编辑器允许继续修改草稿。回读核对完成前禁止保存。远程内容与原文件和草稿均不同时，继续禁用保存并保留提示。Mac 实窗通过隔离 OpenSSH 服务真实写入后注入首次应答丢失，再由独立连接修改远程文件。恢复内容一致并核查后，第二次保存成功，独立连接读回确认。截图位于 `target/p3-acceptance/final-unknown.png`、`final-conflict-persistent.png`、`final-recovered.png` 和 `final-second-save.png`。
+
+**已验证**　SFTP 基础设施测试通过 68 项，工具测试通过 107 项，忽略 2 项。应用定向测试通过 48 项，严格 Clippy 通过。隔离 OpenSSH 服务在端口 59367 的恢复测试通过，耗时 26.94 秒。实窗测试使用端口 59413。测试资源已清理。Git 的 4 项真实驱动测试和 4 项选择测试通过。1k、10k、100k 合成仓库的 Release 功能基准各运行一轮并通过，日志位于 `target/p3-acceptance/git-1000-functional.log`、`target/p3-acceptance/git-10000-functional.log` 和 `target/p3-acceptance/git-100000-functional.log`。
+
+Git Release 完整刷新在 1k、10k、100k 数据上的五轮中位数分别为 13.824、25.912、162.202 ms。复测分别为 11.756、25.720、167.744 ms。100k 单路径曾测得 19.989、25.056 ms，P0 为 15.294 ms。最新独立两批测得 23.364、21.298 ms，尚未证实性能改善。日志位于 `target/p3-acceptance/git-*-five.log`、`git-*-repeat.log` 和本机 `/private/tmp/operlith-git-release-check.3hCy3u/batch-{1,2}.log`。
+
 ### P4　完善数据库查询与写入
 
 1. 按本文的数据库验收矩阵核对连接、对象导航、查询标签、结果、事务与 DDL。优先修复影响真实操作的缺口。
@@ -115,7 +137,33 @@ Git 大负载与 SFTP 部分并行，单独记录。各项测量范围不同，�
 
 **通过条件**　查询归属正确，资源预算有效，写入和事务有真实回读。失败时保留输入和错误，隔离故障连接。
 
+**当前切片**　SQLite 驱动取消测试通过 4 项，覆盖执行中取消和同一连接后续查询。真实服务使用 `scripts/db-test` 的隔离数据，MySQL 8.4、PostgreSQL 17、Redis 7 和 MongoDB 8.2 的 `make _db-test-test` 共通过 186 项，包含 MySQL 和 PostgreSQL 取消测试。测试结束后已清理临时容器、卷和凭据。
+
+10k、100k SQLite 固定数据已生成并核验摘要。真实驱动分页、64 KiB 字节预算和后续查询通过。日志位于 `target/p4-acceptance/workload.log` 和 `target/p4-acceptance/driver-workload.log`。
+
+Mac 原生预览连接 100k SQLite 数据库，已核对翻页、返回和单元格写入预览。确认框显示连接、表、`id` 及修改前后的值。确认后通过独立连接读回数据，恢复原值并复核摘要。最新实窗取消反馈区分已请求取消和客户端停止等待，日志确认查询中断，随后 `SELECT 42` 成功。临时会话表写入 17 后回滚，回读为 0 行。写入 29 后提交，回读为 1 行且值为 29。截图位于 `target/p4-acceptance/after-cancel-current.png`、`tx-pending.png`、`tx-rolled-back.png` 和 `tx-committed.png`。
+
+Mac 实窗已核对 100k 数据的表树、第二页第 101 至 200 行和最后一列 `archived_at`。截图位于 `target/p4-acceptance/workload-tree.png`、`workload-page2.png` 和 `wide-end-both.png`。
+
+`418e21a5` 修复表结构预览的窗口定位。Mac 实窗在 1200 × 839 内容区核对 `main.workload` 建表语句完整居中显示、刷新、滚动到底和关闭。复制通过离屏测试。截图位于 `target/p4-acceptance/ddl-final-refresh.png`、`ddl-final-bottom.png` 和 `ddl-final-closed.png`。
+
+SQLite 驱动取消修复已提交为 `4d80dd74`。单元格写入预览与过期确认检查已提交为 `6ebc7894`。PostgreSQL 取消信号检查已提交为 `04228cd1`，指定隔离测试分支上的 PostgreSQL 19.0 使用 SQLx 和 TLS `verify-full` 经 TCP 通过连接及取消测试，共 3 项。
+
+`1149febc` 修复筛选提示对齐与裁切。Mac 1200 × 839 内容区实窗核对明暗主题和编辑器开关，提示左边距均为 13 逻辑像素。列筛选输入 `label,status`，在 `WHERE` 后输入 `id <= 3` 并按回车，得到 2 列 3 行。分别清空后恢复 100k 行。截图位于 `target/p4-acceptance/filter-final-light.png`、`filter-final-light-detail.png`、`filters-dark.png` 和 `filter-live-result.png`。
+
+`72f3f983` 保护手动事务中的查询和 COUNT。两者没有独立取消句柄，结果返回前禁用提交和回滚，禁止替换 SQL 或切换连接及 Schema。键盘修改草稿时清除旧表目标。Mac 实窗在 100k 聚合查询和统计期间核对禁用状态，完成后可回滚。真正中断手动事务中的查询仍不支持。截图位于 `target/p4-acceptance/transaction-final-running.png`、`transaction-final-readback.png` 和 `transaction-final-ready.png`。
+
+DBClient 400 项测试和严格 Clippy 通过。SQLite 取消回归 4 项通过，日志位于 `target/p4-acceptance/cancellation-revalidated.log`。DB-RED-01 至 DB-RED-07 的完整实窗验收仍需逐项核对。
+
 ### P5　推广与长期运行
+
+**已验证**　`9a8ef580` 修复 gRPC 导入迟到结果覆盖当前请求的问题。API 测试 72 项通过，忽略 3 项。隔离 Docker HTTP 和 gRPC 服务上的 3 项集成测试通过，服务已清理。日志位于 `target/p5-acceptance/grpc-guard-checked.log` 和 `grpc-current.log`。
+
+Docker Mosquitto 2.0.20 在端口 18883 通过 MQTT 3.1.1、5.0 连接及消息收发、背压重试和取消测试，共 4 项。`0a5af919` 覆盖 Kafka 分页与端点移除。Kafka 4.0.0 和 Connect 4.0.0 在端口 61105、61106 通过 51 个分区的消费组 Offset 回读和 Connect REST 测试，各 1 项。GPUI 离屏测试使用该快照核对翻页、返回和可选端点移除，共 2 项。Kafka 操作尚未取得实窗结论。日志位于 `target/p5-acceptance/mqtt-live.log`、`kafka-pagination-checked.log`、`kafka-connect-real.log` 和 `kafka-gpui-checked.log`。
+
+Mac 本机 Docker 29.10.1 通过原生 socket 只读查询。隔离 Registry 端口 63346 通过摘要和读取测试各 1 项。RustFS 的 S3 兼容服务在端口 62832 通过上传、下载、拒绝覆盖、只读和清理测试。COS、OSS 尚未通过这些测试。插件在端口 61834、61843 的隔离 HTTPS 服务上通过目录和下载测试，生产证书信任链仍待核验。工作区测试包含真实测试插件进程的启动、调用和退出。上述测试服务已清理。日志位于 `target/p5-acceptance/docker-readonly.log`、`registry-live.log`、`s3-live.log`、`plugin-https.log` 和 `target/p1-acceptance/workspace-all-current.log`。
+
+其余工具的实窗验收和长期运行仍需按下列范围完成。
 
 1. 逐项处理 API、Kafka、MQTT 的连接切换、消息或请求结果、取消和失败。真实服务核验 Kafka 消费组分页与可选端点移除。
 2. 再处理容器、对象存储、剪贴板的资源定位、权限、回读和恢复。插件实际执行与隔离 HTTPS 分别验收。
@@ -190,6 +238,8 @@ Git 大负载与 SFTP 部分并行，单独记录。各项测量范围不同，�
 - Mac ARM64 首轮建议空闲 5 分钟，固定监控负载运行 30 分钟，每分钟记录内存、句柄、任务、CPU 和采样次数，期间完成 20 次工具或标签切换。关闭工作区后观察 5 分钟。内存上限可先用空闲中位数加 32 MiB 或 10% 中的较大值，其他范围按基线波动预先约定。崩溃、误写和结果串用须为零。发布前按受影响功能开展更长时间检查。
 
 ## 构建与回退
+
+本轮全仓 `cargo fmt-check`、`bash scripts/check-source-size.sh`、`cargo check-all`、`cargo clippy-all`、`cargo test-all` 和 `git diff --check` 均通过。测试通过 3165 项，忽略 37 项。日志位于 `target/p1-acceptance/full-verified.log`。需单独启用的真实服务测试以各项记录为准。
 
 - Rust 改动运行 `cargo fmt --all -- --check`、`cargo check-all`、`cargo clippy-all`、相关测试、`cargo test-all`、`bash scripts/check-source-size.sh` 和 `git diff --check`。
 - 正式入口构建使用 `cargo build --locked -p operlith-bin --bin operlith`。[系统负载测试](../crates/operlith-tool-system/src/workspace/workload_tests.rs)使用 `cargo test --locked -p operlith-tool-system workload -- --test-threads=1`。SQLite 显式负载使用[复验说明](../scripts/db-test/sqlite-workload.md)中的两个隔离数据库路径。

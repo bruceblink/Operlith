@@ -94,7 +94,9 @@ SQL、KV、文档、Git、SSH 和剪贴板各自保留专用接口。具体 crat
 
 ### `operlith-infra-mysql` / `operlith-infra-postgres` / `operlith-infra-sqlite`
 
-分别实现 `SqlBackend`。MySQL 用反引号和 `KILL QUERY`，PostgreSQL 用双引号和 `pg_cancel_backend(pid)`；SQLite 使用本地数据库文件，并明确报告不支持跨连接远程查询取消。
+分别实现 `SqlBackend`。MySQL 用反引号和 `KILL QUERY`，PostgreSQL 用双引号和 `pg_cancel_backend(pid)`。PostgreSQL 检查取消信号是否成功发送，查询停止状态由执行结果确认。SQLite 使用本地数据库文件，在执行查询的连接上设置进度处理器。查询结束时移除处理器。调用方丢弃查询任务时，驱动停止该任务并关闭可能保留查询状态的连接。
+
+手动事务中的查询和分页统计共用事务连接，没有独立取消句柄。结果返回前，查询标签保留任务并禁止提交、回滚、替换 SQL 和切换连接或 Schema。键盘修改草稿时清除原表目标。任务完成后恢复操作。
 
 ### `operlith-infra-redis`
 
@@ -125,6 +127,8 @@ SQL、KV、文档、Git、SSH 和剪贴板各自保留专用接口。具体 crat
 ### `operlith-infra-ssh` / `operlith-terminal`
 
 `operlith-infra-ssh` 实现 `SshDriver` 与 `JumpServerDriver`。终端命令和主机校验复用系统 OpenSSH；结构化文件操作通过 SFTP 会话完成，上传下载使用临时目标与提交阶段，避免失败时直接破坏原文件。SSH 使用独立 Tokio runtime，避免终端、目录读取和传输任务占用数据库 runtime。
+
+文件编辑和重试保留打开时的连接与源文件信息。提交结果未知时，应用层保留目标、备份路径和草稿。用户可以继续编辑草稿，回读核对完成前不能保存。回读发现内容冲突或失败时，继续禁用保存。清理本地未知记录需要明确确认，不会重新执行远端写入。
 
 `operlith-terminal` 是不依赖具体 SSH 后端的 GPUI 终端组件，负责 ANSI 状态、终端快照、键盘序列编码和绘制。工具层只负责终端生命周期与 SSH 进程 IO 桥接。
 
