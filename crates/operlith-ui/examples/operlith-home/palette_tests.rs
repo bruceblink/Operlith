@@ -144,7 +144,7 @@ fn palette_short_window_scrolls_to_last_command(cx: &mut TestAppContext) {
         assert_in_window(visual, "home-command-refresh", width, height);
         if width == 360.0 && height == 240.0 {
             click(visual, "home-command-refresh");
-            assert!(workbench.read_with(visual, |view, _| view.state.status.is_some()));
+            assert!(workbench.read_with(visual, |view, _| view.state.tasks.latest().is_some()));
         } else {
             press_button_key(visual, "escape");
         }

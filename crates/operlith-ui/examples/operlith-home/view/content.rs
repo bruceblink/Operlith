@@ -317,9 +317,7 @@ impl Workbench {
         let resource = if self.state.page == Page::Home {
             self.state.effective()
         } else {
-            self.state
-                .selected
-                .filter(|resource| resource.route() == self.state.page)
+            self.state.active
         };
         let heading = if self.state.page == Page::Home {
             "RESOURCE DETAILS"
@@ -419,7 +417,9 @@ impl Workbench {
                     .child(title(page.title(), 26.0, p.ink)),
             );
         if page == Page::Activity {
-            content = content.child(self.activity_card(p));
+            content = content
+                .child(self.task_list(p, cx))
+                .child(self.activity_card(p));
         } else if page == Page::Settings {
             let settings = v_flex()
                 .gap(px(10.0))
@@ -472,11 +472,7 @@ impl Workbench {
                     .border_color(p.line)
                     .bg(p.surface),
             );
-        } else if let Some(resource) = self
-            .state
-            .selected
-            .filter(|resource| resource.route() == page)
-        {
+        } else if let Some(resource) = self.state.active {
             content = content.child(
                 v_flex()
                     .gap(px(8.0))

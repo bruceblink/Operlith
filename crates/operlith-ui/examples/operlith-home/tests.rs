@@ -14,6 +14,9 @@ use super::{
 #[path = "palette_tests.rs"]
 mod palette_tests;
 
+#[path = "workspace_ui_tests.rs"]
+mod workspace_ui_tests;
+
 pub(super) fn open_home(cx: &mut TestAppContext) -> (Entity<Workbench>, &mut VisualTestContext) {
     cx.update(gpui_kit::component::init);
     cx.update(super::bind_workbench_keys);
@@ -246,7 +249,7 @@ fn home_empty_search_and_preferences_remain_operable(cx: &mut TestAppContext) {
         workbench.read_with(visual, |view, _| view.state.page),
         Page::Activity
     );
-    assert!(!workbench.read_with(visual, |view, _| view.state.activity.is_empty()));
+    assert!(workbench.read_with(visual, |view, _| view.state.tasks.latest().is_some()));
 }
 
 /// 窄窗口开启全部外观选项后，较长的按钮名称和导航仍可访问。
@@ -334,9 +337,13 @@ fn compact_details_never_overlap_workspace_content(cx: &mut TestAppContext) {
     let (workbench, visual) = open_home(cx);
     visual.simulate_resize(size(px(360.0), px(640.0)));
     visual.run_until_parked();
-    for _ in 0..50 {
-        click(visual, "home-refresh");
-    }
+    workbench.update(visual, |view, cx| {
+        for index in 0..50 {
+            view.state.record(format!("Synthetic event {index}"));
+        }
+        cx.notify();
+    });
+    visual.run_until_parked();
     assert_eq!(
         workbench.read_with(visual, |view, _| view.state.activity.len()),
         50

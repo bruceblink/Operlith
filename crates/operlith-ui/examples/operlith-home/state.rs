@@ -1,5 +1,7 @@
 //! 原生首页的本地状态。资源和活动均为本次预览的合成数据。
 
+use super::tasks::{TaskBook, TaskTarget};
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum Page {
     Home,
@@ -45,6 +47,15 @@ pub(super) enum Resource {
 
 impl Resource {
     pub(super) const ALL: [Self; 4] = [Self::Repo, Self::Database, Self::Connection, Self::Host];
+
+    pub(super) const fn index(self) -> usize {
+        match self {
+            Self::Repo => 0,
+            Self::Database => 1,
+            Self::Connection => 2,
+            Self::Host => 3,
+        }
+    }
 
     pub(super) const fn title(self) -> &'static str {
         match self {
@@ -106,6 +117,15 @@ pub(super) struct HomeState {
     pub(super) recent_open: bool,
     pub(super) status: Option<String>,
     pub(super) activity: Vec<String>,
+    pub(super) tabs: Vec<ResourceTab>,
+    pub(super) active: Option<Resource>,
+    pub(super) tasks: TaskBook,
+}
+
+/// 资源身份在窗口会话内稳定；详情状态随资源保存。
+pub(super) struct ResourceTab {
+    pub(super) resource: Resource,
+    details: bool,
 }
 
 impl Default for HomeState {
@@ -121,6 +141,9 @@ impl Default for HomeState {
             recent_open: false,
             status: None,
             activity: Vec::new(),
+            tabs: Vec::new(),
+            active: None,
+            tasks: TaskBook::default(),
         }
     }
 }
@@ -164,34 +187,90 @@ impl HomeState {
         }
     }
 
-    pub(super) fn open_selected(&self) -> Option<Page> {
-        self.effective().map(Resource::route)
-    }
-
     pub(super) fn navigate(&mut self, page: Page) {
+        if let Some(resource) = Resource::ALL
+            .into_iter()
+            .find(|resource| resource.route() == page)
+        {
+            self.open_resource(resource);
+            return;
+        }
         if self.page == page {
             return;
         }
+        self.remember_tab();
         self.status = None;
         if self.page == Page::Home {
             self.query.clear();
         }
-        let resource = Resource::ALL
-            .into_iter()
-            .find(|resource| resource.route() == page);
-        if let Some(resource) = resource {
-            self.selected = Some(resource);
-            // 查看活动和偏好不会把最近一次资源操作挤出列表。
-            self.record(format!("Opened {} in {}", resource.title(), page.title()));
-        }
         self.page = page;
+        self.active = None;
         self.details = false;
     }
 
-    pub(super) fn refresh(&mut self) {
-        let message = format!("Refreshed {} preview", self.page.title());
-        self.status = Some(message.clone());
-        self.record(message);
+    fn remember_tab(&mut self) {
+        if let Some(tab) = self
+            .tabs
+            .iter_mut()
+            .find(|tab| Some(tab.resource) == self.active)
+        {
+            tab.details = self.details;
+        }
+    }
+
+    pub(super) fn open_resource(&mut self, resource: Resource) {
+        if self.active == Some(resource) {
+            return;
+        }
+        self.remember_tab();
+        if self.page == Page::Home {
+            self.query.clear();
+        }
+        let index = self
+            .tabs
+            .iter()
+            .position(|tab| tab.resource == resource)
+            .unwrap_or_else(|| {
+                self.tabs.push(ResourceTab {
+                    resource,
+                    details: false,
+                });
+                self.tabs.len() - 1
+            });
+        self.details = self.tabs[index].details;
+        self.active = Some(resource);
+        self.selected = Some(resource);
+        self.page = resource.route();
+        self.status = None;
+        self.record(format!(
+            "Opened {} in {}",
+            resource.title(),
+            self.page.title()
+        ));
+    }
+
+    pub(super) fn close_resource(&mut self, resource: Resource) {
+        let Some(index) = self.tabs.iter().position(|tab| tab.resource == resource) else {
+            return;
+        };
+        self.tabs.remove(index);
+        if self.active != Some(resource) {
+            return;
+        }
+        self.active = None;
+        self.details = false;
+        if let Some(tab) = self.tabs.get(index.saturating_sub(1)) {
+            self.open_resource(tab.resource);
+        } else {
+            self.page = Page::Home;
+            self.status = None;
+        }
+    }
+
+    pub(super) fn refresh_target(&self) -> TaskTarget {
+        self.active
+            .map(TaskTarget::Resource)
+            .unwrap_or(TaskTarget::Page(self.page))
     }
 
     /// 活动记录仅保存在当前窗口，限制数量避免长期增长。

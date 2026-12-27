@@ -8,9 +8,11 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Window, div, img, prelude::*, px, rgb,
 };
 
-use super::{FocusSearch, OpenCommands, Page, Resource, Workbench};
+use super::{FocusSearch, OpenCommands, Page, Resource, TaskKey, Workbench};
 
 mod content;
+mod tabs;
+mod task_feedback;
 
 #[derive(Clone, Copy)]
 pub(super) struct Palette {
@@ -75,6 +77,10 @@ enum UiAction {
     Refresh,
     Recent,
     Commands,
+    OpenResource(Resource),
+    CloseResource(Resource),
+    CancelTask(TaskKey),
+    RetryTask(TaskKey),
 }
 
 impl Workbench {
@@ -93,6 +99,10 @@ impl Workbench {
             UiAction::Commands => {
                 self.open_commands(window, cx);
             }
+            UiAction::OpenResource(resource) => self.open_resource(resource, window, cx),
+            UiAction::CloseResource(resource) => self.close_resource(resource, window, cx),
+            UiAction::CancelTask(key) => self.cancel_refresh(key, cx),
+            UiAction::RetryTask(key) => self.retry_refresh(key, cx),
         }
     }
 }
@@ -421,43 +431,6 @@ impl Workbench {
     }
 }
 
-impl Workbench {
-    fn footer(&self, narrow: bool, p: Palette) -> impl IntoElement + use<> {
-        h_flex()
-            .debug_selector(|| "home-footer".into())
-            .w_full()
-            .flex_none()
-            .min_h(px(27.0))
-            .px(px(12.0))
-            .justify_between()
-            .items_center()
-            .gap(px(8.0))
-            .border_t_1()
-            .border_color(p.line)
-            .bg(p.canvas)
-            .child(
-                div()
-                    .id("operlith-home-status")
-                    .role(gpui_kit::Role::Status)
-                    .text_size(px(11.0))
-                    .text_color(p.muted)
-                    .child(self.state.status.clone().unwrap_or_else(|| {
-                        format!(
-                            "{} workspace · Synthetic preview only",
-                            self.state.page.title()
-                        )
-                    })),
-            )
-            .when(!narrow, |row| {
-                row.child(text(
-                    "Local only · AI access off · Native preview",
-                    11.0,
-                    p.muted,
-                ))
-            })
-    }
-}
-
 impl Render for Workbench {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let width = f32::from(window.viewport_size().width);
@@ -465,6 +438,7 @@ impl Render for Workbench {
         let slim = width <= 1150.0;
         let stacked_inspector = width <= 900.0;
         let p = Palette::new(self.state.dark);
+        let scroll = self.content_scroll();
         let header = self.header(width <= 800.0, p, cx);
         let nav = self.navigation(narrow, slim, p, cx);
         let mut main = v_flex()
@@ -474,7 +448,7 @@ impl Render for Workbench {
             .min_w_0()
             .min_h_0()
             .overflow_y_scroll()
-            .track_scroll(&self.main_scroll)
+            .track_scroll(scroll)
             .px(px(if narrow { 12.0 } else { 20.0 }))
             .py(px(if narrow { 12.0 } else { 20.0 }))
             .gap(px(12.0));
@@ -513,6 +487,15 @@ impl Render for Workbench {
         } else {
             main = main.child(self.secondary_content(p, cx));
         }
+        let mut workspace = v_flex().flex_1().min_w_0().min_h_0();
+        if !self.state.tabs.is_empty() {
+            workspace = workspace.child(self.resource_tabs(narrow, p, cx));
+        }
+        workspace = workspace.child(
+            gpui_kit::base::ScrollBounce::new("operlith-home-scroll", scroll, main)
+                .enabled(false)
+                .scroll_wheel(false),
+        );
         let mut body = div()
             .flex()
             .flex_1()
@@ -521,11 +504,7 @@ impl Render for Workbench {
             .when(narrow, |body| body.flex_col())
             .when(!narrow, |body| body.flex_row())
             .child(nav)
-            .child(
-                gpui_kit::base::ScrollBounce::new("operlith-home-scroll", &self.main_scroll, main)
-                    .enabled(false)
-                    .scroll_wheel(false),
-            );
+            .child(workspace);
         if !stacked_inspector && !self.state.focus {
             body = body.child(
                 div()
@@ -557,6 +536,6 @@ impl Render for Workbench {
             .text_color(p.ink)
             .child(header)
             .child(body)
-            .child(self.footer(narrow, p))
+            .child(self.footer(narrow, p, cx))
     }
 }

@@ -132,8 +132,7 @@ impl Workbench {
         match target {
             Target::Page(page) => self.navigate(page, window, cx),
             Target::Resource(resource) => {
-                self.state.selected = Some(resource);
-                self.navigate(resource.route(), window, cx);
+                self.open_resource(resource, window, cx);
             }
             Target::Theme => self.toggle_theme(cx),
             Target::Density => self.toggle_density(cx),

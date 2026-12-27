@@ -10,7 +10,7 @@ fn filtering_preserves_explicit_selection_until_opened() {
     state.set_query("");
     assert_eq!(state.effective(), Some(Resource::Repo));
     state.set_query("postgresql");
-    assert_eq!(state.open_selected(), Some(Page::Data));
+    assert_eq!(state.effective().map(Resource::route), Some(Page::Data));
     state.navigate(Page::Data);
     assert_eq!(state.page, Page::Data);
     assert_eq!(state.selected, Some(Resource::Database));
@@ -22,7 +22,7 @@ fn unmatched_search_cannot_open_or_select_hidden_resource() {
     let mut state = HomeState::default();
     state.set_query("no match");
     state.select(Resource::Host);
-    assert_eq!(state.open_selected(), None);
+    assert_eq!(state.effective().map(Resource::route), None);
     assert_eq!(state.page, Page::Home);
     assert_eq!(state.selected, Some(Resource::Repo));
     assert_eq!(state.effective(), None);
@@ -35,11 +35,11 @@ fn activity_remains_bounded_and_keeps_resource_actions() {
     let opened = state.activity[0].clone();
     state.navigate(Page::Activity);
     assert_eq!(state.activity[0], opened);
-    for _ in 0..75 {
-        state.refresh();
+    for index in 0..75 {
+        state.record(format!("Event {index}"));
     }
     assert_eq!(state.activity.len(), 50);
-    assert_eq!(state.activity[0], "Refreshed Activity preview");
+    assert_eq!(state.activity[0], "Event 74");
 }
 
 #[test]
@@ -54,14 +54,11 @@ fn status_tracks_selection_and_refresh_until_search_or_navigation() {
 
     state.set_query("postgresql");
     assert_eq!(state.status, None);
-    state.refresh();
-    assert_eq!(state.status.as_deref(), Some("Refreshed Home preview"));
-    state.refresh();
-    assert_eq!(state.status.as_deref(), Some("Refreshed Home preview"));
-
+    state.tasks.start(state.refresh_target());
+    assert!(state.tasks.latest().is_some());
     state.set_query("");
     assert_eq!(state.status, None);
-    state.refresh();
+    state.select(Resource::Repo);
     state.navigate(Page::Data);
     assert_eq!(state.status, None);
 }

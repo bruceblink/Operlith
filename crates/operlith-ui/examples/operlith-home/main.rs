@@ -3,10 +3,14 @@
 
 mod palette;
 mod state;
+mod task_runtime;
+mod tasks;
 mod view;
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod workspace_tests;
 
 use gpui_kit::component::{
     Root,
@@ -21,6 +25,7 @@ use schemars::JsonSchema;
 use serde::Deserialize;
 
 use state::{HomeState, Page, Resource};
+use tasks::TaskKey;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize, JsonSchema, Action)]
 struct FocusSearch;
@@ -39,6 +44,9 @@ struct Workbench {
     search: Entity<InputState>,
     workspace_focus: FocusHandle,
     main_scroll: ScrollHandle,
+    resource_scroll: [ScrollHandle; 4],
+    tab_focus: [FocusHandle; 4],
+    running: std::collections::HashMap<TaskKey, gpui_kit::Task<()>>,
 }
 
 impl Workbench {
@@ -69,6 +77,9 @@ impl Workbench {
             search,
             workspace_focus: cx.focus_handle().tab_stop(false),
             main_scroll: ScrollHandle::new(),
+            resource_scroll: std::array::from_fn(|_| ScrollHandle::new()),
+            tab_focus: std::array::from_fn(|_| cx.focus_handle()),
+            running: Default::default(),
         }
     }
 
@@ -80,6 +91,18 @@ impl Workbench {
     fn navigate(&mut self, page: Page, window: &mut Window, cx: &mut Context<Self>) {
         let previous = self.state.page;
         self.state.navigate(page);
+        self.finish_navigation(previous, window, cx);
+    }
+
+    fn open_resource(&mut self, resource: Resource, window: &mut Window, cx: &mut Context<Self>) {
+        let previous = self.state.page;
+        self.state.open_resource(resource);
+        self.finish_navigation(previous, window, cx);
+        self.tab_focus[resource.index()].focus(window, cx);
+    }
+
+    fn finish_navigation(&mut self, previous: Page, window: &mut Window, cx: &mut Context<Self>) {
+        let page = self.state.page;
         if previous == Page::Home && page != Page::Home {
             self.search
                 .update(cx, |input, cx| input.set_value("", window, cx));
@@ -87,15 +110,39 @@ impl Workbench {
         if page == Page::Home {
             self.focus_search(window, cx);
         } else {
-            self.main_scroll.set_offset(point(px(0.0), px(0.0)));
+            if self.state.active.is_none() {
+                self.main_scroll.set_offset(point(px(0.0), px(0.0)));
+            }
             self.workspace_focus.focus(window, cx);
             cx.notify();
         }
     }
 
+    fn close_resource(&mut self, resource: Resource, window: &mut Window, cx: &mut Context<Self>) {
+        let was_active = self.state.active == Some(resource);
+        self.state.close_resource(resource);
+        self.resource_scroll[resource.index()].set_offset(point(px(0.0), px(0.0)));
+        if was_active && let Some(active) = self.state.active {
+            self.tab_focus[active.index()].focus(window, cx);
+        } else if was_active && self.state.page == Page::Home {
+            self.focus_search(window, cx);
+        } else if let Some(active) = self.state.active {
+            self.tab_focus[active.index()].focus(window, cx);
+        } else {
+            self.workspace_focus.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn content_scroll(&self) -> &ScrollHandle {
+        self.state.active.map_or(&self.main_scroll, |resource| {
+            &self.resource_scroll[resource.index()]
+        })
+    }
+
     fn open_selected(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if let Some(page) = self.state.open_selected() {
-            self.navigate(page, window, cx);
+        if let Some(resource) = self.state.effective() {
+            self.open_resource(resource, window, cx);
         }
     }
 
@@ -146,11 +193,6 @@ impl Workbench {
 
     fn toggle_recent(&mut self, cx: &mut Context<Self>) {
         self.state.recent_open = !self.state.recent_open;
-        cx.notify();
-    }
-
-    fn refresh(&mut self, cx: &mut Context<Self>) {
-        self.state.refresh();
         cx.notify();
     }
 }
