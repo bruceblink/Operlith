@@ -29,9 +29,10 @@ impl Render for HomeView {
         let bg = palette.background;
         let card_bg = palette.surface;
         let card_hover_bg = palette.raised;
-        let window_width = f32::from(window.bounds().size.width);
+        let window_width = f32::from(window.viewport_size().width);
         let compact = window_width < 640.0;
-        let card_width = home_card_width(window_width);
+        let content_width = home_content_width_for_layout(window_width, self.sidebar_layout);
+        let card_width = home_card_width_for_content(content_width);
         // 共享密度和界面字号共同决定网格卡片尺寸，拖拽计算复用同一几何值。
         let density = crate::content_density(cx);
         let card_padding = home_card_padding_for_density(density);
@@ -71,10 +72,10 @@ impl Render for HomeView {
         let previous_slots =
             std::mem::replace(&mut self.last_rendered_slots, display_slots.clone());
         let layout_revision = cx.read_global::<ToolLayoutGlobal, _>(|state, _| state.revision);
-        let columns = grid_columns(window_width);
+        let columns = grid_columns_for_content(content_width);
         let grid_width = match self.layout {
             HomeLayout::Grid => home_grid_width(columns, card_width),
-            HomeLayout::List => home_content_width(window_width).min(TOOL_GRID_WIDTH),
+            HomeLayout::List => content_width.min(TOOL_GRID_WIDTH),
         };
         let item_count = filtered_order.len();
         let (drop_width, drop_height, drop_columns, drop_gap) = match self.layout {

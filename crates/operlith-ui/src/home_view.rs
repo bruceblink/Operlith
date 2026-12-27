@@ -21,7 +21,7 @@ use operlith_app::ToolRegistry;
 use crate::GOLDEN_RATIO;
 use crate::PointerDropdownMenu as _;
 use crate::REORDER_TRANSITION_DURATION;
-use crate::activity_bar::ActivityBar;
+use crate::activity_bar::{ActivityBar, SidebarLayout};
 use crate::tool_layout::{
     DRAGGED_ITEM_OPACITY, HomeDropLayout, ToolDrag, ToolDragGlobal, ToolDragPreview,
     ToolDragSurface, ToolDropSide, ToolLayoutGlobal, begin_tool_drag, clear_tool_drag,
@@ -90,6 +90,7 @@ enum HomeLayout {
 }
 
 pub struct HomeView {
+    sidebar_layout: SidebarLayout,
     registry: Arc<ToolRegistry>,
     scroll: ScrollHandle,
     tool_manager: Option<Entity<ToolSurfaceManager>>,
@@ -121,6 +122,7 @@ impl HomeView {
             .map(|tool| Some(tool.meta().id.clone()))
             .collect();
         Self {
+            sidebar_layout: SidebarLayout::default(),
             registry,
             scroll: ScrollHandle::new(),
             tool_manager: None,
@@ -134,6 +136,11 @@ impl HomeView {
             _system_settings_subscription: system_settings_subscription,
             _search_subscription: None,
         }
+    }
+
+    pub(crate) fn set_sidebar_layout(&mut self, layout: SidebarLayout, cx: &mut Context<Self>) {
+        self.sidebar_layout = layout;
+        cx.notify();
     }
 
     /// 首次绘制时创建搜索输入，并在内容变化后同步首页筛选状态。
@@ -197,43 +204,13 @@ impl HomeView {
     }
 }
 
+mod layout_width;
 mod render;
-
-/// 根据窗口宽度计算首页网格列数，动画偏移必须与实际换行规则一致。
-fn grid_columns(window_width: f32) -> usize {
-    let content_width = home_content_width(window_width);
-    ((content_width.max(TOOL_CARD_WIDTH) + TOOL_CARD_GAP) / (TOOL_CARD_WIDTH + TOOL_CARD_GAP))
-        .floor()
-        .clamp(1.0, MAX_GRID_COLUMNS) as usize
-}
+use layout_width::*;
 
 /// Keep the heading aligned with the actual card columns instead of an empty wide grid area.
 fn home_grid_width(columns: usize, card_width: f32) -> f32 {
     card_width * columns as f32 + TOOL_CARD_GAP * columns.saturating_sub(1) as f32
-}
-
-/// 按当前窗口断点扣除实际侧栏宽度，避免首页网格超出主内容区。
-fn home_content_width(window_width: f32) -> f32 {
-    let sidebar_width = if window_width <= crate::shell::SHELL_NARROW_BREAKPOINT {
-        0.0
-    } else {
-        crate::activity_bar::sidebar_width(window_width)
-    };
-    (window_width - sidebar_width - home_content_padding(window_width) * 2.0).max(0.0)
-}
-
-/// Use smaller edge padding on compact windows so one card still has usable width.
-fn home_content_padding(window_width: f32) -> f32 {
-    if window_width < 640.0 { 12.0 } else { 24.0 }
-}
-
-/// Shrink the single-column card only when the main pane cannot fit its desktop width.
-fn home_card_width(window_width: f32) -> f32 {
-    if grid_columns(window_width) == 1 {
-        home_content_width(window_width).min(TOOL_CARD_WIDTH)
-    } else {
-        TOOL_CARD_WIDTH
-    }
 }
 
 /// Keep the card's height proportional when a compact window shrinks its width.

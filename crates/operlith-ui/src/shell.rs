@@ -2,6 +2,7 @@
 
 mod modal_element;
 mod render;
+mod sidebar_resize;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -10,7 +11,7 @@ use gpui_kit::{AnyView, Context, Entity, FocusHandle, Subscription, Window, prel
 use operlith_app::{DataSyncGate, StaticPluginHost, ToolRegistry};
 use operlith_domain::PluginEntryDescriptor;
 
-use crate::activity_bar::{ActivityBar, NavEvent, NavTarget};
+use crate::activity_bar::{ActivityBar, NavEvent, NavTarget, SidebarLayout};
 use crate::plugin_entry_view::StandardPluginEntryView;
 use crate::tool_layout::ToolLayoutGlobal;
 
@@ -26,6 +27,8 @@ pub(crate) fn navigation_drawer_width(window_width: f32) -> f32 {
 }
 
 pub struct Shell {
+    sidebar_layout: SidebarLayout,
+    sidebar_resize: Option<sidebar_resize::SidebarResize>,
     activity_bar: Entity<ActivityBar>,
     navigation_toggle_focus: FocusHandle,
     navigation_drawer_focus: FocusHandle,
@@ -145,6 +148,8 @@ impl Shell {
         }
 
         Self {
+            sidebar_layout: SidebarLayout::default(),
+            sidebar_resize: None,
             activity_bar,
             navigation_toggle_focus,
             navigation_drawer_focus,
@@ -286,6 +291,9 @@ impl Shell {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        view.update(cx, |home, cx| {
+            home.set_sidebar_layout(self.sidebar_layout, cx)
+        });
         let subscription = cx.subscribe_in(
             &view,
             window,

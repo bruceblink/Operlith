@@ -465,3 +465,6 @@ fn compact_shortcuts_respect_sidebar_visibility(cx: &mut TestAppContext) {
 
 #[path = "shell_navigation_overflow_tests.rs"]
 mod navigation_overflow_tests;
+
+#[path = "shell_sidebar_drag_tests.rs"]
+mod sidebar_drag_tests;

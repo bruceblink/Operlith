@@ -50,20 +50,11 @@ pub enum NavEvent {
 
 /// 桌面侧栏宽度；也用于侧栏工具管理弹层的可用宽度计算。
 pub(crate) const BAR_WIDTH: f32 = 196.0;
-const COMPACT_BAR_WIDTH: f32 = 62.0;
+use sidebar_layout::COMPACT_BAR_WIDTH;
 const COMPACT_CONTENT_WIDTH: f32 = 54.0;
-const WORKBENCH_COMPACT_MAX_WIDTH: f32 = 1100.0;
 
-/// 所有工作区共用同一侧栏宽度，窄窗口使用抽屉。
-pub(crate) fn sidebar_width(viewport_width: f32) -> f32 {
-    if viewport_width <= crate::shell::SHELL_NARROW_BREAKPOINT {
-        crate::shell::navigation_drawer_width(viewport_width)
-    } else if viewport_width <= WORKBENCH_COMPACT_MAX_WIDTH {
-        COMPACT_BAR_WIDTH
-    } else {
-        BAR_WIDTH
-    }
-}
+mod sidebar_layout;
+pub(crate) use sidebar_layout::SidebarLayout;
 
 pub struct ActivityBar {
     registry: Arc<ToolRegistry>,
@@ -77,6 +68,7 @@ pub struct ActivityBar {
     _update_indicator_subscription: Subscription,
     _tool_layout_subscription: Subscription,
     _tool_drag_subscription: Subscription,
+    sidebar_layout: SidebarLayout,
 }
 
 /// 应用内更新角标状态；新版本可用时显示 1，否则隐藏。
@@ -133,7 +125,13 @@ impl ActivityBar {
             _update_indicator_subscription: update_indicator_subscription,
             _tool_layout_subscription: tool_layout_subscription,
             _tool_drag_subscription: tool_drag_subscription,
+            sidebar_layout: SidebarLayout::default(),
         }
+    }
+
+    pub(crate) fn set_sidebar_layout(&mut self, layout: SidebarLayout, cx: &mut Context<Self>) {
+        self.sidebar_layout = layout;
+        cx.notify();
     }
 
     pub fn set_selected(&mut self, target: NavTarget, cx: &mut Context<Self>) {
@@ -220,7 +218,7 @@ impl Render for ActivityBar {
             "主导航"
         };
         let short_viewport = f32::from(window.viewport_size().height) < 360.0;
-        let sidebar_width = sidebar_width(viewport_width);
+        let sidebar_width = self.sidebar_layout.width(viewport_width);
         let inline_compact = sidebar_width == COMPACT_BAR_WIDTH;
         let sidebar_content_width = if inline_compact {
             COMPACT_CONTENT_WIDTH

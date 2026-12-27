@@ -197,11 +197,17 @@ impl Render for Shell {
             ));
         }
 
-        let mut body = h_flex().flex_1().min_h_0();
+        let mut body = h_flex().relative().flex_1().min_h_0();
         if !compact {
             body = body.child(self.activity_bar.clone());
         }
         body = body.child(page_column);
+        if !compact {
+            let width = self
+                .sidebar_layout
+                .width(f32::from(window.viewport_size().width));
+            body = body.child(self.sidebar_resize_handle(width, cx));
+        }
         let viewport = window.viewport_size();
         let viewport_width = f32::from(viewport.width);
         let viewport_height = f32::from(viewport.height);
@@ -213,6 +219,12 @@ impl Render for Shell {
             .relative()
             .bg(bg_color)
             .text_color(fg_color)
+            .on_mouse_move(cx.listener(|this, event, window, cx| {
+                this.move_sidebar_resize(event, window, cx);
+            }))
+            .capture_any_mouse_up(cx.listener(|this, event, _, cx| {
+                this.end_sidebar_resize(event, cx);
+            }))
             .key_context(
                 if self.selected.is_none() && !self.settings_selected && !self.navigation_open {
                     "HomeSearch"
