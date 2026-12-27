@@ -448,7 +448,7 @@ pub(super) fn row_filter_prefix(
     muted: gpui_kit::Hsla,
     id_conversion_ready: bool,
 ) -> gpui_kit::AnyElement {
-    if id_conversion_ready {
+    let prefix = if id_conversion_ready {
         row_search_mode_button(current, result, accent).into_any_element()
     } else {
         div()
@@ -457,7 +457,18 @@ pub(super) fn row_filter_prefix(
             .text_color(muted)
             .child("WHERE")
             .into_any_element()
-    }
+    };
+    div()
+        .flex_none()
+        // 单行输入的前缀与列编辑器的文字起点保持一致。
+        .pl(px(2.0))
+        .text_left()
+        .child(
+            div()
+                .debug_selector(|| "sql-row-filter-prefix".into())
+                .child(prefix),
+        )
+        .into_any_element()
 }
 
 pub(super) fn row_search_mode_button(

@@ -181,16 +181,16 @@ impl ResultPanel {
         let column_filter_input = cx.new(|cx| {
             let mut state = EditorState::new(window, cx)
                 .line_number(false)
+                .folding(false)
                 .soft_wrap(false)
                 .searchable(false)
                 .scroll_beyond_last_line(Some(0))
-                .placeholder("过滤列（逗号分隔多列名）");
+                .placeholder("过滤列");
             state.lsp_mut().completion_provider = Some(provider);
             state
         });
-        let row_filter_input = cx.new(|cx| {
-            operlith_ui::bounded_search_input(window, cx).placeholder("条件（按 Enter 执行）")
-        });
+        let row_filter_input =
+            cx.new(|cx| operlith_ui::bounded_search_input(window, cx).placeholder("条件"));
         cx.observe(&column_filter_input, |_, _, cx| cx.notify())
             .detach();
         cx.observe(&row_filter_input, |this, _, cx| {

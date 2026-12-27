@@ -36,18 +36,34 @@ fn result_filter_fields_share_height_and_text_alignment(cx: &mut TestAppContext)
                 );
                 operlith_ui::apply_theme(mode, app);
             });
-            for (width, height) in [(360.0, 640.0), (1024.0, 768.0), (1440.0, 900.0)] {
+            for (width, height, show_editor) in [
+                (360.0, 640.0, true),
+                (1008.0, 672.0, true),
+                (1024.0, 768.0, false),
+                (1200.0, 839.0, false),
+                (1440.0, 900.0, true),
+            ] {
+                cx.update(|_, app| tab.update(app, |tab, cx| tab.set_show_editor(show_editor, cx)));
                 cx.simulate_resize(size(px(width), px(height)));
                 cx.run_until_parked();
-                let column = cx
+                let column_frame = cx
                     .debug_bounds("sql-column-filter-field")
                     .unwrap_or_else(|| panic!("列筛选框必须渲染"));
-                let row = cx
+                let row_frame = cx
                     .debug_bounds("sql-row-filter-field")
                     .unwrap_or_else(|| panic!("WHERE 筛选框必须渲染"));
-                assert_eq!(column.origin.y, row.origin.y, "两个输入框顶部一致");
-                assert_eq!(column.size.height, row.size.height, "两个输入框高度一致");
-                assert!(row.right() <= px(width), "筛选框不能溢出窄窗口");
+                assert_eq!(
+                    column_frame.origin.y, row_frame.origin.y,
+                    "两个输入框顶部一致"
+                );
+                assert_eq!(
+                    column_frame.size.height, row_frame.size.height,
+                    "两个输入框高度一致"
+                );
+                assert!(row_frame.right() <= px(width), "筛选框不能溢出窄窗口");
+                let prefix = cx
+                    .debug_bounds("sql-row-filter-prefix")
+                    .unwrap_or_else(|| panic!("WHERE 前缀必须渲染"));
                 tab.read_with(cx, |tab, app| {
                     let panel = tab.result.read(app);
                     let column = panel.column_filter_entity().read(app);
@@ -63,6 +79,17 @@ fn result_filter_fields_share_height_and_text_alignment(cx: &mut TestAppContext)
                     let row_text = row
                         .text_bounds()
                         .unwrap_or_else(|| panic!("WHERE 文字应布局"));
+                    assert!(column.line_number_width() <= px(8.0), "过滤列不预留折叠栏");
+                    let column_inset = f32::from(
+                        column_text.origin.x + column.line_number_width() - column_frame.left(),
+                    );
+                    let row_inset = f32::from(prefix.left() - row_frame.left());
+                    assert!(
+                        (column_inset - row_inset).abs() <= 1.0,
+                        "两个字段的文字从相同内边距开始：{column_inset} / {row_inset}"
+                    );
+                    assert!(f32::from(column_text.size.width) >= 3.0 * 16.0);
+                    assert!(f32::from(row_text.size.width) >= 2.0 * 16.0);
                     assert!(
                         (f32::from(column_text.origin.y) - f32::from(row_text.origin.y)).abs()
                             <= 1.0,

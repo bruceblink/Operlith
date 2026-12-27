@@ -6,8 +6,8 @@ use gpui_kit::component::{
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
-    ClickEvent, Context, InteractiveElement, IntoElement, ParentElement, Render, Styled, Window,
-    div, img, px, uniform_list,
+    ClickEvent, Context, InteractiveElement, IntoElement, ParentElement, Render,
+    StatefulInteractiveElement as _, Styled, Window, div, img, px, uniform_list,
 };
 use operlith_domain::entities::DriverKind;
 use operlith_ui::PointerDropdownMenu as _;
@@ -228,12 +228,18 @@ impl Render for TableTreePanel {
             .gap(px(8.0))
             .child(
                 div()
+                    .id("table-tree-search")
                     .debug_selector(|| "table-tree-search".into())
                     .flex_1()
                     .min_w_0()
+                    .tooltip(|window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new("搜索 Schema 和表")
+                            .build(window, cx)
+                    })
                     .child(
                         operlith_ui::cleanable_input(&self.search, "table-search-clear", false, cx)
                             .small()
+                            .text_left()
                             .prefix(Icon::new(IconName::Search).small().text_color(muted_fg)),
                     ),
             )

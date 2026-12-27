@@ -379,6 +379,19 @@ fn table_tree_toolbar_wraps_inside_sidebar_widths(cx: &mut TestAppContext) {
                 (*label, bounds)
             })
             .collect::<Vec<_>>();
+        if width >= 280.0 {
+            let search_text = panel.read_with(cx, |panel, app| {
+                panel
+                    .search
+                    .read(app)
+                    .text_bounds()
+                    .expect("搜索文字区域应布局")
+            });
+            assert!(
+                search_text.size.width >= px(4.0 * 16.0),
+                "搜索对象提示需要完整的文字区域：{search_text:?}"
+            );
+        }
         for (index, (left_name, left)) in bounds.iter().enumerate() {
             for (right_name, right) in bounds.iter().skip(index + 1) {
                 assert_non_overlapping(left_name, *left, right_name, *right);

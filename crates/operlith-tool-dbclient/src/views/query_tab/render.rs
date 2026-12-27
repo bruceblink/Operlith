@@ -282,14 +282,22 @@ impl Render for QueryTab {
                             .debug_selector(|| "sql-result-filter-group".into())
                             .flex_1()
                             // 保留两组筛选输入的可用宽度；空间不足时让后续操作换到下一行。
-                            .min_w(px(220.0))
+                            .min_w(px(304.0))
                             .items_center()
                             .gap_2()
                             .child(
                                 div()
+                                    .id("sql-column-filter-field")
                                     .debug_selector(|| "sql-column-filter-field".into())
                                     .flex_1()
                                     .min_w_0()
+                                    .text_left()
+                                    .tooltip(|window, cx| {
+                                        gpui_kit::component::tooltip::Tooltip::new(
+                                            "过滤列，多个列名用逗号分隔",
+                                        )
+                                        .build(window, cx)
+                                    })
                                     .on_action(
                                         move |action: &gpui_kit::component::input::MoveUp,
                                               window,
@@ -330,10 +338,18 @@ impl Render for QueryTab {
                                         &row_input.focus_handle(cx),
                                         cx,
                                     )
+                                    .text_left()
+                                    .tooltip(|window, cx| {
+                                        gpui_kit::component::tooltip::Tooltip::new(
+                                            "输入条件后按 Enter 执行",
+                                        )
+                                        .build(window, cx)
+                                    })
                                     .child(
                                         Input::new(&row_input)
                                             .h_full()
                                             .min_w_0()
+                                            .text_left()
                                             .appearance(false)
                                             .bordered(false)
                                             .focus_bordered(false)

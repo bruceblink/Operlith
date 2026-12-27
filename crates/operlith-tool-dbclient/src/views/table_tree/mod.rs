@@ -210,7 +210,7 @@ impl TableTreePanel {
     ) -> Self {
         let search = cx.new(|cx| {
             operlith_ui::bounded_search_input(window, cx)
-                .placeholder("搜索 schema / table")
+                .placeholder("搜索对象")
                 .clean_on_escape()
         });
         let subs = vec![
