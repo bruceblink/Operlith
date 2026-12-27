@@ -10,7 +10,7 @@ use async_channel::{TrySendError, bounded};
 use gpui_kit::base::{Scrollbar, ScrollbarMode, Table, TableCell, TableRow};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
-    button::{ButtonCustomVariant, ButtonVariants as _},
+    button::ButtonVariants as _,
     h_flex,
     input::{Input, InputState},
     notification::Notification,
@@ -36,6 +36,10 @@ use operlith_domain::{
     error::Result,
     traits::{ContainerLogSink, ContainerLogSinkResult},
 };
+
+#[path = "resource_navigation.rs"]
+mod resource_navigation;
+use resource_navigation::{compact_resource_button, resource_button};
 
 const RESOURCE_PAGE_SIZE: usize = 100;
 const CONTAINER_LOG_CHANNEL_CAPACITY: usize = 128;
@@ -1402,6 +1406,7 @@ impl Render for ContainerView {
         };
 
         let header = operlith_ui::workbench_header(cx)
+            .when(!compact, |header| header.px_0())
             .flex_col()
             .items_stretch()
             .id("container-header")
@@ -1512,9 +1517,10 @@ impl Render for ContainerView {
             .h_full()
             .min_h_0()
             .flex_none()
-            .gap(px(4.0))
+            .gap(px(2.0))
             .p(px(10.0))
-            .border_r_1()
+            .border_1()
+            .rounded(theme.radius)
             .border_color(palette.border)
             .overflow_y_scrollbar()
             .children(
@@ -1563,6 +1569,11 @@ impl Render for ContainerView {
             .text_size(px(14.0))
             .bg(palette.background)
             .text_color(palette.text)
+            .when(!compact, |view| {
+                view.px(px(operlith_ui::workbench::WORKBENCH_PAGE_INSET))
+                    .pb(px(operlith_ui::workbench::WORKBENCH_PAGE_BOTTOM))
+                    .gap(px(14.0))
+            })
             .child(header)
             .child(body)
     }
@@ -2939,60 +2950,6 @@ fn platform_button(
         .into_any_element()
 }
 
-fn resource_button(
-    section: ContainerSection,
-    selected: ContainerSection,
-    cx: &mut Context<ContainerView>,
-) -> AnyElement {
-    resource_button_with_width(section, selected, true, cx)
-}
-
-fn compact_resource_button(
-    section: ContainerSection,
-    selected: ContainerSection,
-    cx: &mut Context<ContainerView>,
-) -> AnyElement {
-    resource_button_with_width(section, selected, false, cx)
-}
-
-fn resource_button_with_width(
-    section: ContainerSection,
-    selected: ContainerSection,
-    full_width: bool,
-    cx: &mut Context<ContainerView>,
-) -> AnyElement {
-    let palette = operlith_ui::pulse_ui::pulse_palette(cx);
-    let id = match section {
-        ContainerSection::Overview => "container-resource-overview",
-        ContainerSection::Containers => "container-resource-containers",
-        ContainerSection::Images => "container-resource-images",
-        ContainerSection::Networks => "container-resource-networks",
-        ContainerSection::Volumes => "container-resource-volumes",
-        ContainerSection::Logs => "container-resource-logs",
-        ContainerSection::Registry => "container-resource-registry",
-    };
-    let mut button = operlith_ui::clickable_button(id)
-        .custom(
-            ButtonCustomVariant::new(cx)
-                .hover(palette.raised)
-                .active(palette.selected),
-        )
-        .small()
-        .flex_none()
-        .justify_start()
-        .debug_selector(move || id.into())
-        .icon(section.icon())
-        .label(section.label())
-        .selected(section == selected)
-        .when(section == selected, |button| button.bg(palette.selected));
-    if full_width {
-        button = button.w_full();
-    }
-    button
-        .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.select_section(section, cx)))
-        .into_any_element()
-}
-
 fn resource_table_row(
     kind: &'static str,
     columns: &'static [ResourceTableColumn],
@@ -3581,6 +3538,10 @@ fn format_bytes(value: Option<i64>) -> String {
         format!("{} B", value.max(0))
     }
 }
+
+#[cfg(test)]
+#[path = "resource_navigation_tests.rs"]
+mod resource_navigation_tests;
 
 #[cfg(test)]
 #[path = "view_tests.rs"]

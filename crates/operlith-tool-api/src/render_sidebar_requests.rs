@@ -37,6 +37,7 @@ pub(super) fn render(
             let request = request.clone();
             let selected = current_request_id.as_ref() == Some(&request.id);
             let selector = format!("api-request-item-{visible_request_count}");
+            let label_selector = format!("{selector}-label");
             let label = match &request.request {
                 ApiRequestSpec::Http(spec) => format!("{} · {}", spec.method, request.name),
                 ApiRequestSpec::Grpc(_) => format!("gRPC · {}", request.name),
@@ -49,7 +50,15 @@ pub(super) fn render(
                     .justify_start()
                     .truncate()
                     .xsmall()
-                    .label(label)
+                    .accessibility_label(label.clone())
+                    .child(
+                        operlith_ui::workbench::workbench_navigation_label(
+                            label,
+                            None,
+                            label_selector,
+                        )
+                        .w_full(),
+                    )
                     .on_click(cx.listener(move |view, _: &ClickEvent, window, cx| {
                         view.close_collection_dialog(window, cx);
                         context::apply_request_to_view(view, &request, window, cx);
@@ -193,6 +202,10 @@ fn count_matching_requests(workspace: &ApiWorkspace, query: &str) -> usize {
         .filter(|(collection_name, request)| request_matches_query(collection_name, request, query))
         .count()
 }
+
+#[cfg(test)]
+#[path = "render_sidebar_alignment_tests.rs"]
+mod alignment_tests;
 
 #[cfg(test)]
 mod tests {

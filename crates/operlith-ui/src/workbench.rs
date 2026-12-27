@@ -4,6 +4,10 @@
 //! 数据状态、滚动内容和工具栏动作。把边界集中在这里可以避免数据库、API
 //! 和 Kafka 工作区各自发明不一致的侧栏宽度和紧凑断点。
 
+#[path = "workbench/navigation.rs"]
+mod navigation;
+pub use navigation::workbench_navigation_label;
+
 /// 左侧对象导航器的可见宽度下限；低于此宽度时整个导航器收缩为紧凑入口。
 pub const WORKBENCH_NAV_MIN_WIDTH: f32 = 240.0;
 /// 桌面窗口的默认对象导航器宽度，允许用户通过分隔条继续调整。
