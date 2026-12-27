@@ -3,8 +3,8 @@ use gpui_kit::component::{
     clipboard::Clipboard, h_flex, v_flex,
 };
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, IntoElement, ParentElement, SharedString, Styled, div,
-    prelude::*, px,
+    AnyElement, ClickEvent, Context, InteractiveElement as _, IntoElement, ParentElement,
+    SharedString, Styled, div, prelude::*, px,
 };
 
 use super::helpers::{FileTabSource, GitStatusColors, GroupKind};
@@ -282,6 +282,7 @@ impl VcsView {
         border: gpui_kit::Hsla,
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let full_path = SharedString::from(path.to_string());
         // 当前 driver 只支持 HEAD blame；commit 历史 diff 禁用，避免把当前作者冒充历史作者。
         let blame_btn = operlith_ui::clickable_button("vcs-diff-blame-toggle")
             .ghost()
@@ -369,6 +370,7 @@ impl VcsView {
             )
             .child(
                 div()
+                    .id("vcs-diff-full-path")
                     .flex_1()
                     .min_w_0()
                     .text_sm()
@@ -376,6 +378,10 @@ impl VcsView {
                     .font_family(mono)
                     .overflow_hidden()
                     .text_ellipsis()
+                    .tooltip(move |window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(full_path.clone())
+                            .build(window, cx)
+                    })
                     .child(path.to_string()),
             )
             .when(self.loading_blame, |row| {

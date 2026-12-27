@@ -104,6 +104,12 @@ impl VcsView {
                         }
                         // tabs 对齐：同文件两组 tab 缓存一并失效；变更全回滚则关 tab；active 自动重拉
                         this.sync_changes_tabs_with_status(cx);
+                        let target = super::path_feedback::feedback_path(&path_for_log);
+                        let message = match kind {
+                            GroupKind::Staged => format!("已取消暂存 {target} 的改动片段"),
+                            _ => format!("已丢弃 {target} 的改动片段"),
+                        };
+                        this.notify_success(message, cx);
                     }
                     Err(e) => {
                         error!(
@@ -120,7 +126,7 @@ impl VcsView {
                             GroupKind::Unstaged => "回滚 hunk 到 index",
                             _ => "回滚 hunk",
                         };
-                        this.error = Some(format!("{action} 失败：{e}"));
+                        this.error = Some(format!("{path_for_log} 的{action}失败：{e}"));
                     }
                 }
                 cx.notify();
@@ -182,6 +188,8 @@ impl VcsView {
                             "hunk stage completed"
                         );
                         this.sync_changes_tabs_with_status(cx);
+                        let target = super::path_feedback::feedback_path(&path_for_log);
+                        this.notify_success(format!("已暂存 {target} 的改动片段"), cx);
                     }
                     Err(e) => {
                         error!(
@@ -192,7 +200,7 @@ impl VcsView {
                             error = %e,
                             "hunk stage failed"
                         );
-                        this.error = Some(format!("暂存 hunk 失败：{e}"));
+                        this.error = Some(format!("{path_for_log} 的改动片段暂存失败：{e}"));
                         this.sync_changes_tabs_with_status(cx);
                     }
                 }

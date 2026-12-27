@@ -33,7 +33,7 @@ impl VcsView {
                         .child(
                             operlith_ui::pulse_ui::pulse_status_notice(
                                 operlith_ui::pulse_ui::PulseStatus::Failed,
-                                err.clone(),
+                                super::path_feedback::compact_operation_error(err),
                                 cx,
                             )
                             .border_0()
@@ -211,7 +211,21 @@ impl VcsView {
                     div()
                         .text_xs()
                         .text_color(muted_fg)
-                        .child("尝试修改关键字或清空搜索"),
+                        .child("修改关键字，或清空搜索查看所有仓库。"),
+                )
+                .child(
+                    operlith_ui::clickable_button("vcs-repo-search-empty-clear")
+                        .debug_selector(|| "vcs-repo-search-empty-clear".into())
+                        .ghost()
+                        .small()
+                        .label("清空搜索")
+                        .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                            this.repo_search_input.update(cx, |state, cx| {
+                                state.set_value("", window, cx);
+                                state.focus(window, cx);
+                            });
+                            cx.notify();
+                        })),
                 )
                 .into_any_element()
         } else {

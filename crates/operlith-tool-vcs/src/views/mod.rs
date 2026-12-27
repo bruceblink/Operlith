@@ -15,6 +15,7 @@ pub mod history_panel;
 mod history_retention;
 pub mod ide_layout;
 mod latest_write;
+mod path_feedback;
 pub mod pf_content;
 pub mod project_files;
 pub mod rebase_plan;

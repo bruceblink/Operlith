@@ -2,6 +2,43 @@ use super::super::{add_vcs_window, inject_diff_session, mock_repo};
 use gpui_kit::{Bounds, Pixels, TestAppContext, px, size};
 use std::rc::Rc;
 
+/// 清空无结果的仓库筛选后恢复列表，并允许继续输入。
+#[gpui_kit::test]
+fn empty_search_can_restore_repositories_and_search_focus(cx: &mut TestAppContext) {
+    let (view, cx) = add_vcs_window(cx);
+    view.update(cx, |view, cx| {
+        view.recent_repos = Rc::new(vec![mock_repo()]);
+        cx.notify();
+    });
+    cx.run_until_parked();
+    view.update_in(cx, |view, window, cx| {
+        view.repo_search_input.update(cx, |state, cx| {
+            state.set_value("missing-repository", window, cx)
+        });
+    });
+    cx.run_until_parked();
+
+    let clear = cx
+        .debug_bounds("vcs-repo-search-empty-clear")
+        .expect("无匹配时应提供清空搜索的操作");
+    cx.simulate_click(clear.center(), gpui_kit::Modifiers::default());
+    cx.run_until_parked();
+    assert!(view.read_with(cx, |view, cx| {
+        view.repo_search_input.read(cx).value().is_empty()
+    }));
+    cx.simulate_input("repo");
+    cx.run_until_parked();
+    assert_eq!(
+        view.read_with(cx, |view, cx| view
+            .repo_search_input
+            .read(cx)
+            .value()
+            .to_string()),
+        "repo",
+        "清空后焦点应返回仓库搜索框"
+    );
+}
+
 fn assert_inside(parent: &Bounds<Pixels>, child: &Bounds<Pixels>, label: &str) {
     assert!(
         child.origin.x >= parent.origin.x

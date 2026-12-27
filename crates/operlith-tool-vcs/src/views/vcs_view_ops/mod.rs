@@ -18,6 +18,26 @@ fn history_page_has_more(fetched: usize, added_count: usize, limit_reached: bool
     fetched >= HISTORY_PAGE_SIZE && !limit_reached && added_count > 0
 }
 
+fn file_operation_target(paths: &[String]) -> String {
+    if let [path] = paths {
+        path.clone()
+    } else {
+        format!("{} 个文件", paths.len())
+    }
+}
+
+fn file_operation_completed(op: FileOp, paths: &[String]) -> String {
+    let target = match paths {
+        [path] => super::path_feedback::feedback_path(path),
+        _ => file_operation_target(paths),
+    };
+    match op {
+        FileOp::Stage => format!("已暂存 {target}"),
+        FileOp::Unstage => format!("已取消暂存 {target}"),
+        FileOp::Discard => format!("已丢弃 {target} 的改动"),
+    }
+}
+
 impl VcsView {
     pub(in crate::views) fn run_branch_op(&mut self, op: BranchOp, cx: &mut Context<Self>) {
         if let Some(operation) = self.status.as_ref().and_then(|status| status.operation) {
@@ -555,14 +575,7 @@ impl VcsView {
                         }
                         // 文件组别迁移后同步标签。
                         this.sync_changes_tabs_with_status(cx);
-                        if matches!(op, FileOp::Discard) {
-                            let target = if paths.len() == 1 {
-                                paths[0].clone()
-                            } else {
-                                format!("{} 个文件", paths.len())
-                            };
-                            this.notify_success(format!("已丢弃 {target} 的改动"), cx);
-                        }
+                        this.notify_success(file_operation_completed(op, &paths), cx);
                     }
                     Err(e) => {
                         let action = match op {
@@ -570,7 +583,10 @@ impl VcsView {
                             FileOp::Unstage => "取消暂存",
                             FileOp::Discard => "丢弃改动",
                         };
-                        this.error = Some(format!("{action}失败：{e}"));
+                        this.error = Some(format!(
+                            "{} 的{action}失败：{e}",
+                            file_operation_target(&paths)
+                        ));
                     }
                 }
                 cx.notify();
@@ -581,19 +597,4 @@ impl VcsView {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{HISTORY_PAGE_SIZE, history_page_has_more, next_history_skip};
-
-    #[test]
-    fn next_skip_uses_returned_page_position_not_retained_row_count() {
-        assert_eq!(next_history_skip(1_000, 1_000), 2_000);
-        assert_eq!(next_history_skip(usize::MAX, 1), usize::MAX);
-    }
-
-    #[test]
-    fn duplicate_only_page_stops_without_claiming_the_cache_limit() {
-        assert!(!history_page_has_more(HISTORY_PAGE_SIZE, 0, false));
-        assert!(history_page_has_more(HISTORY_PAGE_SIZE, 1, false));
-        assert!(!history_page_has_more(HISTORY_PAGE_SIZE, 1, true));
-    }
-}
+mod tests;
