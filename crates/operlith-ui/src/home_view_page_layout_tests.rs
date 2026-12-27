@@ -20,10 +20,16 @@ fn home_heading_uses_workbench_page_inset(cx: &mut TestAppContext) {
         if let (Some(page), Some(heading), Some(toolbar), Some(grid)) =
             (page, heading, toolbar, grid)
         {
-            assert_eq!(
-                heading.left() - page.left(),
-                px(WORKBENCH_PAGE_INSET),
+            assert!(
+                heading.left() - page.left() >= px(WORKBENCH_PAGE_INSET),
                 "{width}"
+            );
+            assert!(
+                (f32::from(heading.left() - page.left())
+                    - f32::from(page.right() - heading.right()))
+                .abs()
+                    <= 1.0,
+                "标题应在工作区内居中，{width}"
             );
             assert_eq!(
                 heading.top() - page.top(),

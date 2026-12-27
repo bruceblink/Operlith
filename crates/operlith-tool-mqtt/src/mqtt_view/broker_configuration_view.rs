@@ -111,7 +111,6 @@ impl MqttView {
         let narrow = window.viewport_size().width < px(760.0);
         let mut body = v_flex()
             .w_full()
-            .max_w(px(980.0))
             .gap(px(12.0))
             .child(section_heading(
                 "Mosquitto 管理",

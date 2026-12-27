@@ -536,7 +536,6 @@ impl MqttView {
         let mut body = v_flex()
             .w_full()
             .min_w_0()
-            .max_w(px(920.0))
             .gap(px(14.0))
             .child(section_heading(
                 "本地 MQTT Broker",

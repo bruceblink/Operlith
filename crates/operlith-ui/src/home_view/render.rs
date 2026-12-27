@@ -43,8 +43,7 @@ impl Render for HomeView {
             (card_height - 2.0 * card_padding - 2.0 - f32::from(theme.font_size) * 1.25 - 8.0)
                 .max(0.0);
 
-        let mut accent_border = accent;
-        accent_border.a = 0.55;
+        let card_hover_border = theme.input.opacity(0.65);
 
         let tools = self.registry.home_list();
         let has_tools = !tools.is_empty();
@@ -73,10 +72,7 @@ impl Render for HomeView {
             std::mem::replace(&mut self.last_rendered_slots, display_slots.clone());
         let layout_revision = cx.read_global::<ToolLayoutGlobal, _>(|state, _| state.revision);
         let columns = grid_columns_for_content(content_width);
-        let grid_width = match self.layout {
-            HomeLayout::Grid => home_grid_width(columns, card_width),
-            HomeLayout::List => content_width.min(TOOL_GRID_WIDTH),
-        };
+        let grid_width = content_width;
         let item_count = filtered_order.len();
         let (drop_width, drop_height, drop_columns, drop_gap) = match self.layout {
             HomeLayout::Grid => (card_width, card_height, columns, TOOL_CARD_GAP),
@@ -130,7 +126,7 @@ impl Render for HomeView {
                 card_bg
             };
             let card_border = if is_dragged {
-                accent.opacity(0.78)
+                accent.opacity(0.65)
             } else {
                 border.opacity(0.65)
             };
@@ -142,7 +138,7 @@ impl Render for HomeView {
                 .whitespace_nowrap()
                 .text_ellipsis()
                 .text_sm()
-                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                .font_weight(gpui_kit::FontWeight::MEDIUM)
                 .text_color(fg)
                 .child(name);
             let description = div()
@@ -152,6 +148,12 @@ impl Render for HomeView {
                 .whitespace_normal()
                 .text_xs()
                 .line_height(gpui_kit::rems(1.35))
+                // 完整说明仍可通过提示和辅助名称读取。
+                .line_clamp(if self.layout == HomeLayout::Grid {
+                    2
+                } else {
+                    1
+                })
                 .text_color(muted_fg)
                 .child(description);
             let description = if density.is_compact() && self.layout == HomeLayout::Grid {
@@ -159,6 +161,7 @@ impl Render for HomeView {
             } else {
                 description
             };
+            let glyph_selector = format!("home-tool-icon-glyph-{id}");
             let icon = h_flex()
                 .id(icon_selector)
                 .debug_selector(move || debug_icon_selector.clone())
@@ -166,8 +169,17 @@ impl Render for HomeView {
                 .flex_none()
                 .items_center()
                 .justify_center()
-                .text_color(accent)
-                .child(icon);
+                .rounded(px(5.0))
+                .bg(theme.muted)
+                .text_color(muted_fg)
+                .child(
+                    h_flex()
+                        .debug_selector(move || glyph_selector.clone())
+                        .size(px(16.0))
+                        .items_center()
+                        .justify_center()
+                        .child(icon),
+                );
             let content = match self.layout {
                 HomeLayout::Grid => v_flex()
                     .w_full()
@@ -205,13 +217,17 @@ impl Render for HomeView {
             };
             let mut card = match self.layout {
                 HomeLayout::Grid => v_flex()
-                    .w(px(card_width))
-                    .h(px(card_height))
+                    .w_full()
+                    .min_w_0()
+                    .min_h_0()
+                    .when(density.is_compact(), |card| card.h(px(card_height)))
+                    .when(!density.is_compact(), |card| {
+                        card.aspect_ratio(GOLDEN_RATIO)
+                    })
                     .p(px(card_padding))
                     .gap(px(8.0))
                     .border_1()
-                    .rounded(px(6.0))
-                    .shadow_sm(),
+                    .rounded(px(6.0)),
                 HomeLayout::List => h_flex()
                     .w_full()
                     .h(px(HOME_LIST_ROW_HEIGHT))
@@ -237,11 +253,7 @@ impl Render for HomeView {
             .tooltip(move |window, cx| {
                 gpui_kit::component::tooltip::Tooltip::new(tooltip.clone()).build(window, cx)
             })
-            .hover(move |this| {
-                this.border_color(accent_border)
-                    .bg(card_hover_bg)
-                    .shadow_md()
-            })
+            .hover(move |this| this.border_color(card_hover_border).bg(card_hover_bg))
             .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                 cx.emit(HomeEvent::OpenTool(id_for_click.clone()));
             }))
@@ -268,11 +280,11 @@ impl Render for HomeView {
                             .absolute()
                             .top(px(8.0))
                             .right(px(8.0))
-                            .child(tool_drag_handle(accent.opacity(0.65)))
+                            .child(tool_drag_handle(muted_fg.opacity(0.55)))
                             .into_any_element(),
                         HomeLayout::List => div()
                             .flex_none()
-                            .child(tool_drag_handle(accent.opacity(0.65)))
+                            .child(tool_drag_handle(muted_fg.opacity(0.55)))
                             .into_any_element(),
                     });
             }
@@ -306,17 +318,14 @@ impl Render for HomeView {
         let mut tool_grid = div()
             .id("home-tool-grid")
             .debug_selector(|| "home-tool-grid".into())
-            .w(px(grid_width))
-            .max_w(px(TOOL_GRID_WIDTH))
-            .flex()
+            .w_full()
             .relative();
         tool_grid = match self.layout {
             HomeLayout::Grid => tool_grid
-                .flex_row()
-                .flex_wrap()
-                .justify_start()
+                .grid()
+                .grid_cols(columns as u16)
                 .gap(px(TOOL_CARD_GAP)),
-            HomeLayout::List => tool_grid.flex_col().gap(px(0.0)),
+            HomeLayout::List => tool_grid.flex().flex_col().gap(px(0.0)),
         }
         .children(cards);
         if can_reorder {
@@ -378,6 +387,7 @@ impl Render for HomeView {
                 div()
                     .id("home-tool-drop-end")
                     .w_full()
+                    .col_span_full()
                     .h(px(10.0))
                     .flex_none()
                     .on_mouse_move(cx.listener(move |_, _, _, cx| {
@@ -394,106 +404,7 @@ impl Render for HomeView {
             );
         }
 
-        let category_view = cx.entity();
-        let selected_category = self.category;
-        let category_button = crate::clickable_button("home-category")
-            .debug_selector(|| "home-category".into())
-            .outline()
-            .small()
-            .label(selected_category.label())
-            .dropdown_caret(true)
-            .accessibility_label(format!("工具分类：{}", selected_category.label()))
-            .pointer_dropdown_menu(move |mut menu, _, _| {
-                for category in HomeToolCategory::ALL {
-                    let view = category_view.clone();
-                    menu = menu.item(
-                        // 标准菜单项会把显示文本作为辅助名称暴露给读屏工具。
-                        PopupMenuItem::new(category.label())
-                            .checked(category == selected_category)
-                            .on_click(move |_, _, app| {
-                                view.update(app, |this, cx| {
-                                    this.category = category;
-                                    this.last_rendered_slots.clear();
-                                    cx.notify();
-                                });
-                            }),
-                    );
-                }
-                menu
-            });
-        let grid_view = cx.entity();
-        // 选中按钮使用共享 muted 中性色，避免把布局状态绘制成强调色蓝底。
-        let neutral_selected_bg = theme.muted;
-        let selected_fg = theme.foreground;
-        let grid_toggle = div()
-            .id("home-layout-grid")
-            .debug_selector(|| "home-layout-grid".into())
-            .child(
-                Toggle::new("home-layout-grid-toggle")
-                    .icon(Icon::new(gpui_kit::assets::IconName::LayoutGrid))
-                    .checked(self.layout == HomeLayout::Grid)
-                    .when(self.layout == HomeLayout::Grid, |toggle| {
-                        toggle.bg(neutral_selected_bg).text_color(selected_fg)
-                    })
-                    .tooltip("网格视图")
-                    .on_click(move |_, _, app| {
-                        grid_view.update(app, |this, cx| {
-                            this.layout = HomeLayout::Grid;
-                            this.last_rendered_slots.clear();
-                            cx.notify();
-                        });
-                    }),
-            );
-        let list_view = cx.entity();
-        let list_toggle = div()
-            .id("home-layout-list")
-            .debug_selector(|| "home-layout-list".into())
-            .child(
-                Toggle::new("home-layout-list-toggle")
-                    .icon(Icon::new(gpui_kit::assets::IconName::List))
-                    .checked(self.layout == HomeLayout::List)
-                    .when(self.layout == HomeLayout::List, |toggle| {
-                        toggle.bg(neutral_selected_bg).text_color(selected_fg)
-                    })
-                    .tooltip("列表视图")
-                    .on_click(move |_, _, app| {
-                        list_view.update(app, |this, cx| {
-                            this.layout = HomeLayout::List;
-                            this.last_rendered_slots.clear();
-                            cx.notify();
-                        });
-                    }),
-            );
-        let search_input = crate::cleanable_input(&search, "home-search-clear", false, cx)
-            .small()
-            .prefix(Icon::new(IconName::Search).small().text_color(muted_fg));
-        let toolbar = h_flex()
-            .id("home-toolbar")
-            .debug_selector(|| "home-toolbar".into())
-            .w(px(grid_width))
-            .min_w_0()
-            .flex_wrap()
-            .items_center()
-            .gap(px(8.0))
-            .child(
-                div()
-                    .id("home-search")
-                    .debug_selector(|| "home-search".into())
-                    .aria_label("搜索工具")
-                    .flex_1()
-                    .min_w(px(180.0))
-                    .child(search_input),
-            )
-            .child(category_button)
-            .child(
-                h_flex()
-                    .id("home-layout-control")
-                    .debug_selector(|| "home-layout-control".into())
-                    .items_center()
-                    .gap(px(2.0))
-                    .child(grid_toggle)
-                    .child(list_toggle),
-            );
+        let toolbar = toolbar::home_toolbar(self.layout, self.category, &search, cx);
         let filtered_count = filtered_tools.len();
         let filter_empty = filtering && filtered_count == 0;
         let clear_view = cx.entity();
@@ -514,12 +425,12 @@ impl Render for HomeView {
             .overflow_y_scroll()
             .track_scroll(&self.scroll)
             .vertical_scrollbar(&self.scroll)
-            .items_start()
+            .items_center()
             .on_mouse_up(MouseButton::Left, |_, _, cx| clear_tool_drag(cx))
             .child(
                 v_flex()
                     .w_full()
-                    .max_w(px(TOOL_GRID_WIDTH + home_content_padding(window_width) * 2.0))
+                    .max_w(px(content_width + home_content_padding(window_width) * 2.0))
                     .px(px(home_content_padding(window_width)))
                     .pt(px(if compact { home_content_padding(window_width) } else { crate::workbench::WORKBENCH_PAGE_TOP }))
                     .pb(px(crate::workbench::WORKBENCH_PAGE_BOTTOM))
@@ -531,14 +442,14 @@ impl Render for HomeView {
                             .min_w_0()
                             .items_start()
                             .gap(px(crate::workbench::WORKBENCH_PAGE_GAP))
-                            .child(render_home_header(tools.len(), tool_manager, grid_width, cx))
+                            .child(render_home_header(tools.len(), tool_manager, cx))
                             .child(toolbar),
                     )
                     .child(
                         h_flex()
                             .id("home-tool-count")
                             .debug_selector(|| "home-tool-count".into())
-                            .w(px(grid_width))
+                            .w_full()
                             .justify_between()
                             .items_center()
                             .child(div().text_sm().child(if filtering { "筛选结果" } else { "全部工具" }))
@@ -554,7 +465,7 @@ impl Render for HomeView {
                             v_flex()
                                 .id("home-filter-empty")
                                 .debug_selector(|| "home-filter-empty".into())
-                                .w(px(grid_width))
+                                .w_full()
                                 .items_center()
                                 .gap(px(8.0))
                                 .p(px(24.0))
@@ -575,7 +486,7 @@ impl Render for HomeView {
                             div()
                                 .id("home-filter-sort-hint")
                                 .debug_selector(|| "home-filter-sort-hint".into())
-                                .w(px(grid_width))
+                                .w_full()
                                 .text_xs()
                                 .text_color(muted_fg)
                                 .child("筛选期间暂停排序；清除筛选后可拖拽排序。"),

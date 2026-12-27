@@ -63,7 +63,7 @@ impl MqttView {
         } else {
             div().text_sm().text_color(theme.muted_foreground).child("尚未读取 Broker 状态；标准 MQTT 不提供完整 Topic 目录，驱动会明确标记数据是否完整。").into_any_element()
         };
-        let mut body = v_flex().w_full().max_w(px(920.0)).gap(px(14.0));
+        let mut body = v_flex().w_full().min_w_0().gap(px(14.0));
         body = body
             .child(section_heading(
                 "传输能力",
@@ -150,7 +150,6 @@ impl MqttView {
         let body = v_flex()
             .w_full()
             .min_w_0()
-            .max_w(px(920.0))
             .gap(px(12.0))
             .child(section_heading(
                 "发布消息",
@@ -394,7 +393,6 @@ impl MqttView {
         let mut body = v_flex()
             .w_full()
             .min_w_0()
-            .max_w(px(920.0))
             .gap(px(12.0))
             .child(section_heading(
                 "订阅消息",

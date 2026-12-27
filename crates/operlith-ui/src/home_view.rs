@@ -40,9 +40,8 @@ pub enum HomeEvent {
 
 const TOOL_CARD_WIDTH: f32 = 220.0;
 const TOOL_CARD_GAP: f32 = 16.0;
-const MAX_GRID_COLUMNS: f32 = 8.0;
-const TOOL_GRID_WIDTH: f32 =
-    TOOL_CARD_WIDTH * MAX_GRID_COLUMNS + TOOL_CARD_GAP * (MAX_GRID_COLUMNS - 1.0);
+/// 宽屏首页内容列的最大宽度，左右空间由工作区平均分配。
+const HOME_CONTENT_MAX_WIDTH: f32 = 1264.0;
 /// 列表视图使用固定 64px 行高，不随全局卡片密度变化。
 const HOME_LIST_ROW_HEIGHT: f32 = 64.0;
 /// 标准和紧凑网格卡片的内边距。
@@ -206,12 +205,8 @@ impl HomeView {
 
 mod layout_width;
 mod render;
+mod toolbar;
 use layout_width::*;
-
-/// Keep the heading aligned with the actual card columns instead of an empty wide grid area.
-fn home_grid_width(columns: usize, card_width: f32) -> f32 {
-    card_width * columns as f32 + TOOL_CARD_GAP * columns.saturating_sub(1) as f32
-}
 
 /// Keep the card's height proportional when a compact window shrinks its width.
 fn home_card_height(card_width: f32) -> f32 {
@@ -321,13 +316,12 @@ fn tool_matches_home_filter(
 fn render_home_header(
     tool_count: usize,
     tool_manager: Entity<ToolSurfaceManager>,
-    grid_width: f32,
     cx: &gpui_kit::App,
 ) -> impl IntoElement {
     h_flex()
         .id("home-logo")
         .debug_selector(|| "home-logo".into())
-        .w(px(grid_width))
+        .w_full()
         .min_w_0()
         .items_center()
         .justify_between()
@@ -425,8 +419,8 @@ mod tests {
             (1101.0, 3),
             (1200.0, 4),
             (1440.0, 5),
-            (1689.0, 6),
-            (2560.0, 8),
+            (1689.0, 5),
+            (2560.0, 5),
         ] {
             assert_eq!(
                 grid_columns(window_width),

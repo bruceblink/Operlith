@@ -1608,11 +1608,14 @@ impl ContainerView {
             .flex_1()
             .min_w_0()
             .min_h_0()
-            .p(px(16.0))
+            // 工作台已提供右侧边距，正文仅在资源导航旁留出间距。
+            .pl(px(16.0))
             .gap(px(12.0));
         let loading = self.loading || self.registry_loading;
         content = content.child(
             operlith_ui::responsive_toolbar()
+                .id("container-section-heading")
+                .debug_selector(|| "container-section-heading".into())
                 .items_center()
                 .child(
                     operlith_ui::pulse_ui::pulse_display_heading(self.section.label(), 20.0, cx)
@@ -3594,3 +3597,7 @@ mod endpoint_tests;
 #[cfg(test)]
 #[path = "view_context_tests.rs"]
 mod context_tests;
+
+#[cfg(test)]
+#[path = "workbench_width_tests.rs"]
+mod workbench_width_tests;

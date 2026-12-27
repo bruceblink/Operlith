@@ -79,7 +79,7 @@ fn engine_capacity_cards_stay_inside_supported_window_widths(cx: &mut TestAppCon
         cx.notify();
     });
 
-    for width in [360.0, 1024.0, 1440.0] {
+    for width in [360.0, 812.0, 946.0, 1008.0, 1024.0, 1440.0] {
         visual_cx.simulate_resize(size(px(width), px(640.0)));
         visual_cx.run_until_parked();
         let content = visual_cx
@@ -89,6 +89,7 @@ fn engine_capacity_cards_stay_inside_supported_window_widths(cx: &mut TestAppCon
             .debug_bounds("container-overview-panel")
             .expect("容器概览面板应渲染");
         assert_inside(content, panel, "容器概览面板");
+        assert_eq!(panel.right(), content.right(), "{width} 概览面板右边界");
         for (key, selector) in [
             ("containers", "container-overview-card-containers"),
             ("running", "container-overview-card-running"),

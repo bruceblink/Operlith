@@ -11,7 +11,7 @@ impl KafkaView {
         let tls = self.security_protocol.uses_tls();
         let connect_configured = !value(&self.connect_endpoint, cx).is_empty();
         let schema_registry_configured = !value(&self.schema_registry_endpoint, cx).is_empty();
-        let compact = f32::from(window.viewport_size().width) < 1040.0;
+        let compact = kafka_main_content_width(window) < 900.0;
         let connect_panel = operlith_ui::workbench_panel(cx);
         let sasl_panel = operlith_ui::workbench_panel(cx);
         let tls_panel = operlith_ui::workbench_panel(cx);
@@ -30,7 +30,7 @@ impl KafkaView {
                 v_flex()
                     .w_full()
                     .min_w_0()
-                    .max_w(px(1280.0))
+                    .debug_selector(|| "kafka-config-content".into())
                     .gap(px(18.0))
                     .child(section_heading("集群配置", "配置保存在本机；认证字段由 Storage 加密保存", &theme))
                     .child(

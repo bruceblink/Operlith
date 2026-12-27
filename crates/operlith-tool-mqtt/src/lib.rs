@@ -377,6 +377,9 @@ include!("mqtt_view/helpers.rs");
 mod visual_tests;
 
 #[cfg(test)]
+mod visual_configuration_width_tests;
+
+#[cfg(test)]
 mod visual_navigation_tests;
 
 #[cfg(test)]

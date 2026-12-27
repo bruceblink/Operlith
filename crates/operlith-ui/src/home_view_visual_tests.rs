@@ -277,6 +277,15 @@ fn home_cards_open_and_reorder_in_compact_windows(cx: &mut TestAppContext) {
         Modifiers::default(),
     );
     visual.run_until_parked();
+    // 保持拖拽并滚动到末卡片，覆盖小窗口的实际可见区域。
+    visual.simulate_event(gpui_kit::ScrollEvent {
+        position: point(px(180.0), px(500.0)),
+        delta: gpui_kit::ScrollDelta::Pixels(point(px(0.0), px(-400.0))),
+        modifiers: Modifiers::default(),
+        touch_phase: gpui_kit::TouchPhase::Moved,
+        source: gpui_kit::ScrollSource::Pointer,
+    });
+    visual.run_until_parked();
     let last = bounds(visual, "home-tool-home-test-2");
     let destination = point(last.center().x, last.bottom() - px(4.0));
     visual.simulate_mouse_move(destination, Some(MouseButton::Left), Modifiers::default());
@@ -315,6 +324,11 @@ fn home_search_matches_name_description_and_id_and_clears_empty_state(cx: &mut T
     visual.run_until_parked();
     assert!(visual.debug_bounds("home-tool-dbclient").is_some());
     assert!(visual.debug_bounds("home-tool-api").is_none());
+    assert_eq!(
+        bounds(visual, "home-tool-dbclient").left(),
+        bounds(visual, "home-tool-grid").left(),
+        "筛选结果应从第一列开始"
+    );
     assert!(visual.debug_bounds("home-filter-sort-hint").is_some());
     assert!(visual.debug_bounds("home-tool-manager").is_some());
     let before_filtered_drag = registry.order();
@@ -473,111 +487,6 @@ fn home_list_rows_open_and_reorder_without_clipping(cx: &mut TestAppContext) {
     );
 }
 
-/// 共享密度立即调整网格卡片；大字号保持可读说明，网格和列表拖拽继续按实际尺寸排序。
-#[gpui_kit::test]
-fn home_shared_density_updates_grid_and_preserves_drag_geometry(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::component::init);
-    cx.update(|cx| cx.set_reduce_motion(true));
-    let registry = registry_with_tools(4);
-    let registry_for_view = registry.clone();
-    let (_, visual) = cx.add_window_view(move |_, cx| HomeTestHost::new(registry_for_view, cx));
-    visual.simulate_resize(size(px(1024.0), px(768.0)));
-    set_home_display_preferences(
-        visual,
-        crate::ContentDensity::Standard,
-        crate::InterfaceTextSize::Large,
-    );
-
-    let standard_card = bounds(visual, "home-tool-home-test-0");
-    let standard_icon = bounds(visual, "home-tool-icon-home-test-0");
-    assert!((f32::from(standard_card.size.height) - 220.0 / super::GOLDEN_RATIO).abs() < 0.1);
-    assert_eq!(
-        accessible_name(visual, "home-tool-home-test-0").as_deref(),
-        Some(
-            "Home tool 0 / 测试较长的跨语言工具名称 — A responsive home card description，用于检查长描述换行和卡片底部边界。"
-        )
-    );
-
-    set_home_display_preferences(
-        visual,
-        crate::ContentDensity::Compact,
-        crate::InterfaceTextSize::Large,
-    );
-    let compact_card = bounds(visual, "home-tool-home-test-0");
-    let compact_icon = bounds(visual, "home-tool-icon-home-test-0");
-    assert!(compact_card.size.height < standard_card.size.height);
-    assert!(
-        (f32::from(compact_card.size.height) - (93.0 * 18.0 / 16.0)).abs() < 0.2,
-        "较大字号应放大紧凑卡片高度以保留标题和正文空间: {compact_card:?}"
-    );
-    assert_eq!(
-        standard_icon.left() - standard_card.left(),
-        compact_icon.left() - compact_card.left() + px(3.0),
-        "紧凑档应把卡片内边距从 15px 收到 12px"
-    );
-    for selector in [
-        "home-tool-title-home-test-0",
-        "home-tool-description-home-test-0",
-    ] {
-        let content = bounds(visual, selector);
-        assert!(content.left() >= compact_card.left());
-        assert!(content.right() <= compact_card.right());
-        assert!(content.top() + px(4.0) >= compact_card.top());
-        assert!(
-            content.bottom() <= compact_card.bottom() + px(4.0),
-            "{selector} should stay inside the compact card: {content:?} / {compact_card:?}"
-        );
-    }
-    assert_eq!(
-        accessible_name(visual, "home-tool-home-test-0").as_deref(),
-        Some(
-            "Home tool 0 / 测试较长的跨语言工具名称 — A responsive home card description，用于检查长描述换行和卡片底部边界。"
-        )
-    );
-
-    drag_home_tool_to_bottom(visual, "home-tool-home-test-0", "home-tool-home-test-2");
-    assert_eq!(
-        registry.order(),
-        ["home-test-1", "home-test-2", "home-test-0", "home-test-3"]
-    );
-
-    click(visual, "home-layout-list");
-    let first_row = bounds(visual, "home-tool-home-test-1");
-    let second_row = bounds(visual, "home-tool-home-test-2");
-    let last_row = bounds(visual, "home-tool-home-test-3");
-    assert_eq!(
-        f32::from(first_row.size.height),
-        super::HOME_LIST_ROW_HEIGHT
-    );
-    assert_eq!(
-        second_row.origin.y - first_row.origin.y,
-        px(super::HOME_LIST_ROW_HEIGHT)
-    );
-    assert_eq!(
-        last_row.origin.y - first_row.origin.y,
-        px(super::HOME_LIST_ROW_HEIGHT * 3.0)
-    );
-    drag_home_tool_to_bottom(visual, "home-tool-home-test-1", "home-tool-home-test-3");
-    assert_eq!(
-        registry.order(),
-        ["home-test-2", "home-test-0", "home-test-3", "home-test-1"]
-    );
-
-    set_home_display_preferences(
-        visual,
-        crate::ContentDensity::Standard,
-        crate::InterfaceTextSize::Large,
-    );
-    assert_eq!(
-        f32::from(bounds(visual, "home-tool-home-test-1").size.height),
-        super::HOME_LIST_ROW_HEIGHT,
-        "共享密度不改变列表行高"
-    );
-    click(visual, "home-layout-grid");
-    let standard_card = bounds(visual, "home-tool-home-test-2");
-    assert!((f32::from(standard_card.size.height) - 220.0 / super::GOLDEN_RATIO).abs() < 0.1);
-}
-
 /// Empty registries retain the page heading and a visible, bounded unavailable notice.
 #[gpui_kit::test]
 fn home_empty_state_fits_all_acceptance_sizes(cx: &mut TestAppContext) {
@@ -597,3 +506,8 @@ fn home_empty_state_fits_all_acceptance_sizes(cx: &mut TestAppContext) {
         }
     }
 }
+
+#[path = "home_view/controls_tests.rs"]
+mod controls_tests;
+#[path = "home_view/responsive_width_tests.rs"]
+mod responsive_width_tests;

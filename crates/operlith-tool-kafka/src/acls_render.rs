@@ -176,7 +176,6 @@ impl KafkaView {
                 v_flex()
                     .w_full()
                     .min_w_0()
-                    .max_w(px(1400.0))
                     .gap(px(12.0))
                     .child(h_flex().w_full().items_center().child(section_heading(
                         "Kafka ACL",

@@ -349,6 +349,7 @@ impl MqttView {
         let theme = cx.theme().clone();
         let mut protocol_buttons = h_flex()
             .debug_selector(|| "mqtt-protocol-buttons".into())
+            .flex_wrap()
             .gap(px(4.0));
         for (protocol, label) in [
             (MqttProtocolVersion::V5, "MQTT 5.0"),
@@ -370,7 +371,7 @@ impl MqttView {
                 },
             )));
         }
-        let mut transport_buttons = h_flex().gap(px(4.0));
+        let mut transport_buttons = h_flex().flex_wrap().gap(px(4.0));
         for (transport, label) in [(TransportKind::Tcp, "TCP"), (TransportKind::Tls, "TLS")] {
             let mut button = operlith_ui::clickable_button(SharedString::from(format!(
                 "mqtt-transport-{label}"
@@ -390,8 +391,9 @@ impl MqttView {
             )));
         }
         let content = v_flex()
+            .debug_selector(|| "mqtt-config-content".into())
             .w_full()
-            .max_w(px(920.0))
+            .min_w_0()
             .gap(px(14.0))
             .child(section_heading(
                 "连接配置",
@@ -399,25 +401,25 @@ impl MqttView {
                 &theme,
             ))
             .child(
-                row()
-                    .child(field("名称", Input::new(&self.name).small()))
-                    .child(field("Broker 地址", Input::new(&self.host).small()))
-                    .child(field("端口", Input::new(&self.port).small())),
+                config_row(window, &theme)
+                    .child(config_field("名称", Input::new(&self.name).small()))
+                    .child(config_field("Broker 地址", Input::new(&self.host).small()))
+                    .child(config_field("端口", Input::new(&self.port).small())),
             )
             .child(
-                row()
+                config_row(window, &theme)
                     .child(
-                        field("协议版本", protocol_buttons)
+                        config_field("协议版本", protocol_buttons)
                             .debug_selector(|| "mqtt-protocol-field".into()),
                     )
-                    .child(field("传输", transport_buttons))
-                    .child(field("Keep Alive", Input::new(&self.keep_alive).small())),
+                    .child(config_field("传输", transport_buttons))
+                    .child(config_field("Keep Alive", Input::new(&self.keep_alive).small())),
             )
             .child(
-                row()
-                    .child(field("Client ID", Input::new(&self.client_id).small()))
-                    .child(field("用户名", Input::new(&self.username).small()))
-                    .child(field(
+                config_row(window, &theme)
+                    .child(config_field("Client ID", Input::new(&self.client_id).small()))
+                    .child(config_field("用户名", Input::new(&self.username).small()))
+                    .child(config_field(
                         "密码",
                         Input::new(&self.password).small().mask_toggle(),
                     )),
@@ -428,13 +430,13 @@ impl MqttView {
                 &theme,
             ))
             .child(
-                row()
-                    .child(field("CA 证书", Input::new(&self.ca_cert_path).small()))
-                    .child(field(
+                config_row(window, &theme)
+                    .child(config_field("CA 证书", Input::new(&self.ca_cert_path).small()))
+                    .child(config_field(
                         "客户端证书",
                         Input::new(&self.client_cert_path).small(),
                     ))
-                    .child(field(
+                    .child(config_field(
                         "客户端密钥",
                         Input::new(&self.client_key_path).small(),
                     )),
@@ -447,12 +449,12 @@ impl MqttView {
                         &theme,
                     ))
                     .child(
-                        row()
-                            .child(field(
+                        config_row(window, &theme)
+                            .child(config_field(
                                 "管理用户名",
                                 Input::new(&self.management_admin_username).small(),
                             ))
-                            .child(field(
+                            .child(config_field(
                                 "管理密码",
                                 Input::new(&self.management_admin_password)
                                     .small()
@@ -465,12 +467,12 @@ impl MqttView {
                         &theme,
                     ))
                     .child(
-                        row()
-                            .child(field(
+                        config_row(window, &theme)
+                            .child(config_field(
                                 "password_file",
                                 Input::new(&self.password_file_path).small(),
                             ))
-                            .child(field("acl_file", Input::new(&self.acl_file_path).small())),
+                            .child(config_field("acl_file", Input::new(&self.acl_file_path).small())),
                     )
             })
             .child(

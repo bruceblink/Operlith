@@ -621,7 +621,7 @@ fn mqtt_message_pages_keep_inputs_bounded_and_editable(cx: &mut TestAppContext) 
     assert!(
         publish_input.origin.x > main.origin.x
             && publish_input.right() <= main.right()
-            && publish_input.size.width <= px(920.0),
+            && publish_input.size.width >= main.size.width - px(34.0),
         "发布 Topic 输入框不能越出消息内容区: main={main:?}, input={publish_input:?}"
     );
 
@@ -634,7 +634,7 @@ fn mqtt_message_pages_keep_inputs_bounded_and_editable(cx: &mut TestAppContext) 
     assert!(
         subscribe_input.origin.x > main.origin.x
             && subscribe_input.right() <= main.right()
-            && subscribe_input.size.width <= px(920.0),
+            && subscribe_input.size.width >= main.size.width - px(34.0),
         "订阅 Topic Filter 输入框不能越出消息内容区: main={main:?}, input={subscribe_input:?}"
     );
 

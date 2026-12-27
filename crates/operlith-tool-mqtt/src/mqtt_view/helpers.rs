@@ -233,14 +233,18 @@ fn field<E: IntoElement>(label: &'static str, input: E) -> gpui_kit::Div {
     v_flex()
         .flex_1()
         .min_w(px(180.0))
+        .debug_selector(move || format!("mqtt-field-{label}"))
         .gap(px(5.0))
         .child(
             div()
                 .text_xs()
-                .text_color(gpui_kit::hsla(0.0, 0.0, 0.5, 1.0))
                 .child(label),
         )
         .child(div().w_full().min_w_0().child(input))
+}
+
+fn config_field<E: IntoElement>(label: &'static str, input: E) -> gpui_kit::Div {
+    field(label, input).w_full().min_w_0()
 }
 
 fn row() -> gpui_kit::Div {
@@ -249,6 +253,26 @@ fn row() -> gpui_kit::Div {
         .min_w_0()
         .flex_wrap()
         .items_end()
+        .gap(px(10.0))
+}
+
+/// 配置字段使用等宽列，行宽由工作区实际布局决定。
+fn config_row(window: &Window, theme: &gpui_kit::component::Theme) -> gpui_kit::Div {
+    let width = f32::from(window.viewport_size().width);
+    let columns = if width >= 1000.0 {
+        3
+    } else if width >= 600.0 {
+        2
+    } else {
+        1
+    };
+    div()
+        .grid()
+        .grid_cols(columns)
+        .w_full()
+        .min_w_0()
+        .items_start()
+        .text_color(theme.muted_foreground)
         .gap(px(10.0))
 }
 

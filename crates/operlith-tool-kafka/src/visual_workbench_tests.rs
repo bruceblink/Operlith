@@ -9,6 +9,39 @@ struct WorkbenchHost {
     view: gpui_kit::Entity<KafkaView>,
 }
 
+#[gpui_kit::test]
+fn kafka_configuration_fills_the_workspace_width(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let cluster = KafkaClusterConfig::new("Width test", vec!["127.0.0.1:19092".into()]);
+    let service = Arc::new(
+        KafkaService::new(Arc::new(FakeKafkaDriver), Arc::new(FakeStorage { cluster }))
+            .with_admin_driver(Arc::new(FakeKafkaAdminDriver)),
+    );
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| KafkaView::new(service, window, cx));
+        view.update(cx, |view, cx| {
+            view.section = KafkaSection::Config;
+            cx.notify();
+        });
+        let host = cx.new(|_| WorkbenchHost { view });
+        gpui_kit::component::Root::new(host, window, cx)
+    });
+    for width in [1008.0, 1024.0, 1440.0, 1920.0] {
+        visual.simulate_resize(size(px(width), px(900.0)));
+        visual.run_until_parked();
+        let tabs = visual.debug_bounds("kafka-workspace-tabs");
+        let content = visual.debug_bounds("kafka-config-content");
+        assert!(tabs.is_some() && content.is_some(), "配置和标签应参与布局");
+        let (Some(tabs), Some(content)) = (tabs, content) else {
+            return;
+        };
+        assert!(
+            (f32::from(tabs.right()) - f32::from(content.right())).abs() <= 1.0,
+            "配置应铺满工作区：width={width}, tabs={tabs:?}, content={content:?}"
+        );
+    }
+}
+
 impl Render for WorkbenchHost {
     fn render(&mut self, _window: &mut Window, _cx: &mut Context<Self>) -> impl IntoElement {
         gpui_kit::div().size_full().child(self.view.clone())
