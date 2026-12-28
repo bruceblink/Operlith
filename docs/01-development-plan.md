@@ -169,7 +169,17 @@ DBClient 404 项测试和严格 Clippy 通过，日志位于 `target/p4-acceptan
 
 隔离 Docker MySQL 8.4.13 的受限账号用于 GPUI 离屏验收。测试覆盖 1008×672、1024×768、1440×900 内容尺寸，以及 700×640 紧凑对象对话框。测试核对真实会话行、刷新后结果更新、对象组状态保留、重复打开、返回草稿、控件布局和危险编辑入口隐藏。日志位于 `target/p4-acceptance/virtual-p4-mysql.log`。测试容器及其数据卷已清理。
 
-全仓格式、源码大小、检查、严格 Clippy、构建和测试通过。全仓测试 3198 项通过，40 项忽略。另行启用的 MySQL 离屏验收 1 项通过。联合日志位于 `target/p4-acceptance/virtual-p4-verified.log`。独立桌面的原生窗口验收、PostgreSQL 真实服务虚拟视图验收及其余 P4 项目仍待核对。
+全仓格式、源码大小、检查、严格 Clippy、构建和测试通过。全仓测试 3198 项通过，40 项忽略。另行启用的 MySQL 离屏验收 1 项通过。联合日志位于 `target/p4-acceptance/virtual-p4-verified.log`。
+
+本轮以生产代码 `343b4f4c` 为候选版本。隔离 Docker `postgres:17-alpine`（PostgreSQL 17.12）使用受限普通账号。`cargo test --locked -p operlith-tool-dbclient --lib postgres_virtual_sessions_preserve_draft -- --ignored --test-threads=1` 通过 1 项，覆盖 700×640、1008×672、1024×768、1440×900，核对真实会话行、刷新、对象树、重复打开、草稿保留和只读限制。`cargo test --locked -p operlith-infra-postgres --test virtual_views -- --include-ignored --test-threads=1` 通过 4 项，核对受限账号、分页、刷新、类型和生产连接写入拦截。`cargo test --locked -p operlith-tool-dbclient --lib` 通过 425 项，忽略 2 项。
+
+本次专属 PostgreSQL 容器、网络和数据卷已清理并核验。
+
+`343b4f4c` 的正式组件已在 Linux ARM64 X11/Xvfb 隔离原生窗口通过验证。使用 PostgreSQL 17.12 受限账号，在 1008×672、1024×768、1440×900 分别操作连接、打开只读 sessions 标签、查看真实会话、刷新并切回，SQL 草稿保持完整。截图位于 `target/p4-acceptance/postgres-virtual-x11-{1008,1024,1440}-{virtual,refreshed,draft-restored}.png`。
+
+该窗口由 `ui-preview` 使用正式 Shell、DbClientView、ConnectionSession 和真实 PostgresDriver。预览配置仅在隔离环境内调整。macOS 原生窗口和完整正式入口仍待验收。
+
+MySQL 8.4.13 受限账号的 UI 离屏测试和驱动测试各通过 1 项，专属服务已清理。其余 P4 项目仍需逐项验收。
 
 ### P5　推广与长期运行
 

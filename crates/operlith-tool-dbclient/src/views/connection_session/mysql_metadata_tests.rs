@@ -2,19 +2,18 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 
 use gpui_kit::component::Root;
-use gpui_kit::{AppContext as _, Entity, Modifiers, TestAppContext, VisualTestContext, px, size};
+use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, px, size};
 use operlith_app::ConnectionService;
 use operlith_domain::entities::{ConnectionConfig, DriverKind, Query, Value};
 use operlith_domain::traits::Driver;
 use operlith_infra_mysql::MysqlDriver;
 
 use super::super::{ConnectionListPanel, ConnectionSession};
-use crate::views::query_tab::QueryTab;
-use crate::views::result_panel::ResultState;
 use crate::views::table_tree::render_tests::build_services;
+
+use super::virtual_view_test_support::{click, open_compact_tree, verify_session_result, wait_for};
 
 fn restricted_config() -> ConnectionConfig {
     let host = std::env::var("OPERLITH_TEST_MYSQL_HOST").expect("缺少测试主机");
@@ -29,51 +28,6 @@ fn restricted_config() -> ConnectionConfig {
         password,
         database: std::env::var("OPERLITH_TEST_MYSQL_DB").ok(),
         ..ConnectionConfig::new_mysql("对象树验收", host, port, user)
-    }
-}
-
-fn wait_for(
-    visual: &mut VisualTestContext,
-    stage: &str,
-    mut ready: impl FnMut(&mut VisualTestContext) -> bool,
-) {
-    let deadline = Instant::now() + Duration::from_secs(15);
-    loop {
-        visual.run_until_parked();
-        if ready(visual) {
-            return;
-        }
-        assert!(Instant::now() < deadline, "MySQL 离屏验收等待超时：{stage}");
-        std::thread::sleep(Duration::from_millis(5));
-    }
-}
-
-fn click(visual: &mut VisualTestContext, selector: &'static str, stage: &str) {
-    wait_for(visual, stage, |visual| {
-        visual.debug_bounds(selector).is_some()
-    });
-    let bounds = visual.debug_bounds(selector).expect("对象树入口应可见");
-    visual.simulate_click(bounds.center(), Modifiers::default());
-    visual.run_until_parked();
-}
-
-fn open_compact_tree(visual: &mut VisualTestContext, compact: bool) {
-    if compact {
-        click(visual, "open-table-tree", "打开紧凑对象树");
-        assert!(visual.debug_bounds("database-object-dialog-tree").is_some());
-    }
-}
-
-fn assert_virtual_view_bounds(visual: &mut VisualTestContext) {
-    let viewport = visual.update(|window, _| window.viewport_size());
-    for bounds in [
-        visual.debug_bounds("virtual-view-toolbar"),
-        visual.debug_bounds("virtual-view-refresh"),
-        visual.debug_bounds("virtual-view-result"),
-    ] {
-        let bounds = bounds.expect("只读视图控件应可见");
-        assert!(bounds.origin.x >= px(0.0) && bounds.right() <= viewport.width);
-        assert!(bounds.origin.y >= px(0.0) && bounds.bottom() <= viewport.height);
     }
 }
 
@@ -133,145 +87,6 @@ fn verify_metadata_tree(
         "server-object-row-Root-0-Server Objects",
         "收起服务对象",
     );
-}
-
-fn verify_session_result(
-    visual: &mut VisualTestContext,
-    session: &Entity<ConnectionSession>,
-    draft: &Entity<QueryTab>,
-    config: &ConnectionConfig,
-    draft_sql: &str,
-    compact: bool,
-) {
-    click(
-        visual,
-        "server-object-row-VirtualItem-0-sessions",
-        "打开会话视图",
-    );
-    wait_for(visual, "等待只读会话查询", |visual| {
-        session.read_with(visual, |session, cx| {
-            session.queries.read(cx).test_tabs().iter().any(|tab| {
-                let tab = tab.read(cx);
-                tab.is_virtual_view() && matches!(tab.result.read(cx).state(), ResultState::Ok(_))
-            })
-        })
-    });
-    assert_virtual_view_bounds(visual);
-    for selector in [
-        "sql-editor-toolbar",
-        "sql-editor-actions",
-        "sql-run-query",
-        "sql-result-import",
-        "sql-transaction-controls",
-        "sql-ddl",
-    ] {
-        assert!(
-            visual.debug_bounds(selector).is_none(),
-            "只读视图不得显示 {selector}"
-        );
-    }
-    let virtual_tab = session.read_with(visual, |session, cx| {
-        session
-            .queries
-            .read(cx)
-            .test_tabs()
-            .into_iter()
-            .find(|tab| tab.read(cx).is_virtual_view())
-            .expect("独立只读标签")
-    });
-    let previous = virtual_tab.read_with(visual, |tab, cx| {
-        let ResultState::Ok(rows) = tab.result.read(cx).state() else {
-            panic!("会话查询没有成功");
-        };
-        rows.clone()
-    });
-    let tree_before = session.read_with(visual, |session, cx| {
-        let (groups, expanded) = session.tree.read(cx).test_server_objects();
-        (groups.len(), expanded)
-    });
-    click(visual, "virtual-view-refresh", "刷新只读会话");
-    wait_for(visual, "等待刷新后的会话查询", |visual| {
-        virtual_tab.read_with(visual, |tab, cx| {
-            matches!(tab.result.read(cx).state(), ResultState::Ok(rows) if !Arc::ptr_eq(rows, &previous))
-        })
-    });
-    session.read_with(visual, |session, cx| {
-        let (groups, expanded) = session.tree.read(cx).test_server_objects();
-        assert_eq!(
-            (groups.len(), expanded),
-            tree_before,
-            "刷新会话须保留对象树状态"
-        );
-    });
-    let tab_count = session.read_with(visual, |session, cx| {
-        session.queries.read(cx).test_tabs().len()
-    });
-    open_compact_tree(visual, compact);
-    click(
-        visual,
-        "server-object-row-VirtualItem-0-sessions",
-        "重新打开会话视图",
-    );
-    wait_for(visual, "复用只读会话标签", |visual| {
-        session.read_with(visual, |session, cx| {
-            let tabs = session.queries.read(cx).test_tabs();
-            tabs.len() == tab_count
-                && virtual_tab.read(cx).is_virtual_view()
-                && matches!(
-                    virtual_tab.read(cx).result.read(cx).state(),
-                    ResultState::Ok(_)
-                )
-        })
-    });
-    assert!(visual.debug_bounds("virtual-view-toolbar").is_some());
-    click(visual, "query-tab-0", "切回原始草稿");
-    assert!(visual.debug_bounds("virtual-view-toolbar").is_none());
-    click(visual, "query-tab-1", "切回只读会话");
-    assert!(visual.debug_bounds("virtual-view-toolbar").is_some());
-    open_compact_tree(visual, compact);
-    click(visual, "refresh-schemas", "刷新对象树");
-    visual.run_until_parked();
-    session.read_with(visual, |session, cx| {
-        let tabs = session.queries.read(cx).test_tabs();
-        assert!(tabs.len() >= 2, "会话视图应使用独立查询标签");
-        assert_eq!(tabs.len(), tab_count, "重复打开应复用会话标签");
-        assert!(
-            draft
-                .read(cx)
-                .draft_text(cx)
-                .is_some_and(|text| text == draft_sql)
-        );
-        let tab = virtual_tab.read(cx);
-        assert!(tab.is_virtual_view());
-        assert!(tab.draft_text(cx).is_none(), "只读视图不得保存为 SQL 草稿");
-        let result = tab.result.read(cx);
-        let ResultState::Ok(rows) = result.state() else {
-            panic!("会话查询没有成功");
-        };
-        assert_eq!(
-            rows.columns
-                .iter()
-                .map(|column| column.to_ascii_uppercase())
-                .collect::<Vec<_>>(),
-            [
-                "ID", "USER", "HOST", "DB", "COMMAND", "TIME", "STATE", "INFO"
-            ]
-        );
-        assert!(
-            rows.rows.iter().any(|row| {
-                matches!(row.values.get(1), Some(Value::Text(value)) if value == &config.username)
-            }),
-            "会话结果应包含测试账号"
-        );
-        assert!(
-            result.insert_block_reason().is_some(),
-            "会话结果不得允许插入"
-        );
-        assert!(
-            result.modify_block_reason().is_some(),
-            "会话结果不得允许修改"
-        );
-    });
 }
 
 fn verify_mysql_workspace(cx: &mut TestAppContext, width: f32, height: f32, compact: bool) {
@@ -350,7 +165,17 @@ fn verify_mysql_workspace(cx: &mut TestAppContext, width: f32, height: f32, comp
 
     open_compact_tree(visual, compact);
     verify_metadata_tree(visual, &session, &collation_name, &account_name);
-    verify_session_result(visual, &session, &draft, &config, DRAFT, compact);
+    verify_session_result(
+        visual,
+        &session,
+        &draft,
+        &config,
+        DRAFT,
+        compact,
+        &[
+            "ID", "USER", "HOST", "DB", "COMMAND", "TIME", "STATE", "INFO",
+        ],
+    );
     driver.evict_pool(&config.id);
 }
 

@@ -8,6 +8,12 @@ use crate::views::table_tree::render_tests::build_services;
 #[path = "mysql_metadata_tests.rs"]
 mod mysql_metadata_tests;
 
+#[path = "postgres_virtual_tests.rs"]
+mod postgres_virtual_tests;
+
+#[path = "virtual_view_test_support.rs"]
+mod virtual_view_test_support;
+
 #[path = "virtual_focus_tests.rs"]
 mod virtual_focus_tests;
 
