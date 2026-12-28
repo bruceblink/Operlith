@@ -225,7 +225,6 @@ pub(super) fn render_tree_row(
     } else {
         format!("{label} {count}")
     };
-    let fallback_label = label.clone();
     let muted_bg = cx.theme().muted;
     let row_height = operlith_ui::content_density(cx).row_height(28.0, 24.0);
     let row_id = format!("virtual-view-{:?}-{}-{}", kind, group_index, label);
@@ -286,12 +285,15 @@ pub(super) fn render_tree_row(
             }));
         }
         ExplorerRowKind::VirtualItem => {
-            let name = panel
+            let Some(name) = panel
                 .virtual_views
                 .views
                 .get(*group_index)
+                .filter(|view| view.read_only)
                 .map(|view| view.name.clone())
-                .unwrap_or_else(|| fallback_label.clone());
+            else {
+                return view.into_any_element();
+            };
             view = view.on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
                 cx.emit(TreeEvent::VirtualViewSelected { name: name.clone() });
             }));

@@ -191,7 +191,7 @@ impl ConnectionSession {
                         Ok(query) => {
                             this.close_object_dialog(window, cx);
                             queries_clone.update(cx, |q, cx| {
-                                q.open_in_new_tab_and_run(query.sql, window, cx);
+                                q.open_virtual_view(name.clone(), query.sql, window, cx);
                             });
                         }
                         Err(error) => {
@@ -381,10 +381,10 @@ impl ConnectionSession {
         self.queries
             .update(cx, |queries, cx| queries.cancel_pending_queries(cx));
     }
-
     /// 激活标签时把焦点放回当前可交互区域。
     pub fn focus(&self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.queries.read(cx).is_editor_visible() {
+        let queries = self.queries.read(cx);
+        if queries.is_editor_visible() || queries.active_is_virtual(cx) {
             self.queries
                 .update(cx, |q, cx| q.focus_active_editor(window, cx));
         } else {

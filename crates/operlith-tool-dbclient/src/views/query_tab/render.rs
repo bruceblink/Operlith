@@ -32,6 +32,9 @@ impl Render for QueryTab {
         if let Some(n) = self.pending_notification.take() {
             operlith_ui::push_responsive_notification(window, n, cx);
         }
+        if self.is_virtual_view() {
+            return self.render_virtual_view(cx).into_any_element();
+        }
         let theme = cx.theme();
         let muted_fg = theme.muted_foreground;
         let border = theme.border;
@@ -562,5 +565,6 @@ impl Render for QueryTab {
                 secondary_bg,
             ))
             .child(div().flex_1().min_h_0().min_w_0().child(result_entity))
+            .into_any_element()
     }
 }

@@ -72,7 +72,11 @@ impl QueryTab {
 
     /// Starts a driver-owned transaction and routes later row mutations to it.
     pub(super) fn begin_transaction(&mut self, cx: &mut Context<Self>) {
-        if self.transaction.is_some() || self.transaction_busy || self.running {
+        if self.is_virtual_view()
+            || self.transaction.is_some()
+            || self.transaction_busy
+            || self.running
+        {
             return;
         }
         if !self.guard_no_pending_result_edits("开启事务", cx) {

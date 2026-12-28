@@ -13,6 +13,10 @@ impl QueryTab {
         current: Option<(usize, SortDir)>,
         cx: &mut Context<Self>,
     ) {
+        // 虚拟视图只对当前页排序，不生成新的服务端 SQL。
+        if self.is_virtual_view() {
+            return;
+        }
         if self.running || self.transaction_busy {
             self.result.update(cx, |result, cx| {
                 result.restore_sort(previous, cx);

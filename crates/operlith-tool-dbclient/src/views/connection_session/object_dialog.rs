@@ -96,6 +96,12 @@ impl ConnectionSession {
     fn restore_wide_focus(&self, window: &mut Window, cx: &mut Context<Self>) {
         if !is_compact_session_width(f32::from(window.viewport_size().width)) {
             cx.on_next_frame(window, |session, window, cx| session.focus(window, cx));
+        } else if self.queries.read(cx).active_is_virtual(cx) {
+            cx.on_next_frame(window, |session, window, cx| {
+                if !window.has_active_dialog(cx) {
+                    session.focus(window, cx);
+                }
+            });
         }
     }
 }

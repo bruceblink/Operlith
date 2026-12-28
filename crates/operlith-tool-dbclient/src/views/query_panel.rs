@@ -3,6 +3,7 @@ mod drafts;
 mod history;
 
 mod render;
+mod virtual_views;
 use std::sync::Arc;
 
 use std::path::PathBuf;
@@ -422,6 +423,9 @@ impl QueryPanel {
         cx: &mut Context<Self>,
     ) {
         self.draft_load_pending = false;
+        if self.active_is_virtual(cx) && !self.add_tab(window, cx) {
+            return;
+        }
         if let Some(tab) = self.tabs.get(self.active) {
             tab.update(cx, |t, cx| {
                 t.cancel_if_running(window, cx);
@@ -449,7 +453,7 @@ impl QueryPanel {
             .tabs
             .get(self.active)
             .is_some_and(|t| t.read(cx).has_user_draft(cx));
-        if has_draft && !self.add_tab(window, cx) {
+        if (has_draft || self.active_is_virtual(cx)) && !self.add_tab(window, cx) {
             return;
         }
         if let Some(tab) = self.tabs.get(self.active) {
@@ -498,7 +502,7 @@ impl QueryPanel {
         cx: &mut Context<Self>,
     ) {
         self.draft_load_pending = false;
-        if self.active_has_draft(cx) && !self.add_tab(window, cx) {
+        if (self.active_has_draft(cx) || self.active_is_virtual(cx)) && !self.add_tab(window, cx) {
             return;
         }
         if let Some(tab) = self.tabs.get(self.active).cloned() {
@@ -515,7 +519,8 @@ impl QueryPanel {
         cx: &mut Context<Self>,
     ) -> Option<Entity<QueryTab>> {
         self.draft_load_pending = false;
-        let needs_new_tab = self.tabs.is_empty() || self.active_has_draft(cx);
+        let needs_new_tab =
+            self.tabs.is_empty() || self.active_has_draft(cx) || self.active_is_virtual(cx);
         if needs_new_tab && !self.add_tab(window, cx) {
             return None;
         }

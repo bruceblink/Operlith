@@ -1,5 +1,7 @@
 mod cancellation;
+mod completion;
 mod execution;
+mod metadata;
 mod prefetch;
 mod sorting;
 use std::sync::Arc;
@@ -77,6 +79,10 @@ impl QueryTab {
     }
 
     pub(super) fn handle_run(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_virtual_view() {
+            self.refresh_virtual_view(window, cx);
+            return;
+        }
         if self.running || self.transaction_busy {
             return;
         }
@@ -104,6 +110,9 @@ impl QueryTab {
     }
 
     pub(super) fn handle_run_at_cursor(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_virtual_view() {
+            return;
+        }
         if self.running || self.transaction_busy {
             return;
         }
@@ -137,6 +146,9 @@ impl QueryTab {
     }
 
     pub(crate) fn handle_explain(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_virtual_view() {
+            return;
+        }
         if self.running || self.transaction_busy {
             return;
         }
@@ -181,6 +193,9 @@ impl QueryTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if !self.allows_virtual_query(&sql_to_run, None, plan_seq.is_some()) {
+            return;
+        }
         if self.running || self.transaction_busy {
             return;
         }
@@ -261,7 +276,7 @@ impl QueryTab {
     }
 
     pub(super) fn open_table_import_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.show_plan {
+        if self.show_plan || self.is_virtual_view() {
             return;
         }
         let Some((schema, table)) = self.pinned_target.clone() else {
@@ -364,6 +379,9 @@ impl QueryTab {
     }
 
     pub(crate) fn handle_format(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_virtual_view() {
+            return;
+        }
         if self.formatting {
             self.pending_notification =
                 Some(Notification::info("SQL 格式化正在进行").autohide(true));

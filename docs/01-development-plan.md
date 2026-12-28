@@ -165,6 +165,12 @@ SQLite 驱动取消修复已提交为 `4d80dd74`。单元格写入预览与过�
 
 DBClient 404 项测试和严格 Clippy 通过，日志位于 `target/p4-acceptance/database-final.log`。SQLite 取消回归日志位于 `target/p4-acceptance/cancellation-revalidated.log`。DB-RED-01 至 DB-RED-07 的完整实窗验收仍需逐项核对。
 
+`DB-RED-04` 的虚拟视图使用独立只读标签。标签执行驱动提供的固定查询，分页、统计和取消沿用查询工作区。刷新不写入普通查询历史或 SQL 草稿。重复打开复用标签，切换连接时关闭旧虚拟标签。普通查询继续使用原有编辑路径。
+
+隔离 Docker MySQL 8.4.13 的受限账号用于 GPUI 离屏验收。测试覆盖 1008×672、1024×768、1440×900 内容尺寸，以及 700×640 紧凑对象对话框。测试核对真实会话行、刷新后结果更新、对象组状态保留、重复打开、返回草稿、控件布局和危险编辑入口隐藏。日志位于 `target/p4-acceptance/virtual-p4-mysql.log`。测试容器及其数据卷已清理。
+
+全仓格式、源码大小、检查、严格 Clippy、构建和测试通过。全仓测试 3198 项通过，40 项忽略。另行启用的 MySQL 离屏验收 1 项通过。联合日志位于 `target/p4-acceptance/virtual-p4-verified.log`。独立桌面的原生窗口验收、PostgreSQL 真实服务虚拟视图验收及其余 P4 项目仍待核对。
+
 ### P5　推广与长期运行
 
 **已验证**　`9a8ef580` 修复 gRPC 导入迟到结果覆盖当前请求的问题。API 测试 72 项通过，忽略 3 项。隔离 Docker HTTP 和 gRPC 服务上的 3 项集成测试通过，服务已清理。日志位于 `target/p5-acceptance/grpc-guard-checked.log` 和 `grpc-current.log`。

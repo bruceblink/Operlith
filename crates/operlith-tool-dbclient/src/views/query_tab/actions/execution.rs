@@ -196,6 +196,9 @@ impl QueryTab {
 
     /// 把结果栏中的 WHERE 条件重新提交给数据库，结果表只展示数据库返回的新结果。
     pub(crate) fn handle_row_filter_apply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.is_virtual_view() {
+            return;
+        }
         if self.running || self.transaction_busy {
             return;
         }
@@ -269,6 +272,15 @@ impl QueryTab {
         plan_seq: Option<u64>,
         cx: &mut Context<Self>,
     ) {
+        if !self.allows_virtual_query(&sql_to_run, page_request, plan_seq.is_some())
+            || (self.is_virtual_view()
+                && self
+                    .connection
+                    .as_ref()
+                    .is_none_or(|current| current.id != conn.id))
+        {
+            return;
+        }
         if self.transaction_busy || !self.guard_manual_transaction_work("运行查询", cx) {
             return;
         }
@@ -290,27 +302,7 @@ impl QueryTab {
         });
         cx.notify();
 
-        cx.spawn(async move |this, cx| {
-            loop {
-                cx.background_executor()
-                    .timer(Duration::from_millis(100))
-                    .await;
-                let still_running = this
-                    .update(cx, |this, cx| {
-                        if this.running && this.run_seq == request_seq {
-                            cx.notify();
-                            true
-                        } else {
-                            false
-                        }
-                    })
-                    .unwrap_or(false);
-                if !still_running {
-                    break;
-                }
-            }
-        })
-        .detach();
+        self.notify_query_progress(request_seq, cx);
 
         let svc = self.service.clone();
         let active_schema = self.active_schema.clone();
@@ -319,6 +311,7 @@ impl QueryTab {
         let editor_sql_at_start = transaction_active.then(|| self.current_sql(cx));
         let transaction_writes = transaction_id.is_some()
             && operlith_infra_sql_shared::sql::is_write_statement(&sql_to_run);
+        let virtual_view = self.is_virtual_view();
         // 结果的可编辑目标必须绑定到“发起查询时”的表，不能在回包时读取用户后来点击的表。
         let request_pinned_target = plan_seq
             .is_none()
@@ -342,21 +335,46 @@ impl QueryTab {
                     let Some(cancel_handle) = cancel_handle else {
                         return;
                     };
-                    svc.execute_cancellable_with_history(&conn, &query, cancel_handle)
-                        .await
+                    if virtual_view {
+                        svc.execute_cancellable_without_history(&conn, &query, cancel_handle)
+                            .await
+                    } else {
+                        svc.execute_cancellable_with_history(&conn, &query, cancel_handle)
+                            .await
+                    }
                 }
             };
             if let Err(error) = &outcome {
+                let message = if virtual_view {
+                    "虚拟视图查询失败".to_string()
+                } else {
+                    error.to_string()
+                };
                 error!(
                     operation = "sql_query",
                     connection_id = %conn.id,
                     driver = ?conn.driver,
                     schema = query.default_schema.as_deref().unwrap_or("-"),
                     sql_bytes = query.sql.len(),
-                    error = %error,
+                    error = %message,
                     "query failed"
                 );
             }
+            let completion = super::completion::QueryCompletion {
+                conn,
+                query,
+                title_sql,
+                is_run,
+                page_request,
+                result_handle,
+                prev_state,
+                preserved_sort,
+                transaction_active,
+                transaction_writes,
+                virtual_view,
+                editor_sql_at_start,
+                request_pinned_target,
+            };
             let _ = this.update(cx, |this, cx| {
                 if this.run_seq != request_seq
                     || plan_request_seq.is_some_and(|seq| this.plan_seq != seq)
@@ -368,228 +386,32 @@ impl QueryTab {
                 this.current_task = None;
                 this.cancel_handle = None;
                 this.query_start = None;
-                match outcome {
-                    Ok(mut qr) => {
-                        let pagination = if let Some(request) = page_request {
-                            let has_more = trim_page_sentinel(&mut qr, request.page_size);
-                            this.pager.as_mut().and_then(|pager| {
-                                (pager.page_size == request.page_size).then(|| {
-                                    pager.page = request.page;
-                                    pager.has_more = has_more;
-                                    ResultPagination {
-                                        page: request.page,
-                                        page_size: request.page_size,
-                                        has_more,
-                                        total: pager.total,
-                                    }
-                                })
-                            })
-                        } else {
-                            None
-                        };
-                        info!(
-                            operation = "sql_query",
-                            connection_id = %conn.id,
-                            driver = ?conn.driver,
-                            schema = query.default_schema.as_deref().unwrap_or("-"),
-                            sql_bytes = query.sql.len(),
-                            rows = qr.rows.len(),
-                            elapsed_ms = qr.elapsed_ms,
-                            "query completed"
-                        );
-                        this.clear_sql_diagnostics(cx);
-                        if transaction_active {
-                            this.transaction_error = None;
-                        }
-                        this.short_title = Some(make_short_title(&title_sql));
-                        if is_run && !transaction_writes {
-                            this.maybe_refresh_cache_after_ddl(&title_sql, cx);
-                            if operlith_infra_sql_shared::sql::is_write_statement(&title_sql) {
-                                this.emit_table_metadata_changed(cx);
-                            }
-                        }
-                        if transaction_writes {
-                            this.mark_transaction_dirty(cx);
-                        }
-                        // 编辑器草稿变化后，旧查询结果仍可查看，但不能绑定到新草稿。
-                        let request_pinned_target = request_pinned_target.clone().filter(|_| {
-                            editor_sql_at_start
-                                .as_ref()
-                                .is_none_or(|sql| this.current_sql(cx) == *sql)
-                        });
-                        let target_for_result = request_pinned_target
-                            .as_ref()
-                            .map(|(s, t)| (Some(s.clone()), t.clone()));
-                        result_handle.update(cx, |r, cx| {
-                            r.set_source_sql(Some(title_sql.clone()));
-                            r.set_source_schema(query.default_schema.clone());
-                            r.set_pinned_target(target_for_result);
-                            r.set_state(ResultState::Ok(Arc::new(qr)), cx);
-                            r.set_pagination(pagination, cx);
-                            if let Some(sort_by) = preserved_sort.flatten() {
-                                r.restore_sort(Some(sort_by), cx);
-                            }
-                        });
-                        // 就绪前禁用行写操作，绝不按列名猜定位键。
-                        if let Some((schema, table)) = request_pinned_target {
-                            this.fetch_row_identity(schema, table, cx);
-                        }
-                    }
-                    Err(e) => {
-                        let err_msg = e.to_string();
-                        if transaction_active && !matches!(e, DomainError::Forbidden(_)) {
-                            this.mark_transaction_error(
-                                e.write_hint("事务语句失败；请回滚或修正后重试"),
-                                cx,
-                            );
-                        }
-                        // 只读拦截恢复执行前结果，其余错误显示在结果区。
-                        if matches!(e, DomainError::Forbidden(_)) {
-                            this.pending_notification =
-                                Some(Notification::warning(err_msg).autohide(true));
-                            result_handle.update(cx, |r, cx| {
-                                r.restore_state(prev_state, cx);
-                            });
-                        } else {
-                            this.highlight_sql_error(&err_msg, cx);
-                            result_handle.update(cx, |r, cx| {
-                                r.set_state(ResultState::Error(err_msg), cx);
-                            });
-                        }
-                    }
-                }
+                this.finish_query(outcome, completion, cx);
                 cx.notify();
             });
         });
         self.current_task = Some(task);
     }
 
-    /// 仅使用主键或全非空唯一索引定位行。
-    pub(super) fn fetch_row_identity(&self, schema: String, table: String, cx: &mut Context<Self>) {
-        let Some(conn) = self.connection.clone() else {
-            return;
-        };
-        let svc = self.service.clone();
-        let result_handle = self.result.clone();
-        cx.spawn(async move |_this, cx| {
-            let identity = match svc.list_columns(&conn, &schema, &table).await {
-                Ok(cols) => {
-                    let has_pk = cols.iter().any(|c| c.is_primary_key);
-                    let indexes = if has_pk {
-                        Vec::new()
-                    } else {
-                        match svc.list_indexes(&conn, &schema, &table).await {
-                            Ok(idx) => idx,
-                            Err(e) => {
-                                tracing::warn!(
-                                    operation = "sql_row_identity",
-                                    connection_id = %conn.id,
-                                    driver = ?conn.driver,
-                                    schema = %schema,
-                                    table = %table,
-                                    error = %e,
-                                    "fetch indexes for row identity failed"
-                                );
-                                Vec::new()
-                            }
+    /// 查询期间刷新耗时提示，查询结束或代际变更后停止。
+    fn notify_query_progress(&self, request_seq: u64, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(100))
+                    .await;
+                let still_running = this
+                    .update(cx, |this, cx| {
+                        if this.running && this.run_seq == request_seq {
+                            cx.notify();
+                            true
+                        } else {
+                            false
                         }
-                    };
-                    crate::views::result_panel::derive_row_identity(&cols, &indexes)
-                }
-                Err(e) => {
-                    tracing::warn!(
-                        operation = "sql_row_identity",
-                        connection_id = %conn.id,
-                        driver = ?conn.driver,
-                        schema = %schema,
-                        table = %table,
-                        error = %e,
-                        "fetch columns for row identity failed"
-                    );
-                    None
-                }
-            };
-            result_handle.update(cx, |r, cx| {
-                r.set_row_identity_if_target(&schema, &table, identity, cx);
-            });
-        })
-        .detach();
-    }
-
-    /// DDL 后刷新表缓存。
-    pub(super) fn maybe_refresh_cache_after_ddl(&self, sql: &str, cx: &mut Context<Self>) {
-        let Some(conn) = self.connection.clone() else {
-            return;
-        };
-        let body = strip_leading_comments(sql, conn.driver);
-        let first = operlith_infra_sql_shared::sql::first_keyword(body).unwrap_or_default();
-        let is_ddl = matches!(
-            first.as_str(),
-            "CREATE" | "DROP" | "ALTER" | "RENAME" | "TRUNCATE"
-        );
-        if !is_ddl {
-            return;
-        }
-        let Some(schema) = self
-            .active_schema
-            .clone()
-            .or_else(|| conn.database.clone())
-            .filter(|s| !s.is_empty())
-        else {
-            return;
-        };
-        let svc = self.service.clone();
-        let cache = self.schema_cache.clone();
-        let log_schema = schema.clone();
-        let cache_generation = {
-            let mut cache = cache.write();
-            cache.invalidate_schema(&schema);
-            cache.begin_table_refresh(&schema)
-        };
-        cx.background_spawn(async move {
-            match svc.list_tables(&conn, &schema).await {
-                Ok(tables) => {
-                    let names = tables.iter().map(|table| table.name.clone()).collect();
-                    let views = tables
-                        .into_iter()
-                        .filter(|table| table.is_view)
-                        .map(|table| table.name)
-                        .collect();
-                    let refreshed =
-                        cache
-                            .write()
-                            .finish_table_refresh(schema, cache_generation, names, views);
-                    if refreshed {
-                        info!(
-                            operation = "sql_ddl_cache_refresh",
-                            connection_id = %conn.id,
-                            driver = ?conn.driver,
-                            schema = %log_schema,
-                            "schema cache refreshed after DDL"
-                        );
-                    } else {
-                        tracing::debug!(
-                            operation = "sql_ddl_cache_refresh",
-                            connection_id = %conn.id,
-                            driver = ?conn.driver,
-                            schema = %log_schema,
-                            reason = "superseded_or_budget",
-                            "DDL schema refresh discarded"
-                        );
-                    }
-                }
-                Err(e) => {
-                    cache
-                        .write()
-                        .cancel_table_refresh(&schema, cache_generation);
-                    error!(
-                        operation = "sql_ddl_cache_refresh",
-                        connection_id = %conn.id,
-                        driver = ?conn.driver,
-                        schema = %schema,
-                        error = %e,
-                        "refresh schema after DDL failed"
-                    );
+                    })
+                    .unwrap_or(false);
+                if !still_running {
+                    break;
                 }
             }
         })

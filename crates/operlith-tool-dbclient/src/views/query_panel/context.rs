@@ -71,6 +71,7 @@ impl QueryPanel {
         {
             self.closed_drafts.clear();
         }
+        self.close_virtual_tabs(window, cx);
         self.connection = conn.clone();
         self.active_schema = conn
             .as_ref()

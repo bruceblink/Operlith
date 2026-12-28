@@ -12,6 +12,7 @@ mod subscriptions;
 mod toolbar;
 mod transaction;
 mod transaction_running;
+mod virtual_view;
 
 pub(crate) use examples::sql_examples;
 
@@ -34,6 +35,8 @@ use crate::views::result_panel::{ResultPanel, ResultState};
 
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod virtual_view_tests;
 
 pub struct QueryTab {
     pub(super) service: Arc<ConnectionService>,
@@ -84,6 +87,8 @@ pub struct QueryTab {
     pub(super) short_title: Option<String>,
     pub(super) pending_notification: Option<Notification>,
     pub(super) pinned_target: Option<(String, String)>,
+    /// Driver-provided query bound to a read-only virtual view tab.
+    virtual_view: Option<virtual_view::VirtualViewQuery>,
     pub(super) show_editor: bool,
     /// 未手写 LIMIT 的单条 SELECT 分页状态。
     pager: Option<paging::Pager>,
@@ -260,6 +265,7 @@ impl QueryTab {
             short_title: None,
             pending_notification: None,
             pinned_target: None,
+            virtual_view: None,
             show_editor: true,
             pager: None,
             page_size: operlith_ui::DEFAULT_RESULT_PAGE_SIZE,
@@ -314,6 +320,9 @@ impl QueryTab {
     }
 
     pub fn has_user_draft(&self, cx: &gpui_kit::App) -> bool {
+        if self.is_virtual_view() {
+            return false;
+        }
         let value = self.editor.read(cx).value();
         let cur = value.trim();
         if cur.is_empty() {
@@ -366,6 +375,9 @@ impl QueryTab {
 
     /// Updates the pinned table target and invalidates stale query/plan state.
     pub fn set_pinned_target(&mut self, target: Option<(String, String)>, cx: &mut Context<Self>) {
+        if self.is_virtual_view() {
+            return;
+        }
         if !self.guard_manual_transaction_work("替换表目标", cx) {
             return;
         }
@@ -449,6 +461,9 @@ impl QueryTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
+        if self.is_virtual_view() {
+            return false;
+        }
         let sql = sql.into();
         if !self.guard_no_pending_result_edits("替换 SQL", cx) {
             return false;
@@ -498,6 +513,9 @@ impl QueryTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        if self.is_virtual_view() {
+            return;
+        }
         if !self.guard_no_pending_result_edits("替换 SQL", cx) {
             return;
         }
@@ -561,6 +579,10 @@ impl QueryTab {
     }
 
     pub fn focus_editor(&self, window: &mut Window, cx: &mut Context<Self>) {
+        if let Some(view) = &self.virtual_view {
+            view.refresh_focus.focus(window, cx);
+            return;
+        }
         self.editor.update(cx, |state, cx| {
             state.focus(window, cx);
         });

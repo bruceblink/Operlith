@@ -28,6 +28,8 @@ impl Render for QueryPanel {
             .collect();
         let only_one = titles.len() <= 1;
         let can_add_tab = can_open_editor_tab(self.tabs.len());
+        let active_virtual = self.active_is_virtual(cx);
+        let show_tabs = self.show_editor || self.has_virtual_tabs(cx);
 
         let query_context_schema = {
             let connection_available = self.connection.is_some();
@@ -138,9 +140,11 @@ impl Render for QueryPanel {
                 let title = title.clone();
                 let id_select = SharedString::from(format!("tab-{idx}"));
                 let id_close = SharedString::from(format!("tab-close-{idx}"));
+                let selector = format!("query-tab-{idx}");
 
                 let mut tab = h_flex()
                     .id(id_select)
+                    .debug_selector(move || selector.clone())
                     .items_center()
                     .gap_2()
                     .px_3()
@@ -262,13 +266,19 @@ impl Render for QueryPanel {
                         ),
                 )
             })
-            .when(self.show_editor, |panel| {
+            .when(show_tabs, |panel| {
                 panel.child(
                     query_context_bar
                 )
                 .child(
                     operlith_ui::responsive_toolbar()
-                        .debug_selector(|| "sql-editor-toolbar".into())
+                        .debug_selector(move || {
+                            if active_virtual {
+                                "virtual-query-tabs-toolbar".into()
+                            } else {
+                                "sql-editor-toolbar".into()
+                            }
+                        })
                         .flex_none()
                         .gap(px(0.0))
                         .border_b_1()
@@ -303,7 +313,7 @@ impl Render for QueryPanel {
                                         )),
                                 ),
                         )
-                        .child(
+                        .when(self.show_editor && !active_virtual, |toolbar| toolbar.child(
                             h_flex()
                                 .debug_selector(|| "sql-editor-actions".into())
                                 .min_w_0()
@@ -433,7 +443,7 @@ impl Render for QueryPanel {
                                                 this.reopen_last_closed_draft(window, cx);
                                             },
                                         )),
-                                ),
+                        )),
                         )
                 )
             })

@@ -8,6 +8,9 @@ use crate::views::table_tree::render_tests::build_services;
 #[path = "mysql_metadata_tests.rs"]
 mod mysql_metadata_tests;
 
+#[path = "virtual_focus_tests.rs"]
+mod virtual_focus_tests;
+
 #[gpui_kit::test]
 fn reviewing_invalidated_result_syncs_editor_and_tree(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
