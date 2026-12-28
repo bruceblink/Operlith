@@ -3,6 +3,7 @@ mod cancellation;
 mod comparison;
 mod comparison_toolbar;
 mod examples;
+mod explain;
 mod navigation;
 mod paging;
 mod render;

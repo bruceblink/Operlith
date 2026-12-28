@@ -21,19 +21,7 @@ fn short_title_empty() {
     assert_eq!(make_short_title("   "), "");
 }
 
-/// EXPLAIN 包装策略：模拟 actions.rs::handle_explain 的 SQL 处理
-fn wrap_explain(sql: &str) -> String {
-    let trimmed = sql.trim().trim_end_matches(';').trim().to_string();
-    if trimmed.is_empty() {
-        return String::new();
-    }
-    let upper = trimmed.to_ascii_uppercase();
-    if upper.starts_with("EXPLAIN ") || upper == "EXPLAIN" {
-        trimmed
-    } else {
-        format!("EXPLAIN {trimmed}")
-    }
-}
+use super::super::explain::explain_sql;
 
 #[test]
 fn parse_mysql_line() {
@@ -147,22 +135,34 @@ fn extract_stmt_ignores_semicolon_in_comment() {
 
 #[test]
 fn explain_wraps_plain_select() {
-    assert_eq!(wrap_explain("SELECT 1"), "EXPLAIN SELECT 1");
     assert_eq!(
-        wrap_explain("SELECT * FROM t WHERE id=1;"),
+        explain_sql("SELECT 1", Some(DriverKind::Mysql)),
+        "EXPLAIN SELECT 1"
+    );
+    assert_eq!(
+        explain_sql("SELECT * FROM t WHERE id=1;", Some(DriverKind::Mysql)),
         "EXPLAIN SELECT * FROM t WHERE id=1"
     );
 }
 
 #[test]
 fn explain_does_not_double_wrap() {
-    assert_eq!(wrap_explain("EXPLAIN SELECT 1"), "EXPLAIN SELECT 1");
-    assert_eq!(wrap_explain("explain  SELECT 1"), "explain  SELECT 1");
+    assert_eq!(
+        explain_sql("EXPLAIN SELECT 1", Some(DriverKind::Mysql)),
+        "EXPLAIN SELECT 1"
+    );
+    assert_eq!(
+        explain_sql("explain  SELECT 1", Some(DriverKind::Mysql)),
+        "explain  SELECT 1"
+    );
 }
 
 #[test]
 fn explain_strips_trailing_semicolons() {
-    assert_eq!(wrap_explain("SELECT 1;;;"), "EXPLAIN SELECT 1");
+    assert_eq!(
+        explain_sql("SELECT 1;;;", Some(DriverKind::Mysql)),
+        "EXPLAIN SELECT 1"
+    );
 }
 
 #[test]

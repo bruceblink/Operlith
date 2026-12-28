@@ -31,6 +31,9 @@ mod row_filter_reset_tests;
 #[path = "error_feedback_tests.rs"]
 mod error_feedback_tests;
 
+#[path = "explain_tests.rs"]
+mod explain_tests;
+
 #[path = "count_cancellation_tests.rs"]
 mod count_cancellation_tests;
 

@@ -69,6 +69,7 @@ impl PlanState {
 enum PlanSource {
     Mysql,
     Postgres,
+    Sqlite,
 }
 
 impl PlanSource {
@@ -76,6 +77,7 @@ impl PlanSource {
         match self {
             Self::Mysql => "MySQL",
             Self::Postgres => "PostgreSQL",
+            Self::Sqlite => "SQLite",
         }
     }
 }

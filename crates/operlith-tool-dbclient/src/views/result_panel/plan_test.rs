@@ -298,6 +298,136 @@ fn collapsed_rows_hide_only_descendants() {
     assert_eq!(visible, vec![0, 2]);
 }
 
+fn sqlite_node(id: i64, parent: i64, detail: &str) -> Vec<Value> {
+    vec![
+        Value::Int(id),
+        Value::Int(parent),
+        Value::Int(0),
+        Value::Text(detail.into()),
+    ]
+}
+
+#[test]
+fn sqlite_plan_uses_parent_ids_and_collapses_descendants() {
+    // 输入顺序和 ID 顺序不同时，仍按父子关系构建计划树。
+    let plan = result(
+        &["id", "parent", "notused", "detail"],
+        vec![
+            sqlite_node(9, 4, "SCAN child"),
+            sqlite_node(4, 0, "COMPOUND QUERY"),
+            sqlite_node(7, 4, "UNION ALL"),
+            sqlite_node(8, 0, "SCAN other"),
+        ],
+    );
+    let tree = parse_plan(&plan).expect("SQLite plan");
+    assert_eq!(tree.source, PlanSource::Sqlite);
+    assert_eq!(tree.source.label(), "SQLite");
+    assert_eq!(tree.rows.len(), 4);
+    assert_eq!(tree.rows[0].label, "COMPOUND QUERY");
+    assert_eq!(tree.rows[1].parent, Some(0));
+    assert_eq!(tree.rows[1].depth, 1);
+    assert_eq!(tree.rows[2].parent, Some(0));
+    assert_eq!(tree.rows[3].parent, None);
+    assert_eq!(
+        visible_plan_indices(&tree.rows, &BTreeSet::from([0])),
+        [0, 3]
+    );
+}
+
+#[test]
+fn sqlite_plan_rejects_incomplete_or_invalid_relationships() {
+    let columns = ["id", "parent", "notused", "detail"];
+    for rows in [
+        vec![],
+        vec![vec![Value::Int(1), Value::Int(0), Value::Int(0)]],
+        vec![sqlite_node(1, 0, "")],
+        vec![sqlite_node(1, 7, "orphan")],
+        vec![sqlite_node(1, 2, "cycle"), sqlite_node(2, 1, "cycle")],
+        vec![sqlite_node(1, 0, "root"), sqlite_node(1, 0, "duplicate")],
+        vec![vec![
+            Value::Int(1),
+            Value::Null,
+            Value::Int(0),
+            Value::Text("scan".into()),
+        ]],
+    ] {
+        assert!(parse_plan(&result(&columns, rows)).is_none());
+    }
+    assert!(
+        parse_plan(&result(
+            &["id", "parent", "other", "detail"],
+            vec![sqlite_node(1, 0, "scan")]
+        ))
+        .is_none()
+    );
+}
+
+#[test]
+fn sqlite_plan_limits_rows_and_text() {
+    let mut rows: Vec<_> = (1..=10_001).map(|id| sqlite_node(id, 0, "SCAN")).collect();
+    rows[0] = sqlite_node(1, 0, &"界".repeat(20_000));
+    let tree = parse_plan(&result(&["id", "parent", "notused", "detail"], rows))
+        .expect("bounded SQLite plan");
+    assert_eq!(tree.rows.len(), 10_000);
+    assert!(tree.truncated);
+    assert!(tree.rows[0].label.ends_with('…'));
+    assert_eq!(tree.rows[0].label.chars().count(), 16_385);
+}
+
+#[test]
+fn sqlite_plan_marks_total_text_budget_and_incomplete_results() {
+    let detail = "界".repeat(16_384);
+    let rows = (1..=100).map(|id| sqlite_node(id, 0, &detail)).collect();
+    let tree = parse_plan(&result(&["id", "parent", "notused", "detail"], rows))
+        .expect("bounded SQLite plan");
+    assert!(tree.truncated);
+    assert!(tree.rows.len() < 100);
+
+    let mut incomplete = result(
+        &["id", "parent", "notused", "detail"],
+        vec![sqlite_node(1, 0, "SCAN CONSTANT ROW")],
+    );
+    incomplete.truncated = true;
+    assert!(parse_plan(&incomplete).expect("partial root").truncated);
+}
+
+#[test]
+fn sqlite_driver_explain_query_plan_parses_real_compound_query() {
+    use operlith_domain::entities::{ConnectionConfig, Query};
+    use operlith_domain::traits::Driver;
+    use operlith_infra_sqlite::SqliteDriver;
+
+    let directory = tempfile::tempdir().expect("SQLite test directory");
+    let config = ConnectionConfig::new_sqlite(
+        "计划测试",
+        directory.path().join("plan.sqlite").to_string_lossy(),
+    );
+    let driver = SqliteDriver::new();
+    let simple = futures::executor::block_on(
+        driver.execute(&config, &Query::new("EXPLAIN QUERY PLAN SELECT 1")),
+    )
+    .expect("读取 SQLite 根节点");
+    let root = parse_plan(&simple).expect("SQLite 根节点应可解析");
+    assert_eq!(root.rows.len(), 1);
+    assert_eq!(root.rows[0].parent, None);
+    futures::executor::block_on(driver.execute(
+        &config,
+        &Query::new("CREATE TABLE users (id INTEGER PRIMARY KEY); CREATE TABLE orders (user_id INTEGER); CREATE INDEX orders_user ON orders(user_id)"),
+    ))
+    .expect("创建测试表");
+    let result = futures::executor::block_on(driver.execute(
+        &config,
+        &Query::new("EXPLAIN QUERY PLAN SELECT id FROM users WHERE id IN (SELECT user_id FROM orders) UNION ALL SELECT user_id FROM orders"),
+    ))
+    .expect("读取 SQLite 执行计划");
+    assert_eq!(result.columns, ["id", "parent", "notused", "detail"]);
+    let tree = parse_plan(&result).expect("SQLite 执行计划应可解析");
+    assert_eq!(tree.source, PlanSource::Sqlite);
+    assert!(tree.rows.iter().any(|row| row.has_children));
+    assert!(tree.rows.iter().any(|row| row.depth >= 2));
+    assert!(!tree.truncated);
+}
+
 #[gpui_kit::test]
 fn renders_structured_plan_tree_and_keeps_it_read_only(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);

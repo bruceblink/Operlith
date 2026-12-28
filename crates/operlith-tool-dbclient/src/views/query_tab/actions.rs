@@ -13,6 +13,7 @@ use operlith_domain::entities::{MAX_SQL_QUERY_BYTES, Query, QueryResult, Value};
 use operlith_domain::error::DomainError;
 use tracing::{error, info, warn};
 
+use super::explain::{explain_sql, plan_blocker};
 use super::paging::{
     PageRequest, Pager, count_sql, filter_sql, page_sql, paging_base_sql, trim_page_sentinel,
 };
@@ -162,12 +163,15 @@ impl QueryTab {
         if trimmed.is_empty() {
             return;
         }
-        let upper = trimmed.to_ascii_uppercase();
-        let to_run = if upper.starts_with("EXPLAIN ") || upper == "EXPLAIN" {
-            trimmed.clone()
-        } else {
-            format!("EXPLAIN {trimmed}")
-        };
+        let driver = self.connection.as_ref().map(|conn| conn.driver);
+        let to_run = explain_sql(&trimmed, driver);
+        if let Some(reason) =
+            plan_blocker(&trimmed, driver).or_else(|| plan_blocker(&to_run, driver))
+        {
+            self.pending_notification = Some(Notification::warning(reason).autohide(true));
+            cx.notify();
+            return;
+        }
         self.plan_seq = self.plan_seq.wrapping_add(1);
         self.show_plan = true;
         self.set_result_active(self.result_active, cx);
