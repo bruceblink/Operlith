@@ -13,6 +13,7 @@
 | [桌面端构建与发布](06-desktop-release.md) | 版本准备、打包、签名、发布与验收 |
 | [Kafka 工作台说明](07-kafka-workbench.md) | 工作台、传输、指标与测试 |
 | [本地能力安全规范](09-local-capability-security.md) | 资源授权、进程管理、回收与安全验收 |
+| [数据库工作台产品设计与开发路线](10-database-workbench-product-design.md) | SQLly 对照、工作流、功能取舍、界面设计及分阶段建议 |
 
 ## 测试记录
 

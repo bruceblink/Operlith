@@ -181,7 +181,7 @@ DBClient 404 项测试和严格 Clippy 通过，日志位于 `target/p4-acceptan
 
 MySQL 8.4.13 受限账号的 UI 离屏测试和驱动测试各通过 1 项，专属服务已清理。其余 P4 项目仍需逐项验收。
 
-**SQLly 参考方向与后续顺序**　参考其公开的[查询工作区](https://sqlly.app/docs/features/query)、[外键 JOIN 建议](https://sqlly.app/docs/features/query/intellisense/schema/auto-join)、[执行计划](https://sqlly.app/docs/features/query/plans)和[结果处理](https://sqlly.app/docs/features/results)文档。仅参考用户操作与信息呈现，使用 Operlith 自有实现。以下事项按切片验证后再决定扩展范围。
+**SQLly 参考方向与后续顺序**　参考其公开的[查询工作区](https://sqlly.app/docs/features/query)、[外键 JOIN 建议](https://sqlly.app/docs/features/query/intellisense/schema/auto-join)、[执行计划](https://sqlly.app/docs/features/query/plans)和[结果处理](https://sqlly.app/docs/features/results)文档。仅参考用户操作与信息呈现，使用 Operlith 自有实现。以下事项按切片验证后再决定扩展范围。 完整的功能取舍、产品定位、界面及后续切片建议见[数据库工作台产品设计与开发路线](10-database-workbench-product-design.md)。本文仍是唯一主线开发顺序与验收状态来源。
 
 1. **已验证　SQLite 计划树（DB-RED-05）。** `1bcbfc2d` 已接入 `EXPLAIN QUERY PLAN` 和计划树解析。Linux ARM64 X11/Xvfb 隔离窗口使用 `ui-preview sqlite-designer` 的正式组件和真实临时 SQLite，在 1008×672、1024×768、1440×900 核对 SELECT 计划显示 `idx_users_email`、原文切换和草稿保留。1008×672 核对 PRAGMA 拦截提示。截图位于 `target/p4-acceptance/sqlite-plan-x11-{1008,1024,1440}-{tree,raw}.png` 和 `sqlite-plan-x11-1008-blocked.png`。Mac ARM64 构建通过，原生窗口仍待验收。
 
