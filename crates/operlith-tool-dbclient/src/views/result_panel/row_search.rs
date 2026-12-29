@@ -175,6 +175,25 @@ impl Default for RowSearchState {
 }
 
 impl ResultPanel {
+    #[cfg(test)]
+    pub(super) fn set_converted_text_filter_for_test(
+        &mut self,
+        text: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.row_filter_input
+            .update(cx, |input, cx| input.set_value(text, window, cx));
+        self.row_search.mode = RowSearchMode::IdToString;
+        self.row_search.last_input = text.into();
+        self.row_search.conversion = IdConversionState::Ready {
+            mode: RowSearchMode::IdToString,
+            input: text.into(),
+            output: ConvertedId::String(text.into()),
+        };
+        self.invalidate_display_view();
+    }
+
     /// Clears a server-side result filter before a new SQL source replaces the result.
     /// The input observer must not emit a second filter request for this programmatic reset.
     pub(crate) fn clear_row_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {

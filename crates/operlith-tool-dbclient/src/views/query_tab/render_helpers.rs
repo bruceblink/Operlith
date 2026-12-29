@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use gpui_kit::component::{
     Disableable as _, IconName, Sizable as _, button::ButtonVariants as _, h_flex,
     input::InputState,
@@ -94,8 +96,7 @@ pub(super) fn order_by_menu(
     })
 }
 
-/// Builds the result export selector while keeping the selected-row scope explicit.
-/// CSV is shown first to match the reference toolbar; JSONL remains available for scripts.
+/// Shows the file format and current selection before opening the save dialog.
 pub(super) fn result_export_menu(
     result: Entity<ResultPanel>,
     has_result: bool,
@@ -111,20 +112,31 @@ pub(super) fn result_export_menu(
         .tooltip(if exporting {
             "导出任务进行中"
         } else if has_result {
-            "导出选中行"
+            "导出选中且可见的行与可见列"
         } else {
             "没有可导出的结果"
         })
         .disabled(!has_result || exporting);
-    control.pointer_dropdown_menu(move |mut menu, _, _| {
+    control.pointer_dropdown_menu(move |mut menu, _, app| {
+        let selection = match result.read(app).export_selection(app) {
+            Ok(selection) => Arc::new(selection),
+            Err(reason) => return menu.label(reason),
+        };
+        for label in selection.menu_labels() {
+            menu = menu.label(label);
+        }
+        menu = menu.separator();
         for format in [ResultExportFormat::Csv, ResultExportFormat::Jsonl] {
             let result = result.clone();
+            let selection = selection.clone();
             menu = menu.item(
-                operlith_ui::menu_item(format.label())
-                    .checked(format == ResultExportFormat::Csv)
-                    .on_click(move |_, _, app| {
-                        result.update(app, |panel, cx| panel.export_as(format, cx));
-                    }),
+                operlith_ui::menu_item(format!("导出为 {}", format.label())).on_click(
+                    move |_, _, app| {
+                        result.update(app, |panel, cx| {
+                            panel.export_as(format, Some(&selection), cx);
+                        });
+                    },
+                ),
             );
         }
         menu

@@ -242,10 +242,17 @@ pub(in crate::views) fn prepare_display_view_for_test(
     result: &QueryResult,
     cx: &gpui_kit::App,
 ) {
-    panel.display_view_cache = Some(DisplayViewCache {
-        key: display_view_key(panel, result, cx),
-        view: build_display_view(result, panel.sort_by(), "", ""),
-    });
+    let key = display_view_key(panel, result, cx);
+    let view = build_display_view_cancellable(
+        result,
+        key.sort_by,
+        &key.column_filter,
+        &key.row_filter,
+        key.display_binary_16_as_uuid,
+        &AtomicBool::new(false),
+    )
+    .expect("non-cancelled display view build should finish");
+    panel.display_view_cache = Some(DisplayViewCache { key, view });
 }
 
 #[cfg(test)]
