@@ -9,7 +9,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::component::notification::Notification;
 use gpui_kit::{AppContext as _, Context, Entity, Window};
-use operlith_domain::entities::{MAX_SQL_QUERY_BYTES, Query, QueryResult, Value};
+use operlith_domain::entities::{DriverKind, MAX_SQL_QUERY_BYTES, Query, QueryResult, Value};
 use operlith_domain::error::DomainError;
 use tracing::{error, info, warn};
 
@@ -536,17 +536,25 @@ fn parse_count_result(result: &QueryResult) -> Option<u64> {
     }
 }
 
-fn build_danger_prompt(
+pub(super) fn build_danger_prompt(
     conn: &operlith_domain::entities::ConnectionConfig,
     active_schema: Option<&str>,
     risks: &[String],
     sql: &str,
 ) -> String {
     const SQL_PREVIEW_MAX: usize = 600;
-    let database = active_schema
-        .map(str::to_string)
-        .or_else(|| conn.database.clone())
-        .unwrap_or_else(|| "（未指定）".to_string());
+    let configured_database = conn.database.as_deref().filter(|name| !name.is_empty());
+    let active_schema = active_schema.filter(|name| !name.is_empty());
+    let target = if conn.driver == DriverKind::Postgres {
+        let database = configured_database.unwrap_or("连接默认数据库");
+        let schema = active_schema.unwrap_or("沿用连接搜索路径");
+        format!("数据库：{database}\n默认 Schema：{schema}")
+    } else {
+        let database = active_schema
+            .or(configured_database)
+            .unwrap_or("（未指定）");
+        format!("数据库：{database}")
+    };
     let risk_lines = risks
         .iter()
         .map(|r| format!("• {r}"))
@@ -563,7 +571,7 @@ fn build_danger_prompt(
         },
     );
     format!(
-        "连接：{}（{}:{}）\n数据库：{database}\n\n{risk_lines}\n\n完整 SQL：\n{sql_shown}",
+        "连接：{}（{}:{}）\n{target}\n\n{risk_lines}\n\n完整 SQL：\n{sql_shown}",
         conn.name, conn.host, conn.port
     )
 }
