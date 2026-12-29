@@ -84,11 +84,7 @@ impl ApiView {
                         let warning_count = summary.warnings.len();
                         view.workspace = workspace.clone();
                         context::apply_imported_workspace(view, &workspace, window, cx);
-                        view.response = None;
-                        view.response_tab = ApiResponseTab::Body;
-                        view.assertion_results.clear();
-                        view.extracted_variables.clear();
-                        view.last_collection_run = None;
+                        view.clear_response();
                         view.notice = Some((
                             format!(
                                 "已导入 {}：{} 个 Collection · {} 个请求 · {} 个环境{}",
@@ -153,11 +149,7 @@ impl ApiView {
         let pending_history = self.track_history_execution();
         self.cancelled = Some(cancelled.clone());
         self.loading = true;
-        self.response = None;
-        self.response_tab = ApiResponseTab::Body;
-        self.assertion_results.clear();
-        self.extracted_variables.clear();
-        self.last_collection_run = None;
+        self.clear_response();
         self.notice = None;
         cx.notify();
         cx.spawn_in(window, async move |this, async_cx| {
@@ -195,7 +187,12 @@ impl ApiView {
                                 view.assertion_results = result.assertions;
                                 view.response = Some(result.snapshot);
                                 view.notice = if result.passed {
-                                    Some(("请求完成，断言通过".into(), false))
+                                    let message = if view.assertion_results.is_empty() {
+                                        "请求完成"
+                                    } else {
+                                        "请求完成，断言通过"
+                                    };
+                                    Some((message.into(), false))
                                 } else {
                                     Some(("请求完成，但断言失败".into(), true))
                                 };
@@ -280,11 +277,7 @@ impl ApiView {
         let pending_history = self.track_history_execution();
         self.cancelled = Some(cancelled.clone());
         self.loading = true;
-        self.response = None;
-        self.response_tab = ApiResponseTab::Body;
-        self.assertion_results.clear();
-        self.extracted_variables.clear();
-        self.last_collection_run = None;
+        self.clear_response();
         self.notice = None;
         cx.notify();
         cx.spawn_in(window, async move |this, async_cx| {

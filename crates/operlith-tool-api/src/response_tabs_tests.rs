@@ -1,6 +1,10 @@
 use super::*;
 
-use gpui_kit::{Modifiers, TestAppContext, VisualTestContext, point, px, size};
+use gpui_kit::component::WindowExt as _;
+use gpui_kit::{
+    Modifiers, ScrollDelta, ScrollEvent, TestAppContext, TouchPhase, VisualTestContext, point, px,
+    size,
+};
 use operlith_domain::entities::{
     ApiAssertionResult, ApiParameter, ApiResponseSnapshot, ApiResponseSnapshotParts,
     ApiResponseStatus,
@@ -159,6 +163,129 @@ fn api_response_body_copy_uses_retained_snapshot(cx: &mut TestAppContext) {
         .and_then(|item| item.text())
         .unwrap_or_default();
     assert_eq!(copied, r#"{"ok":true}"#);
+}
+
+#[gpui_kit::test]
+fn body_scroll_keeps_status_and_copy_fixed_and_tabs_start_at_top(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let mut entity = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| ApiView::new(window, cx));
+        entity = Some(view.clone());
+        gpui_kit::component::Root::new(view, window, cx)
+    });
+    let view = entity.expect("API 视图应初始化");
+    visual.simulate_resize(size(px(1008.0), px(672.0)));
+    view.update(visual, |view, cx| {
+        let mut snapshot = response_snapshot();
+        snapshot.body = "response line with a long retained value\n"
+            .repeat(120)
+            .into_bytes();
+        snapshot.size_bytes = snapshot.body.len() as u64;
+        view.response = Some(snapshot);
+        cx.notify();
+    });
+    visual.run_until_parked();
+
+    let summary = visual
+        .debug_bounds("api-response-summary")
+        .expect("响应状态");
+    let copy = visual.debug_bounds("api-response-copy").expect("复制正文");
+    let content = visual
+        .debug_bounds("api-response-scroll-content")
+        .expect("正文滚动区");
+    assert!(summary.bottom() <= content.top() && summary.contains(&copy.center()));
+    visual.simulate_event(ScrollEvent {
+        position: content.center(),
+        delta: ScrollDelta::Pixels(point(px(0.0), px(-280.0))),
+        touch_phase: TouchPhase::Moved,
+        ..Default::default()
+    });
+    visual.run_until_parked();
+    assert!(
+        view.read_with(visual, |view, _| view.response_scroll.offset().y
+            < px(-100.0))
+    );
+    assert_eq!(visual.debug_bounds("api-response-summary"), Some(summary));
+    assert_eq!(visual.debug_bounds("api-response-copy"), Some(copy));
+
+    click(visual, "api-response-tab-headers");
+    visual.run_until_parked();
+    assert_eq!(
+        view.read_with(visual, |view, _| view.response_scroll.offset()),
+        point(px(0.0), px(0.0))
+    );
+    assert!(visual.debug_bounds("api-response-copy").is_none());
+    assert!(visual.debug_bounds("api-response-summary").is_some());
+}
+
+#[gpui_kit::test]
+fn response_parameters_expose_the_last_row_and_copy_its_full_value(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    cx.update(|app| app.set_reduce_motion(true));
+    let mut entity = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| ApiView::new(window, cx));
+        entity = Some(view.clone());
+        gpui_kit::component::Root::new(view, window, cx)
+    });
+    let view = entity.expect("API 视图应初始化");
+    visual.simulate_resize(size(px(1008.0), px(672.0)));
+    let value = format!("{}-end", "多语言测试值".repeat(180));
+    view.update(visual, |view, cx| {
+        let mut snapshot = response_snapshot();
+        snapshot.headers = (0..20)
+            .map(|index| ApiParameter::new(format!("x-layout-{index:02}"), "fixture", false))
+            .collect();
+        snapshot
+            .headers
+            .push(ApiParameter::new("x-layout-last", value.clone(), false));
+        view.response = Some(snapshot);
+        cx.notify();
+    });
+    visual.run_until_parked();
+    click(visual, "api-response-tab-headers");
+    visual.run_until_parked();
+
+    let content = visual
+        .debug_bounds("api-response-scroll-content")
+        .expect("响应滚动区");
+    visual.simulate_event(ScrollEvent {
+        position: content.center(),
+        delta: ScrollDelta::Pixels(point(px(0.0), px(-2000.0))),
+        touch_phase: TouchPhase::Moved,
+        ..Default::default()
+    });
+    visual.run_until_parked();
+    let open = visual
+        .debug_bounds("api-response-headers-view-20")
+        .expect("最后一项响应头");
+    assert!(
+        content.contains(&open.center()),
+        "the last header must scroll into the viewport: {open:?} outside {content:?}"
+    );
+    click(visual, "api-response-headers-view-20");
+    visual.run_until_parked();
+    assert!(
+        visual
+            .debug_bounds("api-response-parameter-value")
+            .is_some()
+    );
+    click(visual, "api-response-parameter-copy");
+    visual.run_until_parked();
+    let copied = visual
+        .read_from_clipboard()
+        .and_then(|item| item.text())
+        .unwrap_or_default();
+    assert_eq!(copied, value);
+    visual.simulate_keystrokes("escape");
+    visual.run_until_parked();
+    assert!(!visual.update(|window, cx| window.has_active_dialog(cx)));
+    assert!(
+        visual
+            .debug_bounds("api-response-headers-view-20")
+            .is_some()
+    );
 }
 
 #[gpui_kit::test]

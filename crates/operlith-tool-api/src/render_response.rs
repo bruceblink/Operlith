@@ -7,6 +7,9 @@ use gpui_kit::component::{Icon, IconName, button::ButtonVariants as _};
 use gpui_kit::{ClickEvent, FontWeight, Role};
 use operlith_ui::pulse_ui::{PulseStatus, pulse_status_notice_with_label};
 
+#[path = "render_response_parameters.rs"]
+mod parameters;
+
 pub(super) fn render_response(
     view: &ApiView,
     cx: &mut Context<ApiView>,
@@ -17,8 +20,8 @@ pub(super) fn render_response(
     let body = match &view.response {
         Some(snapshot) => {
             let selected = match view.response_tab {
-                ApiResponseTab::Body => render_response_body(snapshot, cx, theme),
-                ApiResponseTab::Headers => response_parameters(snapshot, theme),
+                ApiResponseTab::Body => render_response_body(snapshot, theme),
+                ApiResponseTab::Headers => parameters::render(snapshot, cx, theme),
                 ApiResponseTab::Timing => render_response_timing(snapshot, theme),
                 ApiResponseTab::Assertions => render_response_assertions(view, theme),
             };
@@ -26,16 +29,9 @@ pub(super) fn render_response(
                 .id("api-response-content")
                 .debug_selector(|| "api-response-content".into())
                 .w_full()
-                .flex_1()
+                // The scroll pane measures this child's full height.
+                .flex_none()
                 .min_w_0()
-                .min_h_0()
-                .gap(px(8.0))
-                .child(
-                    div()
-                        .text_sm()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(status_text(snapshot)),
-                )
                 .child(selected)
                 .into_any_element()
         }
@@ -63,7 +59,7 @@ pub(super) fn render_response(
                     .child(if view.loading {
                         "正在等待响应…"
                     } else {
-                        "尚未发送"
+                        "暂无响应"
                     }),
             )
             .into_any_element(),
@@ -148,6 +144,14 @@ pub(super) fn render_response(
         })
         .child(heading)
         .child(tabs)
+        .when_some(view.response.as_ref(), |response, snapshot| {
+            response.child(render_response_summary(
+                snapshot,
+                view.response_tab,
+                cx,
+                theme,
+            ))
+        })
         .child(content)
         .into_any_element()
 }
@@ -166,8 +170,12 @@ fn render_response_tabs(view: &ApiView, cx: &mut Context<ApiView>) -> gpui_kit::
                 .min_w_0()
                 .selected_index(view.response_tab.index())
                 .on_click(cx.listener(|view, index: &usize, _, cx| {
-                    view.response_tab = ApiResponseTab::from_index(*index);
-                    cx.notify();
+                    let tab = ApiResponseTab::from_index(*index);
+                    if view.response_tab != tab {
+                        view.response_tab = tab;
+                        view.response_scroll.set_offset(gpui_kit::Point::default());
+                        cx.notify();
+                    }
                 }))
                 .child(
                     Tab::new()
@@ -193,32 +201,47 @@ fn render_response_tabs(view: &ApiView, cx: &mut Context<ApiView>) -> gpui_kit::
         .into_any_element()
 }
 
-fn render_response_body(
+fn render_response_summary(
     snapshot: &ApiResponseSnapshot,
+    tab: ApiResponseTab,
     cx: &mut Context<ApiView>,
     theme: &gpui_kit::component::Theme,
-) -> gpui_kit::AnyElement {
-    v_flex()
-        .id("api-response-body")
-        .debug_selector(|| "api-response-body".into())
+) -> impl IntoElement {
+    h_flex()
+        .id("api-response-summary")
+        .debug_selector(|| "api-response-summary".into())
         .w_full()
         .min_w_0()
-        .gap(px(5.0))
+        .min_h(px(operlith_ui::WORKBENCH_TOOLBAR_HEIGHT))
+        .flex_none()
+        .items_center()
+        .gap(px(8.0))
+        .px(px(12.0))
+        .py(px(3.0))
+        .border_b_1()
+        .border_color(theme.border.opacity(0.72))
         .child(
-            h_flex()
-                .items_center()
-                .gap(px(6.0))
-                .justify_between()
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child("正文"),
+            div()
+                .flex_1()
+                .min_w_0()
+                .whitespace_normal()
+                .text_xs()
+                .font_weight(FontWeight::SEMIBOLD)
+                .when(
+                    matches!(
+                        snapshot.status,
+                        ApiResponseStatus::Http { code: 400..=599 }
+                            | ApiResponseStatus::TransportError
+                    ),
+                    |status| status.text_color(theme.danger),
                 )
+                .child(status_text(snapshot)),
+        )
+        .when(tab == ApiResponseTab::Body, |summary| {
+            summary
                 .child(
                     div()
-                        .flex_1()
-                        .min_w_0()
+                        .flex_none()
                         .text_xs()
                         .text_color(theme.muted_foreground)
                         .child(body_format_label(snapshot)),
@@ -226,9 +249,10 @@ fn render_response_body(
                 .child(
                     operlith_ui::clickable_button("api-response-copy")
                         .debug_selector(|| "api-response-copy".into())
-                        .xsmall()
+                        .small()
                         .ghost()
                         .icon(IconName::Copy)
+                        .accessibility_label("复制正文")
                         .tooltip(if snapshot.truncated {
                             "复制已保留正文（正文已截断）"
                         } else {
@@ -237,20 +261,26 @@ fn render_response_body(
                         .on_click(cx.listener(|view, _: &ClickEvent, window, cx| {
                             view.copy_response_body(window, cx);
                         })),
-                ),
-        )
-        .child(
-            div()
-                .w_full()
-                .min_w_0()
-                .px(px(8.0))
-                .py(px(6.0))
-                .bg(theme.background)
-                .text_xs()
-                .font_family(theme.mono_font_family.clone())
-                .whitespace_normal()
-                .child(body_preview(snapshot)),
-        )
+                )
+        })
+}
+
+fn render_response_body(
+    snapshot: &ApiResponseSnapshot,
+    theme: &gpui_kit::component::Theme,
+) -> gpui_kit::AnyElement {
+    div()
+        .id("api-response-body")
+        .debug_selector(|| "api-response-body".into())
+        .w_full()
+        .min_w_0()
+        .px(px(8.0))
+        .py(px(6.0))
+        .bg(theme.background)
+        .text_xs()
+        .font_family(theme.mono_font_family.clone())
+        .whitespace_normal()
+        .child(body_preview(snapshot))
         .into_any_element()
 }
 
@@ -338,125 +368,4 @@ fn render_response_assertions(
         .child(render_assertion_results(&view.assertion_results, theme))
         .child(render_extracted_variables(&view.extracted_variables, theme))
         .into_any_element()
-}
-
-fn response_parameters(
-    snapshot: &ApiResponseSnapshot,
-    theme: &gpui_kit::component::Theme,
-) -> gpui_kit::AnyElement {
-    v_flex()
-        .id("api-response-parameters")
-        .debug_selector(|| "api-response-parameters".into())
-        .w_full()
-        .min_w_0()
-        .gap(px(8.0))
-        .child(response_parameter_table(
-            "api-response-headers",
-            "响应头",
-            &snapshot.headers,
-            theme,
-        ))
-        .child(response_parameter_table(
-            "api-response-metadata",
-            "元数据",
-            &snapshot.metadata,
-            theme,
-        ))
-        .into_any_element()
-}
-
-fn response_parameter_table(
-    id: &'static str,
-    label: &'static str,
-    parameters: &[ApiParameter],
-    theme: &gpui_kit::component::Theme,
-) -> gpui_kit::AnyElement {
-    let mut section = v_flex()
-        .id(id)
-        .debug_selector(move || id.into())
-        .w_full()
-        .min_w_0()
-        .gap(px(3.0))
-        .child(
-            h_flex()
-                .justify_between()
-                .child(
-                    div()
-                        .text_xs()
-                        .font_weight(FontWeight::SEMIBOLD)
-                        .child(label),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(format!("{} 项", parameters.len())),
-                ),
-        );
-
-    if parameters.is_empty() {
-        section = section.child(
-            div()
-                .text_xs()
-                .text_color(theme.muted_foreground)
-                .child(format!("无 {}", label)),
-        );
-    } else {
-        section = section.child(
-            h_flex()
-                .w_full()
-                .min_w_0()
-                .gap(px(8.0))
-                .child(
-                    div()
-                        .w(px(150.0))
-                        .flex_none()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child("名称"),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child("值"),
-                ),
-        );
-        for parameter in parameters.iter().take(16) {
-            section = section.child(
-                h_flex()
-                    .w_full()
-                    .min_w_0()
-                    .gap(px(8.0))
-                    .child(
-                        div()
-                            .w(px(150.0))
-                            .flex_none()
-                            .truncate()
-                            .text_xs()
-                            .child(parameter.name.clone()),
-                    )
-                    .child(
-                        div()
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child(parameter.value.clone()),
-                    ),
-            );
-        }
-        if parameters.len() > 16 {
-            section = section.child(
-                div()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(format!("…其余 {} 项未展开", parameters.len() - 16)),
-            );
-        }
-    }
-    section.into_any_element()
 }

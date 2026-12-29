@@ -28,6 +28,16 @@ impl ApiView {
         operlith_ui::copy_text_with_notification(body, window, cx);
     }
 
+    /// Reset the response and its scroll position before changing request context.
+    pub(super) fn clear_response(&mut self) {
+        self.response = None;
+        self.response_tab = ApiResponseTab::Body;
+        self.response_scroll.set_offset(gpui_kit::Point::default());
+        self.assertion_results.clear();
+        self.extracted_variables.clear();
+        self.last_collection_run = None;
+    }
+
     pub(crate) fn set_protocol(&mut self, protocol: ApiProtocol, cx: &mut Context<Self>) {
         // 切换协议会使当前请求上下文失效；先取消后台驱动并递增代际，避免旧响应回写新编辑器。
         self.invalidate_request_context();
@@ -37,11 +47,7 @@ impl ApiView {
         self.compact_pane = ApiCompactPane::Request;
         self.request_tab = ApiRequestTab::Body;
         self.grpc_services.clear();
-        self.response = None;
-        self.response_tab = ApiResponseTab::Body;
-        self.assertion_results.clear();
-        self.extracted_variables.clear();
-        self.last_collection_run = None;
+        self.clear_response();
         self.notice = None;
         cx.notify();
     }

@@ -449,11 +449,7 @@ pub(crate) fn apply_request_to_view(
     set_input(&view.grpc_metadata_name, String::new(), window, cx);
     set_input(&view.grpc_metadata_value, String::new(), window, cx);
     view.grpc_services.clear();
-    view.response = None;
-    view.response_tab = ApiResponseTab::Body;
-    view.assertion_results.clear();
-    view.extracted_variables.clear();
-    view.last_collection_run = None;
+    view.clear_response();
     match &request.request {
         ApiRequestSpec::Http(spec) => {
             view.protocol = ApiProtocol::Http;
