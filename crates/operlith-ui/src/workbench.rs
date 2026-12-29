@@ -6,7 +6,7 @@
 
 #[path = "workbench/navigation.rs"]
 mod navigation;
-pub use navigation::workbench_navigation_label;
+pub use navigation::{workbench_navigation_label, workbench_navigation_label_with_icon};
 
 /// 左侧对象导航器的可见宽度下限；低于此宽度时整个导航器收缩为紧凑入口。
 pub const WORKBENCH_NAV_MIN_WIDTH: f32 = 240.0;

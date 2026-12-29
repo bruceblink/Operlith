@@ -35,7 +35,7 @@ fn resource_button_with_width(
         ContainerSection::Logs => "container-resource-logs",
         ContainerSection::Registry => "container-resource-registry",
     };
-    let label = operlith_ui::workbench::workbench_navigation_label(
+    let label = operlith_ui::workbench::workbench_navigation_label_with_icon(
         section.label(),
         Some(section.icon()),
         format!("{id}-label"),

@@ -10,8 +10,11 @@ use gpui_kit::{AssetSource, Result, SharedString};
 #[include = "icons/**/*.svg"]
 struct LocalAssets;
 
-// 首页列表、窄屏导航和工作台访问状态使用上游图标。
-gpui_kit::assets::icon_assets!(CompactNavigationIcons, [LayoutGrid, Braces, List, Shield]);
+// 补充上游默认包未提供的导航图标；已有本地图标仍优先加载。
+gpui_kit::assets::icon_assets!(
+    CompactNavigationIcons,
+    [LayoutGrid, Braces, List, Shield, Box, Layers, Warehouse]
+);
 
 #[derive(Default, Clone, Copy)]
 pub struct OperlithAssets;

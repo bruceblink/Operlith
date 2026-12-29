@@ -1,5 +1,6 @@
 //! 工作区导航按钮内部的图标和文字布局。
 
+use gpui_kit::assets::IconName as LucideIconName;
 use gpui_kit::component::{Icon, IconName, h_flex};
 use gpui_kit::{
     Div, InteractiveElement as _, ParentElement as _, SharedString, Styled as _, div,
@@ -10,6 +11,15 @@ use gpui_kit::{
 pub fn workbench_navigation_label(
     label: impl Into<SharedString>,
     icon: Option<IconName>,
+    label_selector: String,
+) -> Div {
+    workbench_navigation_label_with_icon(label, icon.map(Into::into), label_selector)
+}
+
+/// 使用完整 Lucide 目录创建导航内容，保留固定图标列和文字间距。
+pub fn workbench_navigation_label_with_icon(
+    label: impl Into<SharedString>,
+    icon: Option<LucideIconName>,
     label_selector: String,
 ) -> Div {
     let icon_selector = format!("{label_selector}-icon");

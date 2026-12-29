@@ -26,7 +26,8 @@ url = { workspace = true }
 tracing = { workspace = true }
 
 # 内嵌 operlith 自己的 svg（home/database/wand-sparkles 等）到二进制
-rust-embed = { version = "8", features = ["interpolate-folder-path"] }
+# 调试应用包离开源码目录后仍包含导航 SVG。
+rust-embed = { version = "8", features = ["interpolate-folder-path", "debug-embed"] }
 
 # Action 派生需要：CloseTab 等共享 action 用 schemars/serde 实现 GPUI Action trait
 schemars = { workspace = true }

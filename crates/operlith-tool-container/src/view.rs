@@ -7,6 +7,7 @@ use std::sync::{
 };
 
 use async_channel::{TrySendError, bounded};
+use gpui_kit::assets::IconName as LucideIconName;
 use gpui_kit::base::{Scrollbar, ScrollbarMode, Table, TableCell, TableRow};
 use gpui_kit::component::{
     ActiveTheme as _, Disableable as _, Icon, IconName, Selectable as _, Sizable as _,
@@ -246,13 +247,15 @@ impl ContainerSection {
         }
     }
 
-    const fn icon(self) -> IconName {
+    const fn icon(self) -> LucideIconName {
         match self {
-            Self::Overview | Self::Containers | Self::Volumes => IconName::HardDrive,
-            Self::Images => IconName::File,
-            Self::Networks => IconName::Network,
-            Self::Logs => IconName::File,
-            Self::Registry => IconName::File,
+            Self::Overview => LucideIconName::LayoutDashboard,
+            Self::Containers => LucideIconName::Box,
+            Self::Images => LucideIconName::Layers,
+            Self::Networks => LucideIconName::Network,
+            Self::Volumes => LucideIconName::Database,
+            Self::Logs => LucideIconName::ScrollText,
+            Self::Registry => LucideIconName::Warehouse,
         }
     }
 }
