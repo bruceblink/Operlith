@@ -95,13 +95,13 @@ impl MonitorPanel {
             |input| Input::new(input).small().into_any_element(),
         );
         let mut toolbar = div().flex().flex_col().gap_1().flex_none().child(
-            div()
-                .flex()
-                .items_center()
+            operlith_ui::responsive_toolbar()
+                .min_h(px(0.))
                 .gap_1()
                 .child(
                     div()
                         .w(px(280.))
+                        .max_w_full()
                         .flex_none()
                         .min_w_0()
                         .debug_selector(|| "process-search".into())
@@ -249,12 +249,15 @@ impl MonitorPanel {
         let handle = self.controls["table"].handle.clone();
         let ring = cx.theme().ring;
         let count = rows.len();
+        let row_height = window.rem_size() * 1.75;
+        let compact_filter =
+            self.standalone && !self.process_state.query.trim().is_empty() && count <= 4;
         let widths = self.shared.borrow().process_widths;
         let width: f32 = processes::VISIBLE_PROCESS_COLUMNS
             .iter()
             .map(|&column| widths[column])
             .sum();
-        let sizes = Rc::new(vec![size(px(width), window.rem_size() * 1.75); count]);
+        let sizes = Rc::new(vec![size(px(width), row_height); count]);
         let list = v_virtual_list(
             cx.entity(),
             "process-rows",
@@ -502,11 +505,29 @@ impl MonitorPanel {
             .flex_col()
             .gap_1()
             .child(toolbar)
-            .child(div().flex_1().min_h_0().child(table))
-            .when(self.standalone, |view| view.child(self.process_details(cx)))
+            .child(
+                div()
+                    .flex_1()
+                    .min_h_0()
+                    .when(compact_filter, |table| {
+                        table.max_h(row_height * (count + 1) as f32 + px(12.))
+                    })
+                    .child(table),
+            )
             .when(count == 0, |view| {
-                view.child(div().p_2().child("没有符合条件的进程。"))
+                view.child(
+                    div()
+                        .debug_selector(|| "process-filter-empty".into())
+                        .p_2()
+                        .text_sm()
+                        .text_color(cx.theme().muted_foreground)
+                        .child("没有符合条件的进程。"),
+                )
             })
+            .when(
+                self.standalone && (count > 0 || self.selected.is_some()),
+                |view| view.child(self.process_details(cx)),
+            )
             .into_any_element()
     }
 }

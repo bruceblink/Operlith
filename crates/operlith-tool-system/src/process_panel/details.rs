@@ -42,11 +42,20 @@ impl MonitorPanel {
             .child(
                 div()
                     .flex()
-                    .items_center()
+                    .items_start()
                     .gap_3()
-                    .child(crate::screen_style::heading(name, 18., cx))
+                    .child(
+                        crate::screen_style::heading(name, 18., cx)
+                            .debug_selector(|| "process-detail-name".into())
+                            .flex_1()
+                            .min_w_0()
+                            .whitespace_normal(),
+                    )
                     .child(
                         div()
+                            .debug_selector(|| "process-detail-pid".into())
+                            .flex_none()
+                            .whitespace_nowrap()
                             .text_sm()
                             .text_color(cx.theme().muted_foreground)
                             .child(format!("PID {}", row.identity.pid)),

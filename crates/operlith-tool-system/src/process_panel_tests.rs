@@ -5,7 +5,7 @@ use super::{
 use crate::native_tests::{draw, native_key, process_harness};
 #[cfg(test)]
 use crate::test_support::TestUnwrapExt;
-use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, point, px};
+use gpui_kit::{AppContext, Entity, Modifiers, TestAppContext, VisualTestContext, point, px, size};
 
 fn focus_table(processes: &Entity<MonitorPanel>, cx: &mut VisualTestContext) {
     cx.update(|window, cx| {
@@ -15,6 +15,52 @@ fn focus_table(processes: &Entity<MonitorPanel>, cx: &mut VisualTestContext) {
             .focus(window, cx)
     });
     draw(cx);
+}
+
+#[gpui_kit::test]
+fn short_process_filter_keeps_details_and_empty_feedback_near_the_list(cx: &mut TestAppContext) {
+    let (_view, processes, cx) = process_harness(cx);
+    cx.simulate_resize(size(px(1008.), px(672.)));
+    cx.update(|window, cx| {
+        processes.update(cx, |this, cx| {
+            let mut data = this.shared.borrow_mut();
+            let row = &mut data.processes[0];
+            row.cells[1] =
+                "selection-fixture monitors a long-running background process ".repeat(5);
+            this.selected = Some(row.identity.clone());
+            drop(data);
+            this.process_state
+                .input
+                .clone()
+                .test_unwrap()
+                .update(cx, |input, cx| {
+                    input.set_value("selection-fixture", window, cx);
+                    cx.emit(InputEvent::Change);
+                });
+            cx.notify();
+        });
+    });
+    draw(cx);
+
+    let table = cx.debug_bounds("process-table").test_unwrap();
+    let detail = cx.debug_bounds("process-details").test_unwrap();
+    let name = cx.debug_bounds("process-detail-name").test_unwrap();
+    let pid = cx.debug_bounds("process-detail-pid").test_unwrap();
+    assert!(table.size.height <= px(84.), "{table:?}");
+    assert!(detail.top() - table.bottom() <= px(8.));
+    assert!(name.right() < pid.left() && pid.right() <= detail.right());
+
+    let input = cx.read(|cx| processes.read(cx).process_state.input.clone().test_unwrap());
+    cx.update(|window, cx| {
+        input.update(cx, |input, cx| {
+            input.set_value("no-fixture-process", window, cx);
+            cx.emit(InputEvent::Change);
+        });
+    });
+    draw(cx);
+    let empty = cx.debug_bounds("process-filter-empty").test_unwrap();
+    assert!(empty.top() < detail.top());
+    assert!(cx.debug_bounds("process-row:0").is_none());
 }
 
 #[test]

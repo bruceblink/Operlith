@@ -15,14 +15,11 @@ use system_pulse_model::{PhysicalUnit, Quantity, Screen};
 
 fn mini_level(
     label: &str,
-    channel: Option<&Channel>,
+    channel: &Channel,
     state: &Data,
     screen: Screen,
     cx: &App,
 ) -> AnyElement {
-    if channel.is_none() {
-        return div().into_any_element();
-    }
     let color = accent(screen, cx);
     div()
         .id(SharedString::from(format!("summary-meter:{label}")))
@@ -33,20 +30,16 @@ fn mini_level(
         .flex_1()
         .min_w_0()
         .tooltip({
-            let detail = channel
-                .map(|channel| {
-                    format!(
-                        "{} · {}{}",
-                        channel.device,
-                        channel.label,
-                        if matches!(channel.quantity, Quantity::Percentage | Quantity::Capacity) {
-                            ""
-                        } else {
-                            " · 仪表按当前图表范围缩放"
-                        }
-                    )
-                })
-                .unwrap_or_else(|| "没有可用传感器".into());
+            let detail = format!(
+                "{} · {}{}",
+                channel.device,
+                channel.label,
+                if matches!(channel.quantity, Quantity::Percentage | Quantity::Capacity) {
+                    ""
+                } else {
+                    " · 仪表按当前图表范围缩放"
+                }
+            );
             move |window, cx| Tooltip::new(detail.clone()).build(window, cx)
         })
         .child(
@@ -59,7 +52,7 @@ fn mini_level(
         .child(
             segmented_meter(
                 format!("summary-level:{label}"),
-                channel.and_then(|channel| data::current_ratio(channel, state)),
+                data::current_ratio(channel, state),
                 color,
                 true,
                 cx,
@@ -73,11 +66,7 @@ fn mini_level(
                 .text_color(color)
                 .text_center()
                 .whitespace_nowrap()
-                .child(
-                    channel
-                        .map(|channel| channel.value(state))
-                        .unwrap_or_else(|| "—".into()),
-                ),
+                .child(channel.value(state)),
         )
         .into_any_element()
 }
@@ -260,25 +249,48 @@ pub(crate) fn render(
     );
     let gpu =
         data::selected_device(state, Screen::Gpu).and_then(|id| data::find(state, &id, "usage"));
-    let meter_width = 245.;
+    let meter_channels = [
+        ("CPU", cpu.as_ref(), Screen::Cpu),
+        ("频率", clock.as_ref(), Screen::Thermals),
+        ("温度", temperature.as_ref(), Screen::Energy),
+        ("GPU", gpu.as_ref(), Screen::Gpu),
+    ];
+    let has_meters = meter_channels
+        .iter()
+        .any(|(_, channel, _)| channel.is_some());
+    let meter_width = if width < 620. { width } else { 245. };
+    let overview_width = if has_meters && width >= 620. {
+        width - meter_width - 12.
+    } else {
+        width
+    };
     let levels = section(cx)
+        .debug_selector(|| "summary-meter-card".into())
         .gap_2()
         .w(px(meter_width))
         .min_w(px(meter_width))
         .flex_none()
-        .child(div().flex().gap_2().children([
-            mini_level("CPU", cpu.as_ref(), state, Screen::Cpu, cx),
-            mini_level("频率", clock.as_ref(), state, Screen::Thermals, cx),
-            mini_level("温度", temperature.as_ref(), state, Screen::Energy, cx),
-            mini_level("GPU", gpu.as_ref(), state, Screen::Gpu, cx),
-        ]));
-    let top_width = if width >= 1100. {
-        (width - meter_width - 24.) * 0.52
+        .child(
+            div()
+                .flex()
+                .gap_2()
+                .children(
+                    meter_channels
+                        .into_iter()
+                        .filter_map(|(label, channel, screen)| {
+                            channel.map(|channel| mini_level(label, channel, state, screen, cx))
+                        }),
+                ),
+        );
+    let inline_processes = width >= 1100. && cpu.is_some();
+    let top_width = if inline_processes {
+        (overview_width - 12.) * 0.52
     } else {
-        width - meter_width - 12.
+        overview_width
     };
     let cpu_color = accent(Screen::Cpu, cx);
     let overview = section(cx)
+        .debug_selector(|| "summary-cpu-card".into())
         .gap_2()
         .w(px(top_width))
         .flex_none()
@@ -312,8 +324,8 @@ pub(crate) fn render(
                     data::cpu_cores(state).len()
                 )),
         );
-    let process_width = if width >= 1100. {
-        width - meter_width - 24. - top_width
+    let process_width = if inline_processes {
+        overview_width - 12. - top_width
     } else {
         width
     };
@@ -353,8 +365,8 @@ pub(crate) fn render(
                             .whitespace_nowrap()
                             .child("PID"),
                     )
-                    .child(div().flex_1().child("进程名称"))
-                    .child(div().w(px(62.)).text_right().child("CPU")),
+                    .child(div().flex_1().min_w_0().child("进程名称"))
+                    .child(div().w(px(80.)).flex_none().text_right().child("CPU")),
             )
             .child(
                 div().flex().flex_col().children(
@@ -401,7 +413,6 @@ pub(crate) fn render(
                                     .when_some(handle.as_ref(), |button, handle| {
                                         button.track_focus(handle)
                                     })
-                                    .label(name.clone())
                                     .accessibility_label(format!(
                                         "查看 {name}（PID {}）",
                                         identity.pid
@@ -409,6 +420,10 @@ pub(crate) fn render(
                                     .debug_selector(move || name_id.clone())
                                     .flex_1()
                                     .min_w_0()
+                                    .px_0()
+                                    .child(
+                                        div().w_full().min_w_0().truncate().text_left().child(name),
+                                    )
                                     .on_click(
                                         move |_, window, cx| {
                                             let _ = target.update(cx, |view, cx| {
@@ -552,8 +567,8 @@ pub(crate) fn render(
             div()
                 .flex()
                 .flex_wrap()
-                .gap_3()
-                .child(levels)
+                .gap(px(12.))
+                .when(has_meters, |row| row.child(levels))
                 .child(overview)
                 .child(processes),
         )

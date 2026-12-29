@@ -20,3 +20,26 @@ fn system_page_heading_aligns_with_content(cx: &mut TestAppContext) {
         }
     }
 }
+
+#[gpui_kit::test]
+fn system_summary_uses_the_meter_space_while_waiting_for_readings(cx: &mut TestAppContext) {
+    let (view, cx) = harness(cx);
+    cx.simulate_resize(size(px(1008.), px(672.)));
+    draw(cx);
+    let waiting_cpu = cx.debug_bounds("summary-cpu-card").test_unwrap();
+    assert!(cx.debug_bounds("summary-meter-card").is_none());
+    assert!(waiting_cpu.size.width > px(800.));
+
+    cx.simulate_resize(size(px(1440.), px(900.)));
+    draw(cx);
+    let wide_waiting_cpu = cx.debug_bounds("summary-cpu-card").test_unwrap();
+    assert!(wide_waiting_cpu.size.width > px(1200.));
+    assert!(wide_waiting_cpu.size.height < px(130.));
+
+    cx.simulate_resize(size(px(1008.), px(672.)));
+    accept(&view, fixture::snapshot(1), cx);
+    let meter = cx.debug_bounds("summary-meter-card").test_unwrap();
+    let cpu = cx.debug_bounds("summary-cpu-card").test_unwrap();
+    assert!(meter.right() < cpu.left());
+    assert!((waiting_cpu.right() - cpu.right()).abs() <= px(1.));
+}
