@@ -105,6 +105,28 @@ fn vcs_view_renders_workspace_rows_after_status_reorder(cx: &mut TestAppContext)
             "src/main.rs"
         );
     });
+
+    cx.simulate_resize(size(px(1008.0), px(672.0)));
+    cx.update(|window, app| {
+        view.update(app, |view, cx| {
+            view.ide_left_resize.update(cx, |state, cx| {
+                state.resize_panel(0, px(212.0), window, cx);
+            });
+        });
+    });
+    cx.run_until_parked();
+    let label = super::super::super::helpers::stable_file_element_id(
+        "change-file-label",
+        GroupKind::Unstaged,
+        "src/main.rs",
+    );
+    let label_selector = Box::leak(label.to_string().into_boxed_str());
+    let name = cx.debug_bounds(label_selector).expect("变更行应显示文件名");
+    let column = cx.debug_bounds("vcs-files-column").expect("文件栏应渲染");
+    assert!(
+        name.size.width >= px(84.0) && name.right() < column.right(),
+        "窄栏应保留常见文件名和原有行操作的空间: {name:?}, {column:?}"
+    );
 }
 
 fn inject_compare_files(v: &mut VcsView) {

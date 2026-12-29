@@ -23,7 +23,9 @@ const TOP_HEIGHT_MAX: f32 = 1400.0;
 pub(super) const LEFT_WIDTH_INITIAL: f32 = 280.0;
 pub(super) const LEFT_WIDTH_MIN: f32 = 180.0;
 pub(super) const LEFT_WIDTH_MAX: f32 = 600.0;
-const MODE_TABS_MIN_WIDTH: f32 = 132.0;
+const MODE_TAB_MIN_WIDTH: f32 = 44.0;
+const MODE_TAB_GAP: f32 = 2.0;
+const MODE_TABS_MIN_WIDTH: f32 = 3.0 * MODE_TAB_MIN_WIDTH + 2.0 * MODE_TAB_GAP;
 const MODE_TABS_MAX_WIDTH: f32 = 216.0;
 const BRANCH_PICKER_MIN_WIDTH: f32 = 108.0;
 const BRANCH_PICKER_MAX_WIDTH: f32 = 320.0;
@@ -140,7 +142,7 @@ impl VcsView {
             .flex_1()
             .min_w(px(MODE_TABS_MIN_WIDTH))
             .max_w(px(MODE_TABS_MAX_WIDTH))
-            .gap(px(2.0))
+            .gap(px(MODE_TAB_GAP))
             .items_center();
         for mode in modes {
             tabs_row = tabs_row.child(self.mode_tab_button(mode, active, cx));
@@ -455,9 +457,9 @@ impl VcsView {
         let btn = operlith_ui::clickable_button(id)
             .ghost()
             .small()
-            .compact()
+            .px(px(4.0))
             .flex_1()
-            .min_w_0()
+            .min_w(px(MODE_TAB_MIN_WIDTH))
             .debug_selector({
                 let id = mode.id_str();
                 move || format!("vcs-files-tab-{id}")

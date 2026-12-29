@@ -33,6 +33,15 @@ fn vcs_files_toolbar_compact_navigation_wraps_at_supported_widths(cx: &mut TestA
     });
     cx.simulate_resize(size(px(1440.0), px(720.0)));
     cx.run_until_parked();
+    cx.update(|_, app| {
+        operlith_ui::set_system_settings(
+            operlith_ui::SystemSettings {
+                text_size: operlith_ui::InterfaceTextSize::Large,
+                ..Default::default()
+            },
+            app,
+        );
+    });
 
     for width in [180.0, 280.0, 600.0] {
         cx.update(|window, app| {
@@ -148,7 +157,7 @@ fn vcs_files_toolbar_compact_navigation_wraps_at_supported_widths(cx: &mut TestA
             "三种模式应使用等宽标签：width={width}, tabs={tab_widths:?}"
         );
         assert!(
-            tab_widths[0] >= 40.0 && tab_widths[0] <= 72.0,
+            tab_widths[0] >= 44.0 && tab_widths[0] <= 72.0,
             "模式标签应保持紧凑并可读：width={width}, tabs={tab_widths:?}"
         );
         if width == 600.0 {

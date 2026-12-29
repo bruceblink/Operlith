@@ -305,11 +305,15 @@ impl VcsView {
         let code = code_to_letter(code_kind);
         let code_color = status_colors.letter(code, muted_fg);
 
-        let path_label = match (&f.old_path, &f.path) {
-            (Some(old), new) if old != new => {
-                format!("{} → {}", git_file_name(old), git_file_name(new))
-            }
-            _ => git_file_name(&f.path).to_string(),
+        let (path_label, full_path) = match (&f.old_path, &f.path) {
+            (Some(old), new) if old != new => (
+                format!("{} → {}", git_file_name(old), git_file_name(new)),
+                SharedString::from(format!("{old} → {new}")),
+            ),
+            _ => (
+                git_file_name(&f.path).to_string(),
+                SharedString::from(f.path.clone()),
+            ),
         };
 
         let path_for_buttons = f.path.clone();
@@ -383,12 +387,14 @@ impl VcsView {
         }
 
         let row_id = stable_file_element_id("file-row", kind, &f.path);
+        let label_id = stable_file_element_id("change-file-label", kind, &f.path);
+        let label_selector = label_id.clone();
         let mut row = h_flex()
             .id(row_id)
             .h(px(ROW_H))
             .flex_none()
             .w_full()
-            .gap(px(8.0))
+            .gap(px(4.0))
             .items_center()
             .px(px(4.0))
             .rounded(px(3.0))
@@ -402,9 +408,9 @@ impl VcsView {
                     this.select_file(path_for_click.clone(), kind, cx);
                 }
             }))
-            .child(Icon::new(IconName::File).xsmall().text_color(muted_fg))
             .child(
                 div()
+                    .flex_none()
                     .w(px(14.0))
                     .text_xs()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
@@ -413,17 +419,23 @@ impl VcsView {
             )
             .child(
                 div()
+                    .id(label_id)
+                    .debug_selector(move || label_selector.to_string())
                     .flex_1()
                     .min_w_0()
                     .text_sm()
                     .text_color(fg)
-                    .overflow_hidden()
-                    .text_ellipsis()
+                    .truncate()
+                    .tooltip(move |window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(full_path.clone())
+                            .build(window, cx)
+                    })
                     .child(super::inline_text_preview(&path_label, 240)),
             )
             .child(
                 h_flex()
-                    .gap(px(4.0))
+                    .flex_none()
+                    .gap(px(2.0))
                     .on_mouse_down(gpui_kit::MouseButton::Left, |_, _, cx| {
                         cx.stop_propagation();
                     })

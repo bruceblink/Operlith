@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
+use notify::event::{AccessKind, AccessMode, EventKind};
 use notify::{RecommendedWatcher, RecursiveMode, Watcher as _};
 use operlith_domain::entities::{MAX_INCREMENTAL_STATUS_PATH_BYTES, MAX_INCREMENTAL_STATUS_PATHS};
 
@@ -176,6 +177,16 @@ impl RepoWatcher {
 }
 
 fn classify_event(root: &Path, metadata_roots: &[PathBuf], event: &notify::Event) -> RepoRefresh {
+    // Linux inotify reports opens made by Git status and diff. Refreshing on
+    // those reads starts another refresh. Keep close-after-write events.
+    if matches!(
+        event.kind,
+        EventKind::Access(
+            AccessKind::Read | AccessKind::Open(_) | AccessKind::Close(AccessMode::Read)
+        )
+    ) {
+        return RepoRefresh::default();
+    }
     if event.paths.is_empty() {
         return RepoRefresh::status_full();
     }
@@ -376,6 +387,32 @@ fn enqueue_change(sender: &mpsc::SyncSender<()>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn git_reads_do_not_refresh_worktree_or_metadata() {
+        let root = Path::new("/repo");
+        let opened = EventKind::Access(AccessKind::Open(AccessMode::Any));
+        let read_closed = EventKind::Access(AccessKind::Close(AccessMode::Read));
+        for kind in [opened, EventKind::Access(AccessKind::Read), read_closed] {
+            let event = notify::Event::new(kind)
+                .add_path(root.join("src/lib.rs"))
+                .add_path(root.join(".git/index"))
+                .add_path(root.join(".git/HEAD"));
+            assert!(classify_event(root, &[], &event).is_empty());
+        }
+
+        let written = EventKind::Access(AccessKind::Close(AccessMode::Write));
+        let file_event = notify::Event::new(written).add_path(root.join("src/lib.rs"));
+        assert_eq!(
+            classify_event(root, &[], &file_event),
+            RepoRefresh::path("src/lib.rs".into())
+        );
+        let index_event = notify::Event::new(written).add_path(root.join(".git/index"));
+        assert_eq!(
+            classify_event(root, &[], &index_event),
+            RepoRefresh::status_full()
+        );
+    }
 
     #[test]
     fn worktree_paths_are_incremental_and_coalesced() {
