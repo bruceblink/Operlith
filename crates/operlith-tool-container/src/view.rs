@@ -6,7 +6,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
-use async_channel::{TrySendError, bounded};
+use async_channel::bounded;
 use gpui_kit::assets::IconName as LucideIconName;
 use gpui_kit::base::{Scrollbar, ScrollbarMode, Table, TableCell, TableRow};
 use gpui_kit::component::{
@@ -35,7 +35,7 @@ use operlith_domain::{
         MAX_CONTAINER_LOG_BYTES, MAX_CONTAINER_LOG_LINES, MAX_CONTAINER_QUERY_BYTES,
     },
     error::Result,
-    traits::{ContainerLogSink, ContainerLogSinkResult, ContainerLogWarningSink},
+    traits::ContainerLogWarningSink,
 };
 
 #[path = "resource_navigation.rs"]
@@ -43,7 +43,6 @@ mod resource_navigation;
 use resource_navigation::{compact_resource_button, resource_button};
 
 const RESOURCE_PAGE_SIZE: usize = 100;
-const CONTAINER_LOG_CHANNEL_CAPACITY: usize = 128;
 const MAX_CONTAINER_STATS_HISTORY: usize = 20;
 
 #[derive(Clone, Copy)]
@@ -371,6 +370,9 @@ pub struct ContainerView {
     log_cancellation: Option<Arc<AtomicBool>>,
     logs_following: bool,
     log_follow_cancellation: Option<Arc<AtomicBool>>,
+    follow_queue: Option<Arc<log_queue::FollowQueue>>,
+    log_notice: Option<String>,
+    log_follow_dropped_lines: usize,
     log_follow_paused: bool,
     pending_follow_lines: VecDeque<DockerContainerLogLine>,
     pending_follow_bytes: usize,
@@ -444,6 +446,13 @@ mod header;
 #[cfg(all(test, unix))]
 #[path = "view_live_connection_tests.rs"]
 mod live_connection_tests;
+#[path = "view/log_follow.rs"]
+mod log_follow;
+#[cfg(all(test, target_os = "macos"))]
+#[path = "view_log_live_tests.rs"]
+mod log_live_tests;
+#[path = "view/log_queue.rs"]
+mod log_queue;
 #[path = "view/log_warnings.rs"]
 mod log_warnings;
 #[path = "view/logs.rs"]
@@ -509,6 +518,10 @@ mod session_tests;
 #[cfg(test)]
 #[path = "view_log_warning_tests.rs"]
 mod log_warning_tests;
+
+#[cfg(test)]
+#[path = "view_follow_queue_tests.rs"]
+mod follow_queue_tests;
 
 #[cfg(test)]
 #[path = "copy_tests.rs"]

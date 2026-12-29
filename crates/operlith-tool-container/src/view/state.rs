@@ -86,16 +86,24 @@ impl ContainerView {
     }
 
     /// 切换持续读取保留已加载历史及其导出。
-    pub(super) fn stop_follow_request(&mut self) {
+    pub(super) fn stop_follow_request(&mut self) -> usize {
         self.finish_log_follow_warnings();
         self.invalidate_request(RequestKind::Logs);
         self.logs_following = false;
         if let Some(cancellation) = self.log_follow_cancellation.take() {
             cancellation.store(true, Ordering::Relaxed);
         }
+        let queued = self.follow_queue.take().map_or(0, |queue| {
+            let queued = queue.close();
+            let dropped = queue.take_dropped();
+            self.log_follow_dropped_lines = self.log_follow_dropped_lines.saturating_add(dropped);
+            queued
+        });
+        let discarded = queued.saturating_add(self.pending_follow_lines.len());
         self.log_follow_paused = false;
         self.pending_follow_lines.clear();
         self.pending_follow_bytes = 0;
+        discarded
     }
 
     pub(super) fn stop_stats_request(&mut self) {
@@ -172,6 +180,8 @@ impl ContainerView {
         self.pending_follow_lines.clear();
         self.pending_follow_bytes = 0;
         self.logs_follow_evicted_lines = 0;
+        self.log_follow_dropped_lines = 0;
+        self.log_notice = None;
         self.selected_log_container = None;
         self.selected_detail = None;
         self.clear_container_stats();

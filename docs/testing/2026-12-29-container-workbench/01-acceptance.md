@@ -247,11 +247,76 @@ Rust stable 1.101.0 下，1,750 个源码文件的验证前后摘要一致。`ca
 
 GPUI Metal 离屏合成验收覆盖 360×672、800×672、1024×768、1440×900 四种尺寸，分别使用明暗主题。每种组合验证正常、前缀、无效字节、尾行、超长和组合场景。流程从列表进入详情和日志，再持续、暂停、停止。历史与停止后共生成 96 张图。Vision 本机文字与位置检查通过，精确边界由 `VisualTestContext` 断言。未验证物理输入。
 
-本项不验收日志队列预算、完整退出或全部脱敏。界面主动停止时误报「采集失败」留到任务 07。回退本项时协调回退日志组装、警告接口及界面提示，保留任务 00 至 05 的连接、请求隔离、分页和会话行为。
+本项不验收日志队列预算、完整退出或全部脱敏。验收 06 时，界面主动停止误报「采集失败」的问题留到任务 07。回退本项时协调回退日志组装、警告接口及界面提示，保留任务 00 至 05 的连接、请求隔离、分页和会话行为。
+
+### 持续日志队列与退出（任务 07 第一项）
+
+基线为 [b01c83a6](https://github.com/bruceblink/Operlith/commit/b01c83a6845e5b7502f8e517eae2d36eb1293791)。排除两份进度文档后，11 个代码和测试文件对应 Git tree `2f401b7eaf7d0d0cc3ac94a905646c1d256bf46d`。本项已通过本机专项验收。任务 07 的脱敏、复制和导出仍待验收。
+
+#### 回归与处理方式
+
+修复前 UI 定向测试 5 项中 3 项失败。视图释放后旧入口仍可接收日志，暂停后停止没有丢弃提示，接收入口只限制条数。正常结束与权限拒绝的基础测试通过。
+
+队列同时限制 128 条和 2 MiB 正文字节。首行启动批处理，最多等待 100 ms。达到 32 条或 512 KiB 时提前处理。正常结束先显示队列和暂停窗口中的尾部数据，再提示结束。主动停止和取消显示中性提示。丢弃待显示行时显示已知数量。权限拒绝清除对应日志和提示，旧请求不能更新新视图。
+
+20,000 行慢消费者测试连续 10 轮保持顺序。独立字节测试达到 2 MiB 后验证背压。历史日志首次读取取消和保留旧日志时取消的界面选择器均单独验证。关闭后旧入口立即拒绝写入。
+
+#### 真实引擎与离屏检查
+
+本机 macOS ARM64、Rust stable 1.101.0、Docker Desktop `desktop-linux` 使用 C0 专属 `alpine:3.20` 服务。日志驱动为 `local`。两轮均重新创建并清理服务。GPUI 测试平台每轮读取 20,001 行，保留末 5,000 行，淘汰 15,001 行。保留正文 61,388 字节，替换字符数为 0，末行完整。
+
+| 轮次 | 队列峰值 | 关闭与释放 |
+| --- | --- | --- |
+| 1 | 128 条、16,685 字节 | 待读取数从 1 到 0，队列释放，等待 22 ms。 |
+| 2 | 128 条、17,081 字节 | 待读取数从 1 到 0，队列释放，等待 21 ms。 |
+
+关闭等待是本次测试结果，不作为性能基准。此测试使用 GPUI 离屏平台，不代表原生窗口或物理输入验收。沿用 06 的 48 种场景，重新生成历史与停止后的 96 张图。历史日志的 48 张图与 06 的哈希一致，停止后的 48 张图未出现「采集失败」。Vision 文字与位置检查通过。
+
+主仓 `cargo fmt-check`、`make size-check log-check`、`cargo check-all`、`cargo clippy-all` 和 `cargo build --workspace --locked` 通过。Docker 驱动 65/0/4、Registry 16/0/2、容器域与应用 36/0/0、容器工具 146/0/4，数字依次为通过、失败和忽略。`cargo test-all` 共 122 组，3,417 项通过、0 项失败、50 项忽略。定向测试与全仓测试不相加。06 的 6 项本机真实测试通过。新增 GPUI C0 真实测试独立运行两轮通过。
+
+#### 复现实验
+
+先在仓库根目录执行合成回归。每轮失败时停止并保留输出。
+
+```zsh
+rustup run stable rustc -Vv
+(
+  for round in {1..10}; do
+    cargo +stable test --locked -p operlith-tool-container --lib \
+      view::log_queue::tests::a_slow_consumer_receives_twenty_thousand_lines_in_order \
+      -- --exact --test-threads=1 || exit 1
+  done
+)
+```
+
+真实测试按[准备专用服务](../2026-12-29-container-c0/lab/stream-test.md#准备专用服务)操作。仅使用 macOS 本机 Docker Desktop 的 `desktop-linux` 和固定本地 socket。确认无同名容器、网络或卷，镜像已存在，再启动专属服务。任一检查失败时停止。每轮新建服务，不复用已触发的容器。
+
+核对本次完整 ID、容器名称、项目、服务和测试标签。确认日志驱动为 `local`。在同一终端回到仓库根目录，保留准备步骤中的 `STREAM_ID`。下方视图测试使用此 ID，无需编译 C0 探针。
+
+```zsh
+cd "$REPO_DIR" || exit 1
+[[ ${#STREAM_ID} -eq 64 && "$STREAM_ID" != *[!0-9a-f]* ]] || exit 1
+[[ "$(docker context inspect desktop-linux --format '{{.Endpoints.docker.Host}}')" == "unix://$HOME/.docker/run/docker.sock" ]] || exit 1
+CURRENT=$(docker --context desktop-linux compose -f "$LAB_DIR/stream.yaml" ps -q stream)
+[[ -n "$CURRENT" ]] || exit 1
+CURRENT=$(docker --context desktop-linux inspect --format '{{.Id}}' "$CURRENT")
+[[ "$CURRENT" == "$STREAM_ID" ]] || exit 1
+IDENTITY=$(docker --context desktop-linux inspect --format '{{.Name}} {{index .Config.Labels "com.docker.compose.project"}} {{index .Config.Labels "com.docker.compose.service"}} {{index .Config.Labels "operlith.c0.fixture"}}' "$STREAM_ID")
+[[ "$IDENTITY" == "/operlith-c0-stream-5372d56d-stream-1 operlith-c0-stream-5372d56d stream stream-5372d56d" ]] || exit 1
+[[ "$(docker --context desktop-linux inspect --format '{{.HostConfig.LogConfig.Type}}' "$STREAM_ID")" == local ]] || exit 1
+rustup run stable rustc -Vv
+OPERLITH_TEST_STREAM_ID="$STREAM_ID" cargo +stable test --locked -p operlith-tool-container --lib view::log_live_tests::reads_c0_stream_and_releases_view_session -- --ignored --exact --nocapture --test-threads=1
+```
+
+看到「准备订阅 C0 合成日志」后，在第二终端执行[实验说明](../2026-12-29-container-c0/lab/stream-test.md#启动探针与触发)中核对和触发的命令。核对同一项目、完整 ID 和三个标签。至少等待 3 秒后触发。订阅提示不代表服务端已确认订阅。触发过早时保留失败结果，清理后新建服务复验。
+
+测试退出后，按[清理步骤](../2026-12-29-container-c0/lab/stream-test.md#清理)再次核对身份并仅清理本次项目。核对失败时停止清理。第二轮重新创建服务并核对新 ID。
+
+本项回退只涉及持续日志队列、批量更新和视图退出提示。保留 06 的日志组装、警告和权限处理。日志脱敏、复制和导出的完整验收仍在任务 07 范围内。
 
 ### 后续范围
 
-任务 06 已通过本机专项验收。下一节点为 07。各节点的直接前置和验收条件见[主计划任务节点表](../../01-development-plan.md#任务节点表)。本记录保留候选和实际验收证据。
+任务 07 的队列和退出已通过本机专项验收。脱敏、复制和导出仍待验收。各节点的直接前置和验收条件见[主计划任务节点表](../../01-development-plan.md#任务节点表)。本记录保留候选和实际验收证据。
 
 ## C2 事件、日志和指标
 

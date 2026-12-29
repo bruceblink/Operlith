@@ -7,6 +7,16 @@ impl ContainerView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let Some(logs) = &self.logs else {
+            if let Some(notice) = self.render_log_notice(theme) {
+                return operlith_ui::pulse_ui::pulse_panel(cx)
+                    .id("container-logs-panel")
+                    .debug_selector(|| "container-logs-panel".into())
+                    .min_h(px(180.0))
+                    .items_center()
+                    .justify_center()
+                    .child(notice)
+                    .into_any_element();
+            }
             return empty_state(
                 if self.logs_loading {
                     "正在读取容器日志..."
@@ -83,6 +93,9 @@ impl ContainerView {
                     .whitespace_normal()
                     .child(summary),
             )
+            .when_some(self.render_log_notice(theme), |panel, notice| {
+                panel.child(notice)
+            })
             .when_some(self.render_log_warnings(theme), |panel, warnings| {
                 panel.child(warnings)
             })
@@ -101,6 +114,21 @@ impl ContainerView {
             .into_any_element()
     }
 
+    fn render_log_notice(&self, theme: &gpui_kit::component::theme::Theme) -> Option<AnyElement> {
+        self.log_notice.as_ref().map(|notice| {
+            div()
+                .id("container-log-notice")
+                .debug_selector(|| "container-log-notice".into())
+                .flex_none()
+                .min_w_0()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .whitespace_normal()
+                .child(notice.clone())
+                .into_any_element()
+        })
+    }
+
     fn log_summary(
         &self,
         logs: &DockerContainerLogs,
@@ -112,7 +140,7 @@ impl ContainerView {
             .as_deref()
             .unwrap_or(&logs.container_id);
         format!(
-            "{matched_lines}/{} 行匹配 · {} bytes{}{}{}{}{} · 容器 {container_id}",
+            "{matched_lines}/{} 行匹配 · {} bytes{}{}{}{}{}{} · 容器 {container_id}",
             logs.lines.len(),
             logs.bytes,
             if normalized_search.is_empty() {
@@ -139,6 +167,14 @@ impl ContainerView {
                 format!(
                     " · 已暂停展示 · 待显示 {} 行",
                     self.pending_follow_lines.len()
+                )
+            } else {
+                String::new()
+            },
+            if self.log_follow_dropped_lines > 0 {
+                format!(
+                    " · 持续读取已丢弃 {} 行超限日志",
+                    self.log_follow_dropped_lines
                 )
             } else {
                 String::new()
