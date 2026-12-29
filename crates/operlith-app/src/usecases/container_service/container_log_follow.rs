@@ -9,7 +9,7 @@ use operlith_domain::traits::{
     ContainerLogSink, ContainerLogWarningSink, ContainerOperationCancellation,
 };
 
-use super::{ContainerService, contains_sensitive_log_marker};
+use super::{ContainerService, redact_container_log_line};
 
 impl ContainerService {
     pub async fn follow_container_logs(
@@ -52,9 +52,7 @@ impl ContainerService {
             )));
         }
         let redacting_sink: ContainerLogSink = Arc::new(move |mut line: DockerContainerLogLine| {
-            if contains_sensitive_log_marker(&line.message) {
-                line.message = "[日志行包含敏感信息，已隐藏]".into();
-            }
+            redact_container_log_line(&mut line);
             sink(line)
         });
         self.driver

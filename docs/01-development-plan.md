@@ -4,7 +4,7 @@
 
 任务 00 至 04 已通过本机验收。对应提交为 [dfacd0cf](https://github.com/bruceblink/Operlith/commit/dfacd0cfc27eb1e2c22d048f75969498302eabff)、[ff8106ac](https://github.com/bruceblink/Operlith/commit/ff8106ac4150f790b19f22fbe0999d1c503b1b59)、[343e05b5](https://github.com/bruceblink/Operlith/commit/343e05b56725828d946ede71a7c0b01ccc1d668b)、[ee3a4af9](https://github.com/bruceblink/Operlith/commit/ee3a4af93249fded18c61d9c51b7c0fa4b18e5dd) 和 [5162cc42](https://github.com/bruceblink/Operlith/commit/5162cc42989e6b9bd888eb97ea2bf50f146acc7b)。任务 05 的 Engine 和 Registry 对应提交分别为 [3041f827](https://github.com/bruceblink/Operlith/commit/3041f827b6c21b625ffc0cea0f94b181e3e88e10) 与 [1d27441f](https://github.com/bruceblink/Operlith/commit/1d27441f4d6c66b943ea41ad213571bbbbb7e0a7)。任务 05 和 C1 已通过本机专项验收。真实和合成测试边界见[容器验收记录](testing/2026-12-29-container-workbench/01-acceptance.md)。
 
-任务 06 的历史与持续日志 UTF-8 修复已在 [b01c83a6](https://github.com/bruceblink/Operlith/commit/b01c83a6845e5b7502f8e517eae2d36eb1293791) 通过本机专项验收。任务 07 的持续日志队列和退出已通过本机专项验收。脱敏、复制和导出仍待验收。10 的 SFTP 和 11 的 PostgreSQL 已有独立环境证据，正式入口验收尚未完成。见[数据路径增量验收](testing/2026-12-29-workbench/02-domain-verification.md)。
+任务 06 的历史与持续日志 UTF-8 修复已在 [b01c83a6](https://github.com/bruceblink/Operlith/commit/b01c83a6845e5b7502f8e517eae2d36eb1293791) 通过本机专项验收。任务 07 的队列和退出已在 [22859802](https://github.com/bruceblink/Operlith/commit/228598022dce6f43a70ec4e25195f596b68df1d3) 通过本机专项验收。脱敏和脱敏后窗口预算已完成本机专项验证，复制与导出仍待验收。10 的 SFTP 和 11 的 PostgreSQL 已有独立环境证据，正式入口验收尚未完成。见[数据路径增量验收](testing/2026-12-29-workbench/02-domain-verification.md)。
 
 正式发布版本为 [v0.11.0](https://github.com/bruceblink/Operlith/releases/tag/v0.11.0)。开发进度以候选、工作树和实际证据为准。发布版本不代表后续改动已发布。容器 C0 证据仅适用于 `5372d56d`。
 
@@ -75,7 +75,7 @@
 
 日常优先处理已复现的日志问题。写操作等待断线和过期目标识别通过，再核对权限与回读。日志和指标可按各自前置独立开展。扩展功能在对应能力验证后推进。长期验收核对资源回收与性能，不能代替单项功能验收。
 
-C1 的 00 至 05 和 C2 的 06 已通过本机专项验收。07 的队列和退出已通过本机专项验收，脱敏、复制和导出仍待验证。其他满足直接前置的任务可并行。10 的 SFTP 和 11 的 PostgreSQL 可使用独立环境与容器工作并行。C2 的 06 至 09 按表中前置开展。C3 的 15、16 等待 08 的断线与过期识别。17 等待 07 的日志能力和 15 的生命周期回读。30 依赖 08 的会话恢复，31 在 05 的连接身份可核对后开展。32 汇合 09、16、17、30、31 后开展性能与长稳复测。
+C1 的 00 至 05 和 C2 的 06 已通过本机专项验收。07 的队列、退出、脱敏和脱敏后窗口预算已完成本机专项验证，复制与导出仍待验收。其他满足直接前置的任务可并行。10 的 SFTP 和 11 的 PostgreSQL 可使用独立环境与容器工作并行。C2 的 06 至 09 按表中前置开展。C3 的 15、16 等待 08 的断线与过期识别。17 等待 07 的日志能力和 15 的生命周期回读。30 依赖 08 的会话恢复，31 在 05 的连接身份可核对后开展。32 汇合 09、16、17、30、31 后开展性能与长稳复测。
 
 33 汇合容器专项，34 汇合数据与写入路径，35 汇合工作台与工具。36 等待三组汇合后开展整体复验，37 在整体复验后检查发布条件。并行批次仍须避开共享 UI、接口和测试资源冲突。
 

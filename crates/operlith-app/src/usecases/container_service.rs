@@ -12,7 +12,8 @@ use operlith_domain::entities::{
     ContainerSortColumn, DockerConnectionInfo, DockerContainerDetail, DockerContainerLogs,
     DockerContainerStats, DockerContainerSummary, DockerImageDetail, DockerImageSummary,
     DockerNetworkDetail, DockerNetworkSummary, DockerOverview, DockerVolumeDetail,
-    DockerVolumeSummary, ImageSortColumn, NetworkSortColumn, VolumeSortColumn,
+    DockerVolumeSummary, ImageSortColumn, MAX_CONTAINER_LOG_BYTES, MAX_CONTAINER_LOG_LINES,
+    NetworkSortColumn, VolumeSortColumn,
 };
 use operlith_domain::error::{
     ContainerError, ContainerErrorCategory, DomainError, READ_ONLY_MESSAGE, Result,
@@ -348,24 +349,32 @@ pub fn unsupported_kubernetes(profile: &ContainerEndpointProfile) -> Result<()> 
 }
 
 fn redact_container_logs(mut logs: DockerContainerLogs) -> DockerContainerLogs {
-    let mut changed = false;
     for line in &mut logs.lines {
-        if redact_container_log_line(line) {
-            changed = true;
-        }
+        redact_container_log_line(line);
     }
-    if changed {
-        logs.bytes = logs.lines.iter().map(|line| line.message.len()).sum();
+    logs.bytes = logs.lines.iter().map(|line| line.message.len()).sum();
+    let mut dropped = 0;
+    for line in &logs.lines {
+        if logs.bytes <= MAX_CONTAINER_LOG_BYTES
+            && logs.lines.len() - dropped <= MAX_CONTAINER_LOG_LINES
+        {
+            break;
+        }
+        logs.bytes -= line.message.len();
+        dropped += 1;
+    }
+    if dropped > 0 {
+        logs.lines.drain(..dropped);
+        logs.dropped_lines = logs.dropped_lines.saturating_add(dropped);
+        logs.truncated = true;
     }
     logs
 }
 
-fn redact_container_log_line(line: &mut operlith_domain::entities::DockerContainerLogLine) -> bool {
-    if !contains_sensitive_log_marker(&line.message) {
-        return false;
+fn redact_container_log_line(line: &mut operlith_domain::entities::DockerContainerLogLine) {
+    if contains_sensitive_log_marker(&line.message) {
+        line.message = "[日志行包含敏感信息，已隐藏]".into();
     }
-    line.message = "[日志行包含敏感信息，已隐藏]".into();
-    true
 }
 
 fn contains_sensitive_log_marker(message: &str) -> bool {

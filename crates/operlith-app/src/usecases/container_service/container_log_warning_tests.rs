@@ -164,3 +164,149 @@ fn follow_warnings_preserve_redaction_backpressure_and_cancellation() {
     );
     assert_eq!(snapshots.lock().expect("诊断锁").as_slice(), [WARNINGS]);
 }
+
+struct WindowDriver {
+    lines: Vec<DockerContainerLogLine>,
+    dropped: usize,
+}
+
+#[async_trait]
+impl ContainerDriver for WindowDriver {
+    async fn container_logs(
+        &self,
+        _: &ContainerEndpointProfile,
+        id: &str,
+        _: &ContainerLogQuery,
+        _: ContainerOperationCancellation,
+    ) -> Result<DockerContainerLogs> {
+        Ok(DockerContainerLogs {
+            container_id: id.into(),
+            bytes: self.lines.iter().map(|line| line.message.len()).sum(),
+            lines: self.lines.clone(),
+            dropped_lines: self.dropped,
+            truncated: self.dropped > 0,
+        })
+    }
+
+    async fn follow_container_logs(
+        &self,
+        _: &ContainerEndpointProfile,
+        _: &str,
+        _: &ContainerLogQuery,
+        sink: ContainerLogSink,
+        cancellation: ContainerOperationCancellation,
+    ) -> Result<()> {
+        for line in &self.lines {
+            if sink(line.clone()) == ContainerLogSinkResult::Backpressured {
+                assert_eq!(sink(line.clone()), ContainerLogSinkResult::Accepted);
+            }
+            if cancellation.load(std::sync::atomic::Ordering::Acquire) {
+                return Err(operlith_domain::error::ContainerError::new(
+                    ContainerErrorCategory::Cancelled,
+                    "读取日志",
+                    "已取消",
+                )
+                .into());
+            }
+        }
+        Ok(())
+    }
+}
+
+fn line(message: String) -> DockerContainerLogLine {
+    DockerContainerLogLine {
+        stream: DockerLogStream::Stdout,
+        message,
+    }
+}
+
+#[test]
+fn history_keeps_latest_complete_lines_when_redaction_expands_bytes() {
+    use operlith_domain::entities::MAX_CONTAINER_LOG_BYTES;
+
+    let lines = vec![
+        line("a".repeat(100)),
+        line("b".repeat(MAX_CONTAINER_LOG_BYTES - 106)),
+        line("token=".into()),
+    ];
+    let service = ContainerService::new(Arc::new(WindowDriver { lines, dropped: 7 }));
+    let logs =
+        smol::block_on(service.container_logs(&profile(), "test", &ContainerLogQuery::default()))
+            .expect("历史日志");
+    assert_eq!(logs.lines.len(), 2);
+    assert!(logs.lines[0].message.bytes().all(|byte| byte == b'b'));
+    assert!(logs.lines[1].message == "[日志行包含敏感信息，已隐藏]");
+    assert_eq!(logs.dropped_lines, 8);
+    assert!(logs.truncated);
+    assert_eq!(
+        logs.bytes,
+        logs.lines
+            .iter()
+            .map(|line| line.message.len())
+            .sum::<usize>()
+    );
+    assert!(logs.bytes <= MAX_CONTAINER_LOG_BYTES);
+}
+
+#[test]
+fn history_and_follow_redact_existing_markers_and_retry_without_losing_lines() {
+    use std::sync::atomic::Ordering;
+
+    let markers = [
+        "PASSWORD=",
+        "Password:",
+        "\"Password\"",
+        "PASSWD=",
+        "Passwd:",
+        "TOKEN=",
+        "Token:",
+        "\"Token\"",
+        "ACCESS_TOKEN",
+        "CLIENT_SECRET",
+        "AUTHORIZATION",
+        "Bearer ",
+        "-----BEGIN ",
+    ];
+    let mut lines: Vec<_> = markers
+        .iter()
+        .map(|marker| line(format!("prefix {marker}synthetic")))
+        .collect();
+    lines.push(line("ordinary output".into()));
+    let service = ContainerService::new(Arc::new(WindowDriver { lines, dropped: 0 }));
+    let logs =
+        smol::block_on(service.container_logs(&profile(), "test", &ContainerLogQuery::default()))
+            .expect("历史日志");
+    assert!(
+        logs.lines[..markers.len()]
+            .iter()
+            .all(|line| line.message == "[日志行包含敏感信息，已隐藏]")
+    );
+    assert!(logs.lines[markers.len()].message == "ordinary output");
+
+    let attempts = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let cancellation = Arc::new(AtomicBool::new(false));
+    let sink: ContainerLogSink = {
+        let attempts = attempts.clone();
+        let cancellation = cancellation.clone();
+        Arc::new(move |line| {
+            assert!(line.message == "[日志行包含敏感信息，已隐藏]");
+            if attempts.fetch_add(1, Ordering::AcqRel) == 0 {
+                ContainerLogSinkResult::Backpressured
+            } else {
+                cancellation.store(true, Ordering::Release);
+                ContainerLogSinkResult::Accepted
+            }
+        })
+    };
+    let result = smol::block_on(service.follow_container_logs(
+        &profile(),
+        "test",
+        &ContainerLogQuery::follow_new_lines(),
+        sink,
+        cancellation,
+    ));
+    assert_eq!(attempts.load(Ordering::Acquire), 2);
+    assert!(
+        matches!(result, Err(DomainError::Container(error)) if error.category == ContainerErrorCategory::Cancelled)
+    );
+}
