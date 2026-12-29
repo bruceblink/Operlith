@@ -360,7 +360,7 @@ fn object_workspace_matches_the_shared_compact_file_browser(cx: &mut TestAppCont
         ]);
         cx.notify();
     });
-    cx.simulate_resize(size(px(1200.0), px(800.0)));
+    cx.simulate_resize(size(px(1008.0), px(672.0)));
     cx.run_until_parked();
 
     view.read_with(cx, |view, _| {
@@ -377,12 +377,21 @@ fn object_workspace_matches_the_shared_compact_file_browser(cx: &mut TestAppCont
     let directory = cx
         .debug_bounds("object-entry-logs/")
         .expect("directory row should be rendered");
+    let bucket_name = cx
+        .debug_bounds("object-mount-name-logs-bucket")
+        .expect("Bucket 名称应显示");
+    let object_name = cx
+        .debug_bounds("object-entry-name-readme.txt")
+        .expect("对象名称应显示");
+    assert!(object_name.size.width >= px(300.0), "{object_name:?}");
+    assert!(cx.debug_bounds("object-mount-sort-root-path").is_none());
     let columns = cx
         .debug_bounds("object-directory-columns")
         .expect("object columns should be rendered");
     let mount_columns = cx
         .debug_bounds("object-mount-columns")
         .expect("mount columns should be rendered");
+    assert!(bucket_name.right() >= mount_columns.right() - px(18.0));
     let mounts_scroll = cx
         .debug_bounds("object-mounts-scroll")
         .expect("mount list should be rendered");

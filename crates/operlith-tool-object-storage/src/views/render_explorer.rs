@@ -8,8 +8,8 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, IntoElement, MouseButton, MouseDownEvent, ParentElement,
-    SharedString, Styled, Window, div, prelude::*, px, uniform_list,
+    AnyElement, ClickEvent, Context, Div, IntoElement, MouseButton, MouseDownEvent, ParentElement,
+    SharedString, Styled, Window, div, prelude::*, px, relative, uniform_list,
 };
 use operlith_domain::entities::ObjectEntryKind;
 
@@ -22,6 +22,23 @@ use super::{
     },
 };
 use operlith_ui::{WORKBENCH_TOOLBAR_HEIGHT, pulse_ui::pulse_palette};
+
+fn object_size_column() -> Div {
+    div()
+        .w(relative(0.16))
+        .max_w(px(80.0))
+        .flex_none()
+        .text_right()
+        .truncate()
+}
+
+fn object_modified_column() -> Div {
+    div()
+        .w(relative(0.24))
+        .max_w(px(154.0))
+        .flex_none()
+        .truncate()
+}
 
 impl ObjectStorageView {
     pub(super) fn selected_read_only(&self) -> bool {
@@ -279,14 +296,11 @@ impl ObjectStorageView {
                     .child(div().w(px(16.0)).flex_none())
                     .child(div().flex_1().min_w_0().child("名称"))
                     .when(!compact, |header| {
-                        header
-                            .child(div().w(px(72.0)).child("类型"))
-                            .child(div().w(px(90.0)).text_right().child("大小"))
-                            .child(div().w(px(160.0)).child("创建时间"))
-                            .child(div().w(px(160.0)).child("修改时间"))
+                        header.child(div().w(px(60.0)).flex_none().child("类型"))
                     })
-                    .when(compact, |header| {
-                        header.child(div().w(px(90.0)).text_right().child("大小"))
+                    .child(object_size_column().child("大小"))
+                    .when(!compact, |header| {
+                        header.child(object_modified_column().child("修改时间"))
                     }),
             )
             .child(rows)
@@ -349,6 +363,7 @@ impl ObjectStorageView {
         );
         let size = object_size_label(kind, entry.size, entry.operable);
         let selector = format!("object-entry-{key}");
+        let name_selector = format!("object-entry-name-{key}");
         let key_for_right_click = key.clone();
         let key_for_copy = key.clone();
         let row = h_flex()
@@ -394,46 +409,36 @@ impl ObjectStorageView {
             )
             .child(
                 div()
+                    .id("object-entry-name")
+                    .debug_selector(move || name_selector.clone())
                     .flex_1()
                     .min_w_0()
-                    .overflow_hidden()
-                    .text_ellipsis()
+                    .truncate()
                     .text_sm()
                     .child(entry.display_name),
             )
             .when(!compact, |row| {
                 row.child(
                     div()
-                        .w(px(72.0))
+                        .w(px(60.0))
+                        .flex_none()
                         .text_xs()
                         .text_color(muted)
                         .child(object_type_label(kind)),
                 )
-                .child(
-                    div()
-                        .w(px(90.0))
-                        .text_right()
-                        .text_xs()
-                        .text_color(if entry.operable { muted } else { danger })
-                        .child(size.clone()),
-                )
-                .child(div().w(px(160.0)).text_xs().text_color(muted).child("—"))
-                .child(
-                    div()
-                        .w(px(160.0))
+            })
+            .child(
+                object_size_column()
+                    .text_xs()
+                    .text_color(if operable { muted } else { danger })
+                    .child(size),
+            )
+            .when(!compact, |row| {
+                row.child(
+                    object_modified_column()
                         .text_xs()
                         .text_color(muted)
                         .child(modified),
-                )
-            })
-            .when(compact, |row| {
-                row.child(
-                    div()
-                        .w(px(90.0))
-                        .text_right()
-                        .text_xs()
-                        .text_color(if entry.operable { muted } else { danger })
-                        .child(size),
                 )
             });
         if kind != ObjectEntryKind::Object || !operable {

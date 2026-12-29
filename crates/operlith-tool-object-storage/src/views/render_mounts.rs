@@ -2,7 +2,7 @@
 
 use gpui_kit::component::{
     ActiveTheme, Disableable as _, Icon, IconName, Selectable as _, Sizable as _, StyledExt as _,
-    button::ButtonVariants as _, h_flex, scroll::ScrollableElement as _, v_flex,
+    button::ButtonVariants as _, h_flex, scroll::ScrollableElement as _, tooltip::Tooltip, v_flex,
 };
 use gpui_kit::{
     AnyElement, ClickEvent, Context, IntoElement, ParentElement, Role, SharedString,
@@ -28,6 +28,7 @@ impl ObjectStorageView {
             .to_string()
             .to_lowercase();
         let mut rows = v_flex().w_full();
+        let has_scoped_mounts = self.mounts.iter().any(|mount| mount.root_prefix.is_some());
         let mut mounts: Vec<_> = self
             .mounts
             .iter()
@@ -70,12 +71,19 @@ impl ObjectStorageView {
                 .is_some_and(|value| value.id == mount.id);
             let target = mount.clone();
             let row_selector = format!("object-mount-row-{}", mount.bucket);
+            let name_selector = format!("object-mount-name-{}", mount.bucket);
+            let name = SharedString::from(mount.bucket.clone());
+            let name_for_tooltip = name.clone();
+            let root_path = mount
+                .root_prefix
+                .as_ref()
+                .map(|prefix| format!("/{prefix}"));
             rows = rows.child(
                 h_flex()
                     .id(SharedString::from(format!("object-mount-{}", mount.id)))
                     .debug_selector(move || row_selector.clone())
                     .w_full()
-                    .h(px(36.0))
+                    .h(px(if root_path.is_some() { 46.0 } else { 36.0 }))
                     .items_center()
                     .gap(px(8.0))
                     .px(px(10.0))
@@ -87,27 +95,38 @@ impl ObjectStorageView {
                     }))
                     .child(Icon::new(IconName::HardDrive).small().text_color(muted))
                     .child(
-                        div()
+                        v_flex()
                             .flex_1()
                             .min_w_0()
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .text_sm()
-                            .child(mount.bucket.clone()),
-                    )
-                    .child(
-                        div()
-                            .w(px(100.0))
-                            .flex_none()
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .text_right()
-                            .text_xs()
-                            .text_color(muted)
-                            .child(mount.root_prefix.as_deref().map_or_else(
-                                || "根目录".to_owned(),
-                                |prefix| format!("/{prefix}"),
-                            )),
+                            .gap(px(2.0))
+                            .child(
+                                div()
+                                    .id("object-mount-name")
+                                    .debug_selector(move || name_selector.clone())
+                                    .min_w_0()
+                                    .truncate()
+                                    .text_sm()
+                                    .tooltip(move |window, cx| {
+                                        Tooltip::new(name_for_tooltip.clone()).build(window, cx)
+                                    })
+                                    .child(name),
+                            )
+                            .when_some(root_path, |label, path| {
+                                let path = SharedString::from(path);
+                                let path_for_tooltip = path.clone();
+                                label.child(
+                                    div()
+                                        .id("object-mount-root-path")
+                                        .min_w_0()
+                                        .truncate()
+                                        .text_xs()
+                                        .text_color(muted)
+                                        .tooltip(move |window, cx| {
+                                            Tooltip::new(path_for_tooltip.clone()).build(window, cx)
+                                        })
+                                        .child(path),
+                                )
+                            }),
                     ),
             );
         }
@@ -204,14 +223,16 @@ impl ObjectStorageView {
                         false,
                         cx,
                     ))
-                    .child(self.render_mount_sort_header(
-                        MountSortColumn::RootPath,
-                        "根路径",
-                        Some(100.0),
-                        false,
-                        true,
-                        cx,
-                    )),
+                    .when(has_scoped_mounts, |header| {
+                        header.child(self.render_mount_sort_header(
+                            MountSortColumn::RootPath,
+                            "根路径",
+                            Some(66.0),
+                            false,
+                            true,
+                            cx,
+                        ))
+                    }),
             )
             .child(
                 div()
