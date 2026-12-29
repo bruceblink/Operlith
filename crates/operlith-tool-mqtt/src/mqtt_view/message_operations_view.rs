@@ -500,12 +500,6 @@ impl MqttView {
                     this.start_subscription(window, cx)
                 }))
         };
-        body = body.child(
-            div()
-                .debug_selector(|| "mqtt-subscribe-actions".into())
-                .self_start()
-                .child(action),
-        );
         let timeline_status = if self.message_timeline_paused {
             "已暂停展示；Broker 连接继续接收"
         } else if self.subscription_running {
@@ -513,62 +507,70 @@ impl MqttView {
         } else {
             "未运行订阅"
         };
-        body = body.child(
-            operlith_ui::responsive_toolbar()
-                .id("mqtt-message-timeline-actions")
-                .debug_selector(|| "mqtt-message-timeline-actions".into())
-                .items_center()
-                .child(
-                    div()
-                        .flex_1()
-                        .min_w_0()
-                        .text_xs()
-                        .text_color(if self.message_timeline_paused {
-                            theme.warning
-                        } else {
-                            theme.muted_foreground
-                        })
-                        .child(timeline_status),
-                )
-                .when(self.subscription_running, |toolbar| {
-                    toolbar.child(
-                        operlith_ui::clickable_button("mqtt-message-timeline-pause")
-                            .debug_selector(|| "mqtt-message-timeline-pause".into())
-                            .outline()
-                            .small()
-                            .flex_none()
-                            .icon(if self.message_timeline_paused {
-                                IconName::Play
-                            } else {
-                                IconName::Pause
-                            })
-                            .label(if self.message_timeline_paused {
-                                "恢复展示"
-                            } else {
-                                "暂停展示"
-                            })
-                            .disabled(self.subscription_stopping)
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.toggle_message_timeline_pause();
-                                cx.notify();
-                            })),
-                    )
-                })
-                .child(
-                    operlith_ui::clickable_button("mqtt-message-timeline-clear")
-                        .debug_selector(|| "mqtt-message-timeline-clear".into())
-                        .ghost()
+        let toolbar = operlith_ui::responsive_toolbar()
+            .id("mqtt-message-timeline-actions")
+            .debug_selector(|| "mqtt-message-timeline-actions".into())
+            .flex_none()
+            .px(px(16.0))
+            .py(px(6.0))
+            .border_b_1()
+            .border_color(theme.border)
+            .child(
+                div()
+                    .debug_selector(|| "mqtt-subscribe-actions".into())
+                    .flex_none()
+                    .child(action),
+            )
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_xs()
+                    .text_color(if self.message_timeline_paused {
+                        theme.warning
+                    } else {
+                        theme.muted_foreground
+                    })
+                    .child(timeline_status),
+            )
+            .when(self.subscription_running, |toolbar| {
+                toolbar.child(
+                    operlith_ui::clickable_button("mqtt-message-timeline-pause")
+                        .debug_selector(|| "mqtt-message-timeline-pause".into())
+                        .outline()
                         .small()
                         .flex_none()
-                        .icon(IconName::Delete)
-                        .label("清空时间线")
-                        .disabled(self.messages.is_empty())
+                        .icon(if self.message_timeline_paused {
+                            IconName::Play
+                        } else {
+                            IconName::Pause
+                        })
+                        .label(if self.message_timeline_paused {
+                            "恢复展示"
+                        } else {
+                            "暂停展示"
+                        })
+                        .disabled(self.subscription_stopping)
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.clear_message_timeline();
+                            this.toggle_message_timeline_pause();
                             cx.notify();
                         })),
-                ),
-        );
+                )
+            })
+            .child(
+                operlith_ui::clickable_button("mqtt-message-timeline-clear")
+                    .debug_selector(|| "mqtt-message-timeline-clear".into())
+                    .ghost()
+                    .small()
+                    .flex_none()
+                    .icon(IconName::Delete)
+                    .label("清空时间线")
+                    .disabled(self.messages.is_empty())
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.clear_message_timeline();
+                        cx.notify();
+                    })),
+            );
         if self.messages.is_empty() {
             body = body.child(div().text_sm().text_color(theme.muted_foreground).child(
                 if self.subscription_running {
@@ -578,126 +580,160 @@ impl MqttView {
                 },
             ));
         } else {
-            let mut messages = v_flex().gap(px(6.0));
-            let view_entity = cx.entity();
-            for message in self.messages.iter().rev() {
-                let payload = format_received_payload(self.receive_payload_format, &message.payload);
-                let message_for_menu = message.clone();
-                let message_for_copy = message.clone();
-                let format_for_copy = self.receive_payload_format;
-                let viewer_entity = view_entity.clone();
-                let mut metadata = h_flex()
-                    .debug_selector(|| "mqtt-subscribe-message-meta".into())
-                    .flex_wrap()
-                    .min_w_0()
-                    .gap(px(8.0))
-                    .child(
-                        div()
-                            .text_xs()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .flex_1()
-                            .min_w_0()
-                            .truncate()
-                            .child(message.topic.clone()),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child(format!(
-                                "QoS {} · {}",
-                                message.qos.as_u8(),
-                                message.received_at
-                            )),
-                    );
-                if message.retain {
-                    metadata = metadata.child(message_badge(
-                        "mqtt-subscribe-message-retained",
-                        "Retain",
-                        &theme,
-                    ));
-                }
-                if message.duplicate {
-                    metadata = metadata.child(message_badge(
-                        "mqtt-subscribe-message-duplicate",
-                        "Dup",
-                        &theme,
-                    ));
-                }
-                if !message.user_properties.is_empty() {
-                    metadata = metadata.child(message_badge(
-                        "mqtt-subscribe-message-properties",
-                        format!("属性 {}", message.user_properties.len()),
-                        &theme,
-                    ));
-                }
-                let message_card = v_flex()
-                        .debug_selector(|| "mqtt-subscribe-message-card".into())
-                        .gap(px(3.0))
-                        .p(px(10.0))
-                        .border_1()
-                        .border_color(theme.border)
-                        .rounded(px(5.0))
-                        .child(metadata)
-                        .child(
-                            div()
-                                .text_xs()
-                                .whitespace_normal()
-                                .child(payload),
-                        )
-                        .context_menu(move |menu: PopupMenu, _, _| {
-                            let message_for_viewer = message_for_menu.clone();
-                            let message_for_topic = message_for_copy.clone();
-                            let message_for_payload = message_for_copy.clone();
-                            let viewer_entity = viewer_entity.clone();
-                            menu.item(
-                                operlith_ui::menu_item("查看消息")
-                                    .icon(IconName::Eye)
-                                    .on_click(move |_, window, app| {
-                                        viewer_entity.update(app, |this, cx| {
-                                            this.open_message_viewer(
-                                                message_for_viewer.clone(),
-                                                window,
-                                                cx,
-                                            );
-                                        });
-                                    }),
-                            )
-                            .item(
-                                operlith_ui::menu_item("复制 Topic")
-                                    .icon(IconName::Copy)
-                                    .on_click(move |_, window, app| {
-                                        operlith_ui::copy_text_with_notification(
-                                            message_for_topic.topic.clone(),
-                                            window,
-                                            app,
-                                        );
-                                    }),
-                            )
-                            .item(
-                                operlith_ui::menu_item("复制当前格式")
-                                    .icon(IconName::Copy)
-                                    .on_click(move |_, window, app| {
-                                        let (text, _) = bounded_message_view_text(
-                                            format_for_copy,
-                                            &message_for_payload.payload,
-                                        );
-                                        operlith_ui::copy_text_with_notification(text, window, app);
-                                    }),
-                            )
-                        });
-                messages = messages.child(message_card);
-            }
-            body = body.child(messages);
+            body = body.child(
+                v_flex().gap(px(6.0)).children(
+                    self.messages
+                        .iter()
+                        .enumerate()
+                        .rev()
+                        .map(|(index, message)| self.render_subscribe_message(index, message, cx)),
+                ),
+            );
         }
         v_flex()
-            .id("mqtt-subscribe-scroll")
             .w_full()
+            .flex_1()
             .min_w_0()
-            .h_full()
-            .overflow_y_scrollbar()
-            .p(px(16.0))
-            .child(body)
+            .min_h_0()
+            .child(toolbar)
+            .child(
+                v_flex()
+                    .id("mqtt-subscribe-scroll")
+                    .w_full()
+                    .flex_1()
+                    .min_w_0()
+                    .min_h_0()
+                    .overflow_y_scrollbar()
+                    .p(px(16.0))
+                    .child(body),
+            )
     }
 
+    fn render_subscribe_message(
+        &self,
+        index: usize,
+        message: &MqttMessage,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let theme = cx.theme().clone();
+        let preview = format_timeline_preview(self.receive_payload_format, &message.payload);
+        let mut metadata = h_flex()
+            .debug_selector(|| "mqtt-subscribe-message-meta".into())
+            .flex_wrap()
+            .min_w_0()
+            .items_center()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .text_xs()
+                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                    .flex_1()
+                    .min_w(px(120.0))
+                    .truncate()
+                    .child(message.topic.clone()),
+            )
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(format!(
+                        "QoS {} · {} UTC",
+                        message.qos.as_u8(),
+                        message.received_at.format("%Y-%m-%d %H:%M:%S%.3f"),
+                    )),
+            );
+        if message.retain {
+            metadata = metadata.child(message_badge(
+                "mqtt-subscribe-message-retained",
+                "Retain",
+                &theme,
+            ));
+        }
+        if message.duplicate {
+            metadata = metadata.child(message_badge(
+                "mqtt-subscribe-message-duplicate",
+                "Dup",
+                &theme,
+            ));
+        }
+        if !message.user_properties.is_empty() {
+            metadata = metadata.child(message_badge(
+                "mqtt-subscribe-message-properties",
+                format!("属性 {}", message.user_properties.len()),
+                &theme,
+            ));
+        }
+        let message = Arc::new(message.clone());
+        let message_for_viewer = message.clone();
+        let viewer = cx.entity();
+        let format = self.receive_payload_format;
+        let selector = format!("mqtt-open-message-{index}");
+        v_flex()
+            .debug_selector(move || format!("mqtt-subscribe-message-card-{index}"))
+            .gap(px(3.0))
+            .p(px(10.0))
+            .border_1()
+            .border_color(theme.border)
+            .rounded(px(5.0))
+            .child(metadata.child(
+                operlith_ui::clickable_button(selector.clone())
+                    .debug_selector(move || selector.clone())
+                    .ghost()
+                    .xsmall()
+                    .flex_none()
+                    .icon(IconName::Eye)
+                    .label("查看")
+                    .tooltip("查看完整消息")
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.open_message_viewer(message_for_viewer.as_ref().clone(), window, cx);
+                    })),
+            ))
+            .child(
+                div()
+                    .w_full()
+                    .min_w_0()
+                    .text_xs()
+                    .truncate()
+                    .child(preview),
+            )
+            .context_menu(move |menu: PopupMenu, _, _| {
+                let message_for_viewer = message.clone();
+                let message_for_topic = message.clone();
+                let message_for_payload = message.clone();
+                let viewer = viewer.clone();
+                menu.item(
+                    operlith_ui::menu_item("查看消息")
+                        .icon(IconName::Eye)
+                        .on_click(move |_, window, app| {
+                            viewer.update(app, |this, cx| {
+                                this.open_message_viewer(
+                                    message_for_viewer.as_ref().clone(),
+                                    window,
+                                    cx,
+                                );
+                            });
+                        }),
+                )
+                .item(
+                    operlith_ui::menu_item("复制 Topic")
+                        .icon(IconName::Copy)
+                        .on_click(move |_, window, app| {
+                            operlith_ui::copy_text_with_notification(
+                                message_for_topic.topic.clone(),
+                                window,
+                                app,
+                            );
+                        }),
+                )
+                .item(
+                    operlith_ui::menu_item("复制当前格式")
+                        .icon(IconName::Copy)
+                        .on_click(move |_, window, app| {
+                            let (text, _) =
+                                bounded_message_view_text(format, &message_for_payload.payload);
+                            operlith_ui::copy_text_with_notification(text, window, app);
+                        }),
+                )
+            })
+    }
 }

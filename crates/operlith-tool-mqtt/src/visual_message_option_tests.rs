@@ -7,8 +7,9 @@ use async_channel::{Receiver, Sender, bounded};
 use async_trait::async_trait;
 use chrono::Utc;
 use gpui_kit::{
-    AppContext as _, Context, IntoElement, Modifiers, ParentElement as _, Render, Styled as _,
-    TestAppContext, VisualTestContext, Window, point, px, size,
+    AppContext as _, Context, IntoElement, Modifiers, ParentElement as _, Render, ScrollDelta,
+    ScrollEvent, ScrollSource, Styled as _, TestAppContext, TouchPhase, VisualTestContext, Window,
+    point, px, size,
 };
 use operlith_app::MqttService;
 use operlith_domain::entities::{
@@ -641,15 +642,21 @@ fn mqtt_message_timeline_can_pause_and_clear_without_stopping_subscription(
         view.loading_profiles = false;
         view.section = MqttSection::Subscribe;
         view.subscription_running = true;
-        view.messages.push_back(MqttMessage {
-            topic: "devices/state".into(),
-            payload: b"online".to_vec(),
-            qos: MqttQos::AtMostOnce,
-            retain: false,
-            duplicate: false,
-            received_at: Utc::now(),
-            user_properties: Vec::new(),
-        });
+        for index in 0..16 {
+            view.messages.push_back(MqttMessage {
+                topic: format!("devices/state/{index}"),
+                payload: if index == 15 {
+                    "online\n".repeat(128).into_bytes()
+                } else {
+                    b"online".to_vec()
+                },
+                qos: MqttQos::AtMostOnce,
+                retain: false,
+                duplicate: false,
+                received_at: Utc::now(),
+                user_properties: Vec::new(),
+            });
+        }
         cx.notify();
     });
 
@@ -669,9 +676,50 @@ fn mqtt_message_timeline_can_pause_and_clear_without_stopping_subscription(
         );
     }
 
+    visual_cx.simulate_resize(size(px(1008.0), px(672.0)));
+    visual_cx.run_until_parked();
+    let latest = visual_cx
+        .debug_bounds("mqtt-open-message-15")
+        .expect("最新消息应提供查看入口");
+    let main = visual_cx
+        .debug_bounds("mqtt-main")
+        .expect("订阅工作区应参与布局");
+    let actions = visual_cx.debug_bounds("mqtt-message-timeline-actions");
+    let latest_card = visual_cx
+        .debug_bounds("mqtt-subscribe-message-card-15")
+        .expect("消息应提供摘要");
+    assert!(latest_card.size.height < px(110.0));
+    visual_cx.simulate_event(ScrollEvent {
+        position: point(main.right() - px(28.0), main.bottom() - px(35.0)),
+        delta: ScrollDelta::Pixels(point(px(0.0), px(-1800.0))),
+        source: ScrollSource::Pointer,
+        touch_phase: TouchPhase::Moved,
+        ..Default::default()
+    });
+    visual_cx.run_until_parked();
+    assert_eq!(
+        visual_cx.debug_bounds("mqtt-message-timeline-actions"),
+        actions
+    );
+    assert!(
+        visual_cx
+            .debug_bounds("mqtt-open-message-15")
+            .is_some_and(|after| after.origin.y < latest.origin.y)
+    );
+    let oldest = visual_cx
+        .debug_bounds("mqtt-open-message-0")
+        .expect("末条消息应提供查看入口");
+    assert!(oldest.bottom() <= main.bottom());
+    click(visual_cx, "mqtt-open-message-0");
+    visual_cx.run_until_parked();
+    assert!(visual_cx.debug_bounds("mqtt-message-viewer").is_some());
+    visual_cx.simulate_keystrokes("escape");
+    visual_cx.run_until_parked();
+    assert!(visual_cx.debug_bounds("mqtt-message-viewer").is_none());
+
     click(visual_cx, "mqtt-message-timeline-pause");
     assert!(view.read_with(visual_cx, |view, _| {
-        view.message_timeline_paused && view.subscription_running && view.messages.len() == 1
+        view.message_timeline_paused && view.subscription_running && view.messages.len() == 16
     }));
 
     click(visual_cx, "mqtt-message-timeline-clear");
@@ -717,7 +765,7 @@ fn mqtt_message_viewer_stays_inside_supported_window_widths(cx: &mut TestAppCont
     });
     let view = view_entity.expect("MQTT 视图应初始化");
     let message = MqttMessage {
-        topic: "devices/state".into(),
+        topic: "operlith/acceptance/layout/warehouse/west-europe/historical-shipment-reconciliation/receiving-and-dispatch/production-shadow-with-a-long-topic-name".into(),
         payload: br#"{"online":true}"#.to_vec(),
         qos: MqttQos::AtLeastOnce,
         retain: true,
@@ -745,8 +793,15 @@ fn mqtt_message_viewer_stays_inside_supported_window_widths(cx: &mut TestAppCont
         let content = visual_cx
             .debug_bounds("mqtt-message-viewer-content-frame")
             .expect("消息查看器内容区应渲染");
+        let topic = visual_cx
+            .debug_bounds("mqtt-message-viewer-topic")
+            .expect("完整 Topic 应单独显示");
         assert!(viewer.origin.x >= root.origin.x && viewer.right() <= root.right());
         assert!(content.origin.x >= viewer.origin.x && content.right() <= viewer.right());
+        assert!(topic.origin.x >= viewer.origin.x && topic.right() <= viewer.right());
+        if width == 360.0 {
+            assert!(topic.size.height > px(24.0), "长 Topic 应换行: {topic:?}");
+        }
     }
     click(visual_cx, "mqtt-message-viewer-format-JSON");
     visual_cx.run_until_parked();

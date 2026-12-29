@@ -40,6 +40,19 @@ fn format_received_payload(format: MqttPayloadFormat, payload: &[u8]) -> String 
     }
 }
 
+fn format_timeline_preview(format: MqttPayloadFormat, payload: &[u8]) -> String {
+    const PREVIEW_BYTES: usize = 512;
+    let prefix = &payload[..payload.len().min(PREVIEW_BYTES)];
+    let mut preview = format_received_payload(format, prefix)
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join(" ");
+    if prefix.len() < payload.len() {
+        preview.push('…');
+    }
+    preview
+}
+
 fn payload_format_selector<F>(
     id: &'static str,
     selected: MqttPayloadFormat,

@@ -29,7 +29,6 @@ impl MqttView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let topic = message.topic.clone();
         let format = self.receive_payload_format;
         let (json_tree, json_tree_error) = if format == MqttPayloadFormat::Json {
             JsonTree::from_payload(&message.payload)
@@ -47,7 +46,7 @@ impl MqttView {
             dialog
                 .title(operlith_ui::closable_dialog_title(
                     "mqtt-message-viewer-close",
-                    format!("查看消息 · {topic}"),
+                    "查看消息",
                     |_, _| {},
                 ))
                 .close_button(false)
@@ -123,21 +122,12 @@ impl MqttMessageViewer {
 
     fn render_metadata(&self, theme: &gpui_kit::component::Theme) -> gpui_kit::AnyElement {
         let mut metadata = h_flex()
-            .id("mqtt-message-viewer-meta")
-            .debug_selector(|| "mqtt-message-viewer-meta".into())
             .w_full()
             .min_w_0()
             .flex_wrap()
             .items_center()
             .gap(px(10.0))
             .text_xs()
-            .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .truncate()
-                    .child(self.message.topic.clone()),
-            )
             .child(
                 div()
                     .text_color(theme.muted_foreground)
@@ -156,7 +146,29 @@ impl MqttMessageViewer {
                 theme,
             ));
         }
-        metadata.into_any_element()
+        v_flex()
+            .id("mqtt-message-viewer-meta")
+            .debug_selector(|| "mqtt-message-viewer-meta".into())
+            .w_full()
+            .min_w_0()
+            .gap(px(4.0))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child("Topic"),
+            )
+            .child(
+                div()
+                    .debug_selector(|| "mqtt-message-viewer-topic".into())
+                    .w_full()
+                    .min_w_0()
+                    .text_sm()
+                    .whitespace_normal()
+                    .child(self.message.topic.clone()),
+            )
+            .child(metadata)
+            .into_any_element()
     }
 
     fn render_json_payload(
