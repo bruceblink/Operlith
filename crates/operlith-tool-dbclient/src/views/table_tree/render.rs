@@ -67,8 +67,9 @@ impl Render for TableTreePanel {
                     operlith_ui::clickable_button("retry")
                         .small()
                         .label("重试")
+                        .debug_selector(|| "retry-schemas".into())
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.load_schemas(cx);
+                            this.refresh(cx);
                         })),
                 )
                 .into_any_element();
@@ -328,7 +329,7 @@ impl Render for TableTreePanel {
                     .label("重试")
                     .debug_selector(|| "retry-schemas".into())
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                        this.load_schemas(cx);
+                        this.refresh(cx);
                     })),
             )
         } else {

@@ -1,11 +1,14 @@
 //! 使用真实对象树与连接服务验证 Server Objects 的加载和重试。
 
 use std::collections::VecDeque;
-use std::sync::{Mutex, atomic::AtomicUsize};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, AtomicUsize},
+};
 
 use futures::channel::oneshot;
 use gpui_kit::{Entity, VisualTestContext};
-use operlith_domain::entities::{ServerObject, ServerObjectGroup};
+use operlith_domain::entities::{ServerObject, ServerObjectGroup, VirtualView};
 use operlith_domain::error::DomainError;
 
 use super::*;
@@ -21,6 +24,8 @@ enum Reply {
 struct ObjectsDriver {
     calls: AtomicUsize,
     replies: Mutex<VecDeque<Reply>>,
+    recovery_fixture: bool,
+    unavailable: AtomicBool,
 }
 
 impl ObjectsDriver {
@@ -48,7 +53,32 @@ impl Driver for ObjectsDriver {
     }
 
     async fn list_schemas(&self, _: &ConnectionConfig) -> Result<Vec<Schema>> {
-        Ok(Vec::new())
+        if self.unavailable.load(Ordering::SeqCst) {
+            return Err(DomainError::ConnectionFailed("连接暂时不可用".into()));
+        }
+        Ok(if self.recovery_fixture {
+            vec![Schema {
+                name: "app_schema".into(),
+                charset: None,
+                collation: None,
+            }]
+        } else {
+            Vec::new()
+        })
+    }
+
+    async fn list_virtual_views(&self, _: &ConnectionConfig) -> Result<Vec<VirtualView>> {
+        if !self.recovery_fixture {
+            return Err(DomainError::NotImplemented("virtual views".into()));
+        }
+        if self.unavailable.load(Ordering::SeqCst) {
+            return Err(DomainError::ConnectionFailed("连接暂时不可用".into()));
+        }
+        Ok(vec![VirtualView {
+            name: "sessions".into(),
+            detail: None,
+            read_only: true,
+        }])
     }
 
     async fn list_server_objects(&self, _: &ConnectionConfig) -> ObjectResult {
@@ -137,6 +167,39 @@ fn click_row(visual: &mut VisualTestContext, selector: &'static str) {
 }
 
 const ROOT: &str = "server-object-row-Root-0-Server Objects";
+
+#[gpui_kit::test]
+fn retrying_a_connection_recovers_the_virtual_view_catalog(cx: &mut TestAppContext) {
+    let driver = Arc::new(ObjectsDriver {
+        recovery_fixture: true,
+        ..Default::default()
+    });
+    driver.unavailable.store(true, Ordering::SeqCst);
+    let (panel, visual) = open_tree(cx, driver.clone());
+    connect(&panel, visual, "recovery");
+
+    for has_cached_schema in [false, true] {
+        panel.read_with(visual, |panel, _| {
+            assert_eq!(!panel.schemas.is_empty(), has_cached_schema);
+            assert!(panel.error.is_some());
+            assert!(panel.virtual_views.error.is_some());
+        });
+        driver.unavailable.store(false, Ordering::SeqCst);
+        click_row(visual, "retry-schemas");
+        panel.read_with(visual, |panel, _| {
+            assert!(panel.error.is_none());
+            assert_eq!(panel.schemas[0].name, "app_schema");
+            assert!(panel.virtual_views.error.is_none());
+            assert_eq!(panel.virtual_views.views[0].name, "sessions");
+        });
+
+        if !has_cached_schema {
+            driver.unavailable.store(true, Ordering::SeqCst);
+            panel.update(visual, |panel, cx| panel.refresh(cx));
+            visual.run_until_parked();
+        }
+    }
+}
 
 #[gpui_kit::test]
 fn expanding_server_objects_loads_once_and_reuses_the_result(cx: &mut TestAppContext) {
