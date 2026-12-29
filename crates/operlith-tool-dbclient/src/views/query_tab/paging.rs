@@ -46,7 +46,7 @@ impl Pager {
         Ok(())
     }
 
-    /// 精确总数可用时允许跳到任意有效页；否则只接受已加载页和下一页。
+    /// 精确总数可用时允许跳到任意有效页；否则只允许回到首页或切换相邻页。
     pub(super) fn accepts_page(&self, requested_page: usize) -> bool {
         if requested_page == self.page {
             return false;
@@ -54,7 +54,7 @@ impl Pager {
         if let Some(total_pages) = self.total_pages() {
             return u64::try_from(requested_page).is_ok_and(|page| page < total_pages);
         }
-        self.accepts_adjacent_page(requested_page)
+        requested_page == 0 || self.accepts_adjacent_page(requested_page)
     }
 
     pub(super) fn total_pages(&self) -> Option<u64> {
@@ -566,21 +566,24 @@ mod tests {
     }
 
     #[test]
-    fn unknown_total_keeps_paging_adjacent() {
+    fn unknown_total_allows_returning_to_first_and_adjacent_pages() {
         let pager = Pager {
             source_sql: "SELECT * FROM t".into(),
             base_sql: "SELECT * FROM t".into(),
             sort_base_sql: "SELECT * FROM t".into(),
             sort: None,
-            page: 1,
+            page: 3,
             has_more: true,
             page_size: 100,
             total: TotalRows::Counting,
         };
 
         assert!(pager.accepts_page(0));
+        assert!(!pager.accepts_page(1));
         assert!(pager.accepts_page(2));
         assert!(!pager.accepts_page(3));
+        assert!(pager.accepts_page(4));
+        assert!(!pager.accepts_page(5));
         assert_eq!(pager.total_pages(), None);
     }
 }

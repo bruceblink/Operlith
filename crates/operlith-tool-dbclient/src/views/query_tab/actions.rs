@@ -336,6 +336,7 @@ impl QueryTab {
         if !self.guard_no_pending_result_edits("执行 SQL", cx) {
             return;
         }
+        let total = self.initial_pager_total();
         let mut pager = if is_run {
             paging_base_sql(&sql_to_run, conn.driver).map(|base_sql| Pager {
                 source_sql: title_sql.clone(),
@@ -345,7 +346,7 @@ impl QueryTab {
                 page: 0,
                 has_more: false,
                 page_size: self.page_size,
-                total: TotalRows::Counting,
+                total,
             })
         } else {
             None
@@ -384,9 +385,11 @@ impl QueryTab {
             self.cancel_total_count(cx);
             self.pager = pager;
         }
-        let count_base = is_run
-            .then(|| self.pager.as_ref().map(|pager| pager.base_sql.clone()))
-            .flatten();
+        let count_base = self
+            .pager
+            .as_ref()
+            .filter(|_| is_run && total == TotalRows::Counting)
+            .map(|pager| pager.base_sql.clone());
         self.execute_query(
             conn.clone(),
             effective_sql,

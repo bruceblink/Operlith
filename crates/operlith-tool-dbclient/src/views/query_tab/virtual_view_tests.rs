@@ -15,6 +15,7 @@ use operlith_domain::traits::{Driver, Storage};
 
 use super::QueryTab;
 use crate::sql_completion::SchemaCache;
+use crate::views::result_panel::{ResultPagination, TotalRows};
 
 const SESSION_SQL: &str = "SELECT 1 AS id LIMIT 1";
 const OTHER_SQL: &str = "DELETE FROM users";
@@ -23,6 +24,7 @@ const OTHER_SQL: &str = "DELETE FROM users";
 struct RecordingDriver {
     queries: Mutex<Vec<(ConnectionId, String)>>,
     pending: Mutex<Option<futures::channel::oneshot::Receiver<()>>>,
+    next_row_count: Mutex<Option<usize>>,
 }
 
 #[async_trait::async_trait]
@@ -44,12 +46,16 @@ impl Driver for RecordingDriver {
         if let Some(pending) = pending {
             let _ = pending.await;
         }
+        let row_count = self.next_row_count.lock().unwrap().take().unwrap_or(1);
         Ok(QueryResult {
             columns: vec!["id".into()],
             column_types: vec!["BIGINT".into()],
-            rows: vec![Row {
-                values: vec![Value::Int(1)],
-            }],
+            rows: vec![
+                Row {
+                    values: vec![Value::Int(1)],
+                };
+                row_count
+            ],
             affected_rows: 0,
             elapsed_ms: 1,
             warnings: Vec::new(),
@@ -286,9 +292,9 @@ fn virtual_view_rejects_direct_sql_and_keeps_refresh_bound_to_its_query(cx: &mut
     assert!(storage.history.lock().unwrap().is_empty());
 }
 
-/// 分页与计数只允许使用固定查询派生的语句，且不写普通历史。
+/// 实时会话分页只执行本页查询，换页与重设页大小也不启动独立计数。
 #[gpui_kit::test]
-fn virtual_view_pagination_uses_only_derived_queries(cx: &mut TestAppContext) {
+fn virtual_view_pagination_uses_derived_pages_without_counting(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
     cx.update(gpui_kit::component::init);
     let driver = Arc::new(RecordingDriver::default());
@@ -309,23 +315,58 @@ fn virtual_view_pagination_uses_only_derived_queries(cx: &mut TestAppContext) {
         )
     });
     let sql = "SELECT 1 AS id";
+    *driver.next_row_count.lock().unwrap() = Some(101);
     tab.update_in(visual, |tab, window, cx| {
         tab.open_virtual_view("sessions".into(), sql.into(), window, cx);
     });
     wait_until_idle(&tab, visual);
+    assert_eq!(
+        tab.read_with(visual, |tab, cx| tab.result.read(cx).pagination()),
+        Some(ResultPagination {
+            page: 0,
+            page_size: 100,
+            has_more: true,
+            total: TotalRows::Unavailable,
+        })
+    );
+
+    *driver.next_row_count.lock().unwrap() = Some(0);
+    tab.update_in(visual, |tab, _, cx| tab.handle_page(1, cx));
+    wait_until_idle(&tab, visual);
+    assert_eq!(
+        tab.read_with(visual, |tab, cx| tab.result.read(cx).pagination()),
+        Some(ResultPagination {
+            page: 1,
+            page_size: 100,
+            has_more: false,
+            total: TotalRows::Unavailable,
+        })
+    );
+
     tab.update_in(visual, |tab, _, cx| tab.handle_page_size(200, cx));
     wait_until_idle(&tab, visual);
-    let queries = driver.queries.lock().unwrap();
-    let first = super::paging::page_sql(sql, 100, 0).unwrap();
-    let resized = super::paging::page_sql(sql, 200, 0).unwrap();
-    let count = super::paging::count_sql(sql).unwrap();
-    assert!(queries.iter().any(|(_, query)| query == &first));
-    assert!(queries.iter().any(|(_, query)| query == &resized));
-    assert!(queries.iter().any(|(_, query)| query == &count));
-    assert!(
-        queries
+    assert_eq!(
+        tab.read_with(visual, |tab, cx| tab.result.read(cx).pagination()),
+        Some(ResultPagination {
+            page: 0,
+            page_size: 200,
+            has_more: false,
+            total: TotalRows::Unavailable,
+        })
+    );
+    assert_eq!(
+        driver
+            .queries
+            .lock()
+            .unwrap()
             .iter()
-            .all(|(_, query)| query == &first || query == &resized || query == &count)
+            .map(|(_, query)| query.clone())
+            .collect::<Vec<_>>(),
+        [
+            super::paging::page_sql(sql, 100, 0).unwrap(),
+            super::paging::page_sql(sql, 100, 1).unwrap(),
+            super::paging::page_sql(sql, 200, 0).unwrap(),
+        ]
     );
     assert!(storage.history.lock().unwrap().is_empty());
 }

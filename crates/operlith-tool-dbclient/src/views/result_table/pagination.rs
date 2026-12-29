@@ -29,6 +29,7 @@ pub(super) fn format_result_page_range(
         TotalRows::Unavailable if pagination.has_more => {
             format!("{}+", range_end.saturating_add(1))
         }
+        TotalRows::Unavailable if total_rows == 0 && pagination.page > 0 => "…".to_string(),
         TotalRows::Unavailable => range_end.to_string(),
     };
     format!("{range_start}-{range_end} of {total}")
@@ -216,6 +217,17 @@ mod tests {
             total: TotalRows::Known(500),
         };
         assert_eq!(format_result_page_range(pagination, 500, 0), "0-0 of 500");
+    }
+
+    #[test]
+    fn empty_later_page_does_not_claim_the_total_is_zero() {
+        let pagination = ResultPagination {
+            page: 1,
+            page_size: 100,
+            has_more: false,
+            total: TotalRows::Unavailable,
+        };
+        assert_eq!(format_result_page_range(pagination, 100, 0), "0-0 of …");
     }
 
     #[test]

@@ -1,6 +1,15 @@
 use super::*;
 
 impl QueryTab {
+    pub(super) fn initial_pager_total(&self) -> TotalRows {
+        // A separate COUNT can see a different set of live sessions, including its own connection.
+        if self.is_virtual_view() {
+            TotalRows::Unavailable
+        } else {
+            TotalRows::Counting
+        }
+    }
+
     pub(super) fn spawn_total_count(
         &mut self,
         conn: operlith_domain::entities::ConnectionConfig,
@@ -161,13 +170,14 @@ impl QueryTab {
         if !is_changed {
             return;
         }
+        let total = self.initial_pager_total();
         let Some(pager) = self.pager.as_mut() else {
             return;
         };
         pager.page_size = page_size;
         pager.page = 0;
         pager.has_more = false;
-        pager.total = TotalRows::Counting;
+        pager.total = total;
         let base_sql = pager.base_sql.clone();
         let source_sql = pager.source_sql.clone();
         self.page_size = page_size;
@@ -191,7 +201,9 @@ impl QueryTab {
             None,
             cx,
         );
-        self.spawn_total_count(conn, base_sql, cx);
+        if total == TotalRows::Counting {
+            self.spawn_total_count(conn, base_sql, cx);
+        }
     }
 
     /// 把结果栏中的 WHERE 条件重新提交给数据库，结果表只展示数据库返回的新结果。
