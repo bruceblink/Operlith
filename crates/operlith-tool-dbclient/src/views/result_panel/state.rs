@@ -299,6 +299,27 @@ impl ResultPanel {
         self.pagination
     }
 
+    pub(in crate::views) fn row_number_offset(&self) -> usize {
+        self.pagination
+            .map_or(0, |page| page.page.saturating_mul(page.page_size))
+    }
+
+    /// 返回与表格一致的行号。若源行已隐藏，则返回源行号及不可见状态。
+    pub(in crate::views) fn result_row_location(
+        &self,
+        source_index: usize,
+        display_indices: &[usize],
+    ) -> (usize, bool) {
+        let position = display_indices
+            .iter()
+            .position(|&index| index == source_index);
+        let number = self
+            .row_number_offset()
+            .saturating_add(position.unwrap_or(source_index))
+            .saturating_add(1);
+        (number, position.is_some())
+    }
+
     pub(crate) fn set_pagination(
         &mut self,
         pagination: Option<ResultPagination>,

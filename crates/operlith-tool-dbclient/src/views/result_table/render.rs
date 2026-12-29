@@ -27,9 +27,7 @@ pub(in crate::views) fn render_table(
     let affected = result.affected_rows;
     let elapsed = result.elapsed_ms;
     let pagination = panel.pagination();
-    let row_number_offset = pagination
-        .map(|pagination| pagination.page.saturating_mul(pagination.page_size))
-        .unwrap_or(0);
+    let row_number_offset = panel.row_number_offset();
     if columns.is_empty() {
         return render_affected_result(affected, elapsed, fg, muted_fg);
     }
@@ -235,16 +233,19 @@ pub(in crate::views) fn render_table(
         let col_name = columns.get(ci)?.clone();
         let val = panel.cell_value(ri, ci)?;
         let preview = display_cell_value(Some(val), 40, display_binary_16_as_uuid);
-        let hidden_note = if visible_row_indices.contains(&ri) {
+        let (row_number, row_visible) = panel.result_row_location(ri, &visible_row_indices);
+        let row_label = if row_visible {
+            row_number.to_string()
+        } else {
+            format!("源行 {row_number}")
+        };
+        let hidden_note = if row_visible && visible_col_indices.contains(&ci) {
             ""
         } else {
             "（当前隐藏）"
         };
         Some(format!(
-            "· [{}, {}] = {}{hidden_note}",
-            row_number_offset.saturating_add(ri).saturating_add(1),
-            col_name,
-            preview
+            "· [{row_label}, {col_name}] = {preview}{hidden_note}"
         ))
     });
     let selected_count = selected_rows_set.len();

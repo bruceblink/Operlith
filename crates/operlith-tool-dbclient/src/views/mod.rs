@@ -1,6 +1,5 @@
 //! DB Client 视图集合：DbClientView 根视图 + 连接 / 表单 / 表树等子面板
 
-pub mod cell_edit_dialog;
 pub mod connection_form;
 pub mod connection_list;
 pub mod connection_session;

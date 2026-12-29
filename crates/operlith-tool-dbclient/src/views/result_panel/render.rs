@@ -17,8 +17,9 @@ use crate::actions::{
     OpenCellValueViewer,
 };
 use crate::views::result_feedback::render_result_notice;
-use crate::views::result_table::render_result_view;
+use crate::views::result_table::{cached_display_view, render_result_view};
 use crate::views::result_value::{CellCopyFormat, format_cell_value};
+use crate::views::result_value_dialog::ResultValueDialog;
 
 impl Render for ResultPanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -367,8 +368,33 @@ impl ResultPanel {
             cx.notify();
             return;
         };
+        let read_only_reason = self.cell_edit_block_reason(ri, ci);
+        self.open_cell_value_viewer(ri, ci, read_only_reason, window, cx);
+    }
+
+    pub(in crate::views) fn open_cell_value_viewer(
+        &mut self,
+        ri: usize,
+        ci: usize,
+        read_only_reason: Option<String>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         let ResultState::Ok(result) = &self.state else {
             return;
+        };
+        if result.rows.get(ri).is_none() || result.columns.get(ci).is_none() {
+            return;
+        }
+        let view = cached_display_view(self, result, cx);
+        let rows = view
+            .as_ref()
+            .map_or(&[][..], |view| view.display_indices.as_slice());
+        let (row_number, visible) = self.result_row_location(ri, rows);
+        let row_label = if visible {
+            format!("第 {row_number} 行")
+        } else {
+            format!("源行 {row_number}")
         };
         let driver = self
             .connection
@@ -379,15 +405,15 @@ impl ResultPanel {
             .has_pending_cell_edit(ri, ci)
             .then(|| self.cell_value(ri, ci).cloned())
             .flatten();
-        crate::views::result_value_dialog::open(
+        ResultValueDialog::new(
             result.clone(),
             ri,
             ci,
             driver,
             value_override,
-            window,
-            cx,
-        );
+            read_only_reason,
+        )
+        .open(row_label, window, cx);
     }
 
     /// 复制选中列的列名

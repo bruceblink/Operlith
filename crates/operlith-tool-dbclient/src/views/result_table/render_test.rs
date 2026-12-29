@@ -10,6 +10,8 @@ use gpui_kit::{
 use operlith_domain::entities::{QueryResult, Row, Value};
 use std::sync::Arc;
 
+mod viewer;
+
 /// 测试宿主同时渲染结果面板和 GPUI Component 的对话框浮层。
 struct ResultDialogTestHost {
     panel: Entity<ResultPanel>,
@@ -411,108 +413,6 @@ fn pending_edit_actions_stay_inside_status_bar_at_supported_widths(cx: &mut Test
         assert!(
             cancel.right() <= submit.origin.x || submit.right() <= cancel.origin.x,
             "编辑操作按钮不能互相覆盖：cancel={cancel:?}, submit={submit:?}"
-        );
-    }
-}
-
-/// The value viewer should stay inside supported window widths and remain closable as a dialog.
-#[gpui_kit::test]
-fn selected_cell_value_viewer_stays_inside_three_window_widths(cx: &mut TestAppContext) {
-    cx.update(gpui_kit::component::init);
-    let result = Arc::new(QueryResult {
-        columns: vec!["id".into(), "payload".into()],
-        column_types: vec!["INT".into(), "TEXT".into()],
-        rows: vec![Row {
-            values: vec![Value::Int(1), Value::Text("line one\nline two".into())],
-        }],
-        affected_rows: 0,
-        elapsed_ms: 1,
-        warnings: Vec::new(),
-        truncated: false,
-    });
-    let display_view = build_display_view(&result, None, "", "");
-    let display_view_key = DisplayViewCacheKey {
-        result_identity: Arc::as_ptr(&result) as usize,
-        result_revision: 0,
-        sort_by: None,
-        column_filter: String::new(),
-        row_filter: super::RowFilter::Text(String::new()),
-        display_binary_16_as_uuid: true,
-    };
-    let mut panel_entity = None;
-    let (_, cx) = cx.add_window_view(|window, cx| {
-        let panel = cx.new(|cx| {
-            let mut panel = ResultPanel::new(window, cx);
-            panel.state = ResultState::Ok(result.clone());
-            panel.selected_cell = Some((0, 1));
-            panel.display_view_cache = Some(DisplayViewCache {
-                key: display_view_key,
-                view: display_view,
-            });
-            panel
-        });
-        panel_entity = Some(panel.clone());
-        let host = cx.new(|_| ResultDialogTestHost {
-            panel: panel.clone(),
-        });
-        gpui_kit::component::Root::new(host, window, cx)
-    });
-    let panel = panel_entity.expect("result panel should be initialized");
-    cx.run_until_parked();
-
-    for width in [360.0, 1024.0, 1440.0] {
-        cx.simulate_resize(size(px(width), px(620.0)));
-        panel.update_in(cx, |panel, window, cx| {
-            panel.open_selected_cell_viewer(window, cx);
-        });
-        cx.run_until_parked();
-
-        let viewer = cx
-            .debug_bounds("result-value-viewer")
-            .expect("selected cell should open the value viewer");
-        let scroll_area = cx
-            .debug_bounds("result-value-viewer-scroll-area")
-            .expect("value viewer should render a scroll area");
-        assert!(viewer.size.width > px(0.0), "查看器不能被压缩为零宽");
-        assert!(
-            viewer.right() <= px(width),
-            "查看器不能越出窗口：viewer={viewer:?}, width={width}"
-        );
-        assert!(
-            scroll_area.right() <= viewer.right(),
-            "滚动区域不能越出查看器：scroll_area={scroll_area:?}, viewer={viewer:?}"
-        );
-        assert!(
-            cx.debug_bounds("result-value-viewer-content-frame")
-                .is_some(),
-            "value viewer should render a selectable bounded content area"
-        );
-        assert!(
-            cx.debug_bounds("result-value-viewer-meta").is_some(),
-            "value viewer should expose column type and value state metadata"
-        );
-        assert!(
-            cx.debug_bounds("result-value-viewer-copy-toolbar")
-                .is_some(),
-            "value viewer should expose copy format actions"
-        );
-        assert!(
-            cx.debug_bounds("result-value-viewer-h-scrollbar").is_some(),
-            "value viewer should provide horizontal scrolling for long lines"
-        );
-
-        let close = cx
-            .debug_bounds("result-value-viewer-close-button")
-            .expect("value viewer should expose a close button");
-        assert!(
-            close.right() <= px(width),
-            "关闭操作不能越出窗口：close={close:?}, width={width}"
-        );
-        cx.simulate_click(close.center(), Modifiers::default());
-        cx.run_until_parked();
-        assert!(
-            cx.debug_bounds("result-value-viewer").is_none(),
-            "closing the value viewer should remove the dialog"
         );
     }
 }

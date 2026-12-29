@@ -1,5 +1,7 @@
 //! 结果单元格的显示状态与复制格式。
 
+use std::borrow::Cow;
+
 use operlith_domain::entities::{DriverKind, Value};
 
 /// 结果单元格可复制的四种表示方式。
@@ -97,7 +99,7 @@ pub(crate) fn format_cell_value(
         CellCopyFormat::Text => value.map_or_else(String::new, Value::to_clipboard_string),
         CellCopyFormat::Csv => format_csv_value(value),
         CellCopyFormat::Json => {
-            serde_json::to_string(&json_value(value)).unwrap_or_else(|_| "null".to_string())
+            serde_json::to_string(json_value(value).as_ref()).unwrap_or_else(|_| "null".to_string())
         }
         CellCopyFormat::Sql => value.map_or_else(
             || "NULL".to_string(),
@@ -125,8 +127,8 @@ fn format_csv_value(value: Option<&Value>) -> String {
 }
 
 /// 把领域值映射为 JSON 标量；非有限浮点数降级为字符串，避免复制动作失败。
-fn json_value(value: Option<&Value>) -> serde_json::Value {
-    match value {
+fn json_value(value: Option<&Value>) -> Cow<'_, serde_json::Value> {
+    Cow::Owned(match value {
         None | Some(Value::Null) => serde_json::Value::Null,
         Some(Value::Bool(value)) => serde_json::Value::Bool(*value),
         Some(Value::Int(value)) => serde_json::Value::Number((*value).into()),
@@ -136,8 +138,8 @@ fn json_value(value: Option<&Value>) -> serde_json::Value {
         Some(Value::Text(value)) => serde_json::Value::String(value.clone()),
         Some(Value::Bytes(value)) => serde_json::Value::String(hex::encode(value)),
         Some(Value::DateTime(value)) => serde_json::Value::String(value.to_rfc3339()),
-        Some(Value::Json(value)) => value.clone(),
-    }
+        Some(Value::Json(value)) => return Cow::Borrowed(value),
+    })
 }
 
 #[cfg(test)]

@@ -1,7 +1,7 @@
 //! 结果表单元格输入框的生命周期和只读原因。
 
 use gpui_kit::component::input::{InputEvent, InputState};
-use gpui_kit::{AppContext as _, Context, Entity, Window};
+use gpui_kit::{AppContext as _, Context, Window};
 use operlith_domain::entities::{MAX_SQL_QUERY_BYTES, QueryResult};
 
 use super::{ResultPanel, ResultState};
@@ -65,25 +65,15 @@ impl ResultPanel {
         self.editing_cell = None;
     }
 
-    pub(in crate::views) fn set_cell_edit_input(&mut self, input: Option<Entity<InputState>>) {
-        match input {
-            Some(input) => self.cell_edit_input = Some(input),
-            None => self.clear_cell_edit_state(),
-        }
-    }
-
-    pub(in crate::views) fn cell_info(
-        &self,
-        ri: usize,
-        ci: usize,
-    ) -> Option<(String, String, bool)> {
+    pub(in crate::views) fn cell_edit_text(&self, ri: usize, ci: usize) -> Option<(String, bool)> {
         let ResultState::Ok(result) = &self.state else {
             return None;
         };
-        let col_name = result.columns.get(ci)?.clone();
-        let val = self.cell_value(ri, ci)?;
-        let (display, truncated) = val.display_for_edit_bounded(MAX_SQL_QUERY_BYTES);
-        Some((col_name, display, truncated))
+        result.columns.get(ci)?;
+        Some(
+            self.cell_value(ri, ci)?
+                .display_for_edit_bounded(MAX_SQL_QUERY_BYTES),
+        )
     }
 
     pub(in crate::views) fn cell_edit_block_reason(&self, ri: usize, ci: usize) -> Option<String> {
@@ -96,13 +86,6 @@ impl ResultPanel {
             );
         }
         None
-    }
-
-    pub(in crate::views) fn identity_label(&self) -> &'static str {
-        self.row_identity
-            .as_ref()
-            .map(|i| i.label)
-            .unwrap_or("主键")
     }
 
     pub(super) fn preview_col_idx(&self, result: &QueryResult) -> usize {

@@ -5,13 +5,14 @@ use std::sync::Arc;
 use gpui_kit::component::{
     ActiveTheme as _, IconName, Sizable as _, WindowExt as _,
     button::ButtonVariants as _,
+    dialog::DialogEntrance,
     h_flex,
     scroll::{Scrollbar, ScrollbarMode},
     v_flex,
 };
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, IntoElement, ParentElement, Render, ScrollHandle, Styled,
-    Window, div, prelude::*, px,
+    AnyElement, ClickEvent, Context, IntoElement, ParentElement, Render, ScrollHandle,
+    SharedString, Styled, Window, div, prelude::*, px,
 };
 use operlith_domain::entities::{DriverKind, QueryResult, Value};
 
@@ -32,69 +33,63 @@ pub(crate) struct ResultValueDialog {
     column_index: usize,
     driver: DriverKind,
     value_override: Option<Value>,
+    read_only_reason: Option<String>,
+    preview: SharedString,
+    preview_truncated: bool,
     vertical_scroll: ScrollHandle,
     horizontal_scroll: ScrollHandle,
 }
 
 impl ResultValueDialog {
-    fn new(
+    pub(super) fn new(
         result: Arc<QueryResult>,
         row_index: usize,
         column_index: usize,
         driver: DriverKind,
         value_override: Option<Value>,
+        read_only_reason: Option<String>,
     ) -> Self {
+        let value = value_override
+            .as_ref()
+            .or_else(|| snapshot_cell(&result, row_index, column_index));
+        let (preview, preview_truncated) = match value {
+            None => ("缺失".to_string(), false),
+            Some(Value::Null) => ("NULL".to_string(), false),
+            Some(Value::Text(text)) if text.is_empty() => ("\"\"".to_string(), false),
+            Some(value) => value.display_for_edit_bounded(MAX_VALUE_VIEW_BYTES),
+        };
         Self {
             result,
             row_index,
             column_index,
             driver,
             value_override,
+            read_only_reason,
+            preview: preview.into(),
+            preview_truncated,
             vertical_scroll: ScrollHandle::new(),
             horizontal_scroll: ScrollHandle::new(),
         }
     }
 
     fn value(&self) -> Option<&Value> {
-        self.value_override.as_ref().or_else(|| {
-            self.result
-                .rows
-                .get(self.row_index)
-                .and_then(|row| row.values.get(self.column_index))
-        })
+        self.value_override
+            .as_ref()
+            .or_else(|| snapshot_cell(&self.result, self.row_index, self.column_index))
     }
 
-    /// 生成当前值的有界正文；长文本不会在打开查看器时复制整个结果集。
-    fn bounded_value_text(&self) -> (String, bool) {
-        match self.value() {
-            None => ("缺失".to_string(), false),
-            Some(Value::Null) => ("NULL".to_string(), false),
-            Some(value) => value.display_for_edit_bounded(MAX_VALUE_VIEW_BYTES),
-        }
-    }
-
-    /// 创建一种复制格式按钮，回调只读取当前行列，不读取其他结果数据。
-    fn copy_button(&self, format: CellCopyFormat) -> impl IntoElement {
-        let result = self.result.clone();
-        let row_index = self.row_index;
-        let column_index = self.column_index;
-        let driver = self.driver;
-        let value_override = self.value_override.clone();
+    /// 复制动作从查看器冻结的值读取，与有界预览的截断长度无关。
+    fn copy_button(format: CellCopyFormat, cx: &Context<Self>) -> impl IntoElement {
         operlith_ui::clickable_button(format!("result-value-copy-{:?}", format))
+            .debug_selector(move || format!("result-value-copy-{format:?}"))
             .ghost()
             .small()
             .icon(IconName::Copy)
             .label(format.label())
-            .on_click(move |_: &ClickEvent, window, app| {
-                let value = value_override.as_ref().or_else(|| {
-                    result
-                        .rows
-                        .get(row_index)
-                        .and_then(|row| row.values.get(column_index))
-                });
-                let text = format_cell_value(value, format, driver);
+            .on_click(cx.listener(move |this, _: &ClickEvent, window, app| {
+                let text = format_cell_value(this.value(), format, this.driver);
                 operlith_ui::copy_text_with_notification(text, window, app);
-            })
+            }))
     }
 
     fn render_scrollable(
@@ -120,7 +115,8 @@ impl ResultValueDialog {
                     .child(
                         div()
                             .id("result-value-viewer-vertical-scroll")
-                            .w(px(VALUE_VIEW_WIDTH))
+                            .w_full()
+                            .min_w(px(VALUE_VIEW_WIDTH))
                             .h_full()
                             .overflow_y_scroll()
                             .track_scroll(&self.vertical_scroll)
@@ -164,53 +160,51 @@ impl ResultValueDialog {
             )
             .into_any_element()
     }
+
+    pub(super) fn open(
+        self,
+        row_label: String,
+        window: &mut Window,
+        cx: &mut Context<ResultPanel>,
+    ) {
+        let column = super::inline_text_preview(&self.result.columns[self.column_index], 80);
+        let title = format!("查看 {row_label} · {column}");
+        let viewer = cx.new(|_| self);
+        window.open_dialog(cx, move |dialog, window, cx| {
+            let palette = operlith_ui::pulse_ui::pulse_palette(cx);
+            let viewer_for_content = viewer.clone();
+            let close = div()
+                .debug_selector(|| "result-value-viewer-close".into())
+                .child(
+                    operlith_ui::clickable_button("result-value-viewer-close-button")
+                        .debug_selector(|| "result-value-viewer-close-button".into())
+                        .ghost()
+                        .small()
+                        .label("关闭")
+                        .on_click(|_: &ClickEvent, window, app| window.close_dialog(app)),
+                );
+            dialog
+                .title(operlith_ui::closable_dialog_title(
+                    "result-value-viewer-close-title",
+                    title.clone(),
+                    |_, _| {},
+                ))
+                .close_button(false)
+                .width(operlith_ui::responsive_dialog_width(window, 1040.0))
+                .max_h(operlith_ui::responsive_dialog_max_height(window))
+                .centered()
+                .entrance(DialogEntrance::Fade)
+                .bg(palette.surface)
+                .border_color(palette.border)
+                .rounded(px(12.0))
+                .content(move |content, _, _| content.child(viewer_for_content.clone()))
+                .footer(h_flex().w_full().items_center().justify_end().child(close))
+        });
+    }
 }
 
-/// Opens the value viewer for a stable row/column coordinate and an optional staged value.
-pub(crate) fn open(
-    result: Arc<QueryResult>,
-    row_index: usize,
-    column_index: usize,
-    driver: DriverKind,
-    value_override: Option<Value>,
-    window: &mut Window,
-    cx: &mut Context<ResultPanel>,
-) {
-    let Some(column_name) = result.columns.get(column_index).cloned() else {
-        return;
-    };
-    let title = format!("查看 行 {} · {}", row_index + 1, column_name);
-    let viewer =
-        cx.new(|_| ResultValueDialog::new(result, row_index, column_index, driver, value_override));
-    let viewer_for_dialog = viewer.clone();
-    window.open_dialog(cx, move |dialog, window, _| {
-        let viewer_for_content = viewer_for_dialog.clone();
-        let dialog_width = operlith_ui::responsive_dialog_width(window, 1040.0);
-        let dialog_max_height = operlith_ui::responsive_dialog_max_height(window);
-        let dialog_top = operlith_ui::responsive_dialog_top(window);
-        let close = div()
-            .debug_selector(|| "result-value-viewer-close".into())
-            .child(
-                operlith_ui::clickable_button("result-value-viewer-close-button")
-                    .debug_selector(|| "result-value-viewer-close-button".into())
-                    .ghost()
-                    .small()
-                    .label("关闭")
-                    .on_click(|_: &ClickEvent, window, app| window.close_dialog(app)),
-            );
-        dialog
-            .title(operlith_ui::closable_dialog_title(
-                "result-value-viewer-close-title",
-                title.clone(),
-                |_, _| {},
-            ))
-            .close_button(false)
-            .width(dialog_width)
-            .max_h(dialog_max_height)
-            .margin_top(dialog_top)
-            .content(move |content, _, _| content.child(viewer_for_content.clone()))
-            .footer(h_flex().w_full().items_center().justify_end().child(close))
-    });
+fn snapshot_cell(result: &QueryResult, row: usize, column: usize) -> Option<&Value> {
+    result.rows.get(row).and_then(|row| row.values.get(column))
 }
 
 impl Render for ResultValueDialog {
@@ -232,7 +226,6 @@ impl Render for ResultValueDialog {
             .filter(|name| !name.is_empty())
             .cloned()
             .unwrap_or_else(|| "未知类型".to_string());
-        let (value_text, truncated) = self.bounded_value_text();
         let status = cell_status(self.value());
         let size = cell_size_summary(self.value());
 
@@ -251,11 +244,15 @@ impl Render for ResultValueDialog {
             .child(div().text_color(theme.muted_foreground).child(type_name))
             .child(div().text_color(theme.muted_foreground).child(status))
             .child(div().text_color(theme.muted_foreground).child(size));
-        if truncated {
+        if self.preview_truncated {
             meta = meta.child(
                 div()
+                    .debug_selector(|| "result-value-viewer-preview-limit".into())
                     .text_color(theme.warning)
-                    .child(format!("仅显示前 {} KiB", MAX_VALUE_VIEW_BYTES / 1024)),
+                    .child(format!(
+                        "预览最多 {} KiB，复制使用完整值",
+                        MAX_VALUE_VIEW_BYTES / 1024
+                    )),
             );
         }
 
@@ -278,25 +275,25 @@ impl Render for ResultValueDialog {
             .children(
                 CellCopyFormat::ALL
                     .into_iter()
-                    .map(|format| self.copy_button(format)),
+                    .map(|format| Self::copy_button(format, cx)),
             );
 
-        let value_content = if value_text.len() > MAX_SELECTABLE_VALUE_BYTES {
+        let value_content = if self.preview.len() > MAX_SELECTABLE_VALUE_BYTES {
             div()
                 .id("result-value-viewer-large-content")
                 .debug_selector(|| "result-value-viewer-large-content".into())
                 .text_color(theme.foreground)
-                .child(value_text)
+                .child(self.preview.clone())
                 .into_any_element()
         } else {
-            operlith_ui::SelectableText::new("result-value-viewer-content", value_text)
+            operlith_ui::SelectableText::new("result-value-viewer-content", self.preview.clone())
                 .text_color(theme.foreground)
                 .into_any_element()
         };
         let content = div()
             .id("result-value-viewer-content-frame")
             .debug_selector(|| "result-value-viewer-content-frame".into())
-            .w(px(VALUE_VIEW_WIDTH))
+            .w_full()
             .min_h(px(VALUE_VIEW_HEIGHT))
             .p(px(12.0))
             .bg(theme.background)
@@ -310,6 +307,16 @@ impl Render for ResultValueDialog {
             .min_w_0()
             .gap(px(2.0))
             .child(meta)
+            .when_some(self.read_only_reason.clone(), |viewer, reason| {
+                viewer.child(
+                    div()
+                        .debug_selector(|| "result-value-viewer-read-only".into())
+                        .text_xs()
+                        .text_color(theme.warning)
+                        .pb(px(6.0))
+                        .child(reason),
+                )
+            })
             .child(copy_toolbar)
             .child(self.render_scrollable(content, theme, view_height))
     }

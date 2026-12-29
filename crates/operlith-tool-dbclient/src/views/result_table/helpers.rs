@@ -1,6 +1,5 @@
 //! 列宽估算 + 拖拽 + 单元格编辑器 + 数值列检测 + 排序比较 + Hsla.opacity 扩展
 
-use gpui_kit::component::input::TextareaState;
 use gpui_kit::{
     AnyElement, AppContext as _, Context, DragMoveEvent, IntoElement, SharedString, Styled, div,
     prelude::*, px,
@@ -124,7 +123,7 @@ pub(super) fn detect_numeric_column(
     has_num && all_num
 }
 
-/// 可写单元格直接切换为行内输入；只读单元格继续用弹框查看完整内容。
+/// 可写单元格切换为行内输入；其他单元格复用只读查看器。
 pub(super) fn open_cell_editor(
     panel: &mut ResultPanel,
     ri: usize,
@@ -132,58 +131,22 @@ pub(super) fn open_cell_editor(
     window: &mut gpui_kit::Window,
     cx: &mut Context<ResultPanel>,
 ) {
-    let Some((col_name, initial_text, truncated)) = panel.cell_info(ri, ci) else {
-        return;
-    };
-    // 写入闸门未过（非单表 / 无定位键 / 生产只读 / 视图）或二进制单元格：
-    // 弹框仍打开供查看 / 复制完整内容，但禁用提交并说明原因
-    let read_only_reason = if truncated {
-        Some(format!(
-            "单元格内容超过 {} MiB 编辑上限，当前仅显示开头部分；请用 SQL 或导出处理完整值",
-            MAX_SQL_QUERY_BYTES / 1024 / 1024
-        ))
-    } else {
-        panel.cell_edit_block_reason(ri, ci)
-    };
-    if read_only_reason.is_none() {
-        panel.begin_cell_edit(ri, ci, initial_text, window, cx);
+    if let Some(reason) = panel.cell_edit_block_reason(ri, ci) {
+        panel.open_cell_value_viewer(ri, ci, Some(reason), window, cx);
         return;
     }
-    let locate_label = panel.identity_label();
-    let input = cx.new(|cx_inner| {
-        TextareaState::new(window, cx_inner)
-            .rows(8)
-            .default_value(initial_text)
-    });
-    operlith_ui::enforce_textarea_input_byte_limit(
-        &input,
-        MAX_SQL_QUERY_BYTES,
-        window,
-        cx,
-        |panel, _, cx| {
-            panel.pending_notification = Some(
-                gpui_kit::component::notification::Notification::warning(format!(
-                    "单元格编辑最多保留 {} MiB，超出部分已截断",
-                    MAX_SQL_QUERY_BYTES / 1024 / 1024
-                ))
-                .autohide(true),
-            );
-            cx.notify();
-        },
-    )
-    .detach();
-    let panel_entity = cx.entity();
-    crate::views::cell_edit_dialog::open(
-        panel_entity,
-        ri,
-        ci,
-        col_name,
-        input,
-        read_only_reason,
-        locate_label,
-        window,
-        cx,
-    );
+    let Some((initial_text, truncated)) = panel.cell_edit_text(ri, ci) else {
+        return;
+    };
+    if truncated {
+        let reason = format!(
+            "内容超过 {} MiB 的单元格编辑上限",
+            MAX_SQL_QUERY_BYTES / 1024 / 1024
+        );
+        panel.open_cell_value_viewer(ri, ci, Some(reason), window, cx);
+    } else {
+        panel.begin_cell_edit(ri, ci, initial_text, window, cx);
+    }
 }
 
 /// 比较两个 Value：直接按值与类型稳定排序，不为混合列或 JSON 列生成完整字符串副本。
