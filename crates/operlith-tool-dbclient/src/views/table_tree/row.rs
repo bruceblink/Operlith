@@ -12,8 +12,8 @@ use gpui_kit::component::{
     menu::{ContextMenuExt as _, PopupMenu},
 };
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, Hsla, IntoElement, ParentElement, SharedString, Styled, div,
-    prelude::*, px,
+    AnyElement, App, ClickEvent, Context, Hsla, IntoElement, ParentElement, SharedString, Styled,
+    div, prelude::*, px,
 };
 #[cfg(test)]
 use operlith_domain::entities::Schema;
@@ -21,15 +21,14 @@ use operlith_domain::entities::{DriverKind, format_bytes};
 
 use super::server_objects::{self, ExplorerRowKind};
 #[cfg(test)]
-use super::{SchemaTables, TableColumns};
-use super::{TableTreeNavigation, TableTreePanel, TableTreeSection, navigation::TableTreeFilter};
+use super::{SchemaTables, TableColumns, rows::build_tree_rows};
+use super::{
+    TableTreeNavigation, TableTreePanel, TableTreeSection, navigation::TableTreeFilter,
+    rows::build_tree_rows_with_navigation,
+};
 use crate::views::tree_helpers::{
     render_column_row, render_columns_placeholder, render_copyable_detail_line,
 };
-
-#[cfg(test)]
-use super::rows::build_tree_rows;
-use super::rows::build_tree_rows_with_navigation;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) enum TableSizeStatus {
@@ -150,6 +149,7 @@ pub(super) enum TreeRow {
 #[derive(Clone, PartialEq, Eq)]
 struct TreeRowsCacheKey {
     tree_revision: u64,
+    navigation_revision: u64,
     show_system: bool,
     filter: String,
     table_filter: TableTreeFilter,
@@ -168,24 +168,23 @@ pub(super) struct TreeRowsCacheEntry {
     view: TreeRowsView,
 }
 
-impl TreeRowsCacheEntry {
-    fn get(&self, key: &TreeRowsCacheKey) -> Option<TreeRowsView> {
-        (self.key == *key).then(|| self.view.clone())
-    }
-}
 impl TableTreePanel {
-    pub(super) fn tree_rows_view(&self, filter: &str) -> TreeRowsView {
+    pub(super) fn tree_rows_view(&self, filter: &str, cx: &App) -> TreeRowsView {
+        let navigation = self.navigation.read(cx);
         let key = TreeRowsCacheKey {
             tree_revision: self.tree_revision,
+            navigation_revision: navigation.revision,
             show_system: self.show_system,
             filter: filter.to_string(),
             table_filter: self.table_filter,
         };
+        if let Some(entry) = self
+            .tree_rows_cache
+            .borrow()
+            .as_ref()
+            .filter(|entry| entry.key == key)
         {
-            let cache = self.tree_rows_cache.borrow();
-            if let Some(view) = cache.as_ref().and_then(|entry| entry.get(&key)) {
-                return view;
-            }
+            return entry.view.clone();
         }
 
         let view = build_tree_rows_with_navigation(
@@ -198,8 +197,8 @@ impl TableTreePanel {
             TableTreeNavigation {
                 table_filter: self.table_filter,
                 connection_id: self.connection.as_ref().map(|connection| &connection.id),
-                navigation_favorites: &self.navigation_favorites,
-                recent_tables: &self.recent_tables,
+                navigation_favorites: &navigation.favorites,
+                recent_tables: &navigation.recent,
                 collapsed_table_groups: &self.collapsed_table_groups,
                 server_objects: Some(&self.server_objects),
                 virtual_views: Some(&self.virtual_views),
@@ -367,7 +366,8 @@ impl TableTreePanel {
                 let driver = self.connection.as_ref().map(|c| c.driver);
 
                 let mut row = h_flex()
-                    .id(row_id)
+                    .id(row_id.clone())
+                    .debug_selector(move || row_id.to_string())
                     .w_full()
                     .h(px(row_height))
                     .flex_none()
@@ -387,9 +387,9 @@ impl TableTreePanel {
                                     cx,
                                 );
                             }
-                            return;
+                        } else if event.click_count() < 2 {
+                            this.handle_table_click(s_for_click.clone(), t_for_click.clone(), cx);
                         }
-                        this.handle_table_click(s_for_click.clone(), t_for_click.clone(), cx);
                     }))
                     .child(
                         div()

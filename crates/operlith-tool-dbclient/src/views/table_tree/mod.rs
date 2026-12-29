@@ -79,8 +79,7 @@ pub struct TableTreePanel {
     pub(super) schema_cache: Arc<RwLock<SchemaCache>>,
     pub(super) editor_visible: bool,
     pub(super) active_schema: Option<String>,
-    navigation_favorites: HashSet<navigation::TableNavigationRef>,
-    recent_tables: Vec<navigation::TableNavigationRef>,
+    navigation: Entity<navigation::TableNavigationState>,
     pub(super) pending_navigation: Option<(String, String)>,
     table_filter: TableTreeFilter,
     pub(super) uniform_scroll: UniformListScrollHandle,
@@ -214,6 +213,7 @@ impl TableTreePanel {
                 .placeholder("搜索对象")
                 .clean_on_escape()
         });
+        let navigation = navigation::TableNavigationState::shared(cx);
         let subs = vec![
             // InputState::set_value 不触发 Change 事件。
             cx.observe(&search, |this: &mut Self, _, cx| {
@@ -228,9 +228,13 @@ impl TableTreePanel {
                 this.invalidate_tree_rows();
                 cx.notify();
             }),
+            cx.observe(&navigation, |this, _, cx| {
+                this.ensure_navigation_coverage(cx);
+                cx.notify();
+            }),
         ];
 
-        let mut this = Self {
+        Self {
             service,
             connection_list,
             connection: None,
@@ -255,8 +259,7 @@ impl TableTreePanel {
             schema_cache,
             editor_visible: false,
             active_schema: None,
-            navigation_favorites: HashSet::new(),
-            recent_tables: Vec::new(),
+            navigation,
             pending_navigation: None,
             table_filter: TableTreeFilter::All,
             uniform_scroll: UniformListScrollHandle::new(),
@@ -267,9 +270,7 @@ impl TableTreePanel {
             ddl_gate: AsyncMutationGate::default(),
             transfer: operlith_ui::TransferState::default(),
             _subscriptions: subs,
-        };
-        this.load_navigation_state(cx);
-        this
+        }
     }
 
     pub fn set_editor_visible(&mut self, v: bool, cx: &mut Context<Self>) {

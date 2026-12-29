@@ -466,7 +466,7 @@ fn table_tree_refresh_keeps_existing_rows_during_reload_and_failure(cx: &mut Tes
 
     assert!(cx.debug_bounds("table-tree-header").is_some());
     let has_table_row = cx.update(|_, app| {
-        panel.read(app).tree_rows_view("").rows.iter().any(|row| {
+        panel.read(app).tree_rows_view("", app).rows.iter().any(|row| {
             matches!(row, super::row::TreeRow::Table { key, .. } if key.0 == "operlith_test" && key.1 == "bulk_records")
         })
     });
@@ -483,7 +483,7 @@ fn table_tree_refresh_keeps_existing_rows_during_reload_and_failure(cx: &mut Tes
     cx.run_until_parked();
 
     let has_table_row = cx.update(|_, app| {
-        panel.read(app).tree_rows_view("").rows.iter().any(|row| {
+        panel.read(app).tree_rows_view("", app).rows.iter().any(|row| {
             matches!(row, super::row::TreeRow::Table { key, .. } if key.0 == "operlith_test" && key.1 == "bulk_records")
         })
     });

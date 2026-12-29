@@ -7,7 +7,7 @@ use std::sync::{
 };
 
 use futures::channel::oneshot;
-use gpui_kit::{Entity, VisualTestContext};
+use gpui_kit::{App, Entity, VisualTestContext};
 use operlith_domain::entities::{ServerObject, ServerObjectGroup, VirtualView};
 use operlith_domain::error::DomainError;
 
@@ -225,11 +225,11 @@ fn search_audit_tables(panel: &Entity<TableTreePanel>, visual: &mut VisualTestCo
     visual.run_until_parked();
 }
 
-fn matching_table_names(panel: &TableTreePanel) -> Vec<String> {
+fn matching_table_names(panel: &TableTreePanel, cx: &App) -> Vec<String> {
     use super::super::row::TreeRow;
 
     panel
-        .tree_rows_view(&panel.search_query)
+        .tree_rows_view(&panel.search_query, cx)
         .rows
         .iter()
         .filter_map(|row| match row {
@@ -255,9 +255,9 @@ fn refreshing_active_table_search_updates_cached_and_new_schemas(cx: &mut TestAp
     let (panel, visual) = open_tree(cx, driver.clone());
     connect(&panel, visual, "refresh-search");
     search_audit_tables(&panel, visual);
-    panel.read_with(visual, |panel, _| {
+    panel.read_with(visual, |panel, cx| {
         assert!(!panel.open_schemas.contains("secondary"));
-        assert_eq!(matching_table_names(panel), ["secondary.audit_old"]);
+        assert_eq!(matching_table_names(panel, cx), ["secondary.audit_old"]);
     });
 
     driver.catalog.lock().unwrap().tables.extend([
@@ -271,11 +271,11 @@ fn refreshing_active_table_search_updates_cached_and_new_schemas(cx: &mut TestAp
         ),
     ]);
     click_row(visual, "refresh-schemas");
-    panel.read_with(visual, |panel, _| {
+    panel.read_with(visual, |panel, cx| {
         assert_eq!(panel.search_query, "audit");
         assert_eq!(panel.active_schema.as_deref(), Some("app_schema"));
         assert_eq!(
-            matching_table_names(panel),
+            matching_table_names(panel, cx),
             ["secondary.audit_new", "tertiary.audit_other"]
         );
     });
@@ -316,11 +316,11 @@ fn failed_schema_refresh_does_not_strand_in_flight_table_or_column_reads(cx: &mu
         .unwrap();
     columns_ready.send(Ok(Vec::new())).unwrap();
     visual.run_until_parked();
-    panel.read_with(visual, |panel, _| {
+    panel.read_with(visual, |panel, cx| {
         assert!(panel.error.is_some());
         assert!(!panel.expanded["secondary"].loading);
         assert!(!panel.table_columns[&expanded_table].loading);
-        assert_eq!(matching_table_names(panel), ["secondary.audit_ready"]);
+        assert_eq!(matching_table_names(panel, cx), ["secondary.audit_ready"]);
     });
 }
 

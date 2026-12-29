@@ -104,7 +104,7 @@ impl TableTreePanel {
         self.record_recent_table(schema.to_string(), actual_table.clone(), cx);
         self.pending_navigation = None;
         self.invalidate_tree_rows();
-        let view = self.tree_rows_view(&self.search_query);
+        let view = self.tree_rows_view(&self.search_query, cx);
         if let Some(index) = view.rows.iter().position(|row| {
             matches!(
                 row,

@@ -78,7 +78,7 @@ impl Render for TableTreePanel {
         let show_system = self.show_system;
         let filter = self.current_filter(cx);
         let has_filter = !filter.is_empty();
-        let tree_view = self.tree_rows_view(&filter);
+        let tree_view = self.tree_rows_view(&filter, cx);
         let total_schemas = self.schemas.len();
         let visible_schemas = tree_view.visible_schemas;
         let mut header_text = if total_schemas == visible_schemas {

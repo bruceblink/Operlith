@@ -26,7 +26,12 @@ pub(super) fn table_context_menu(
     let menu = menu.item(
         operlith_ui::menu_item(favorite_label).on_click(move |_, _, app| {
             favorite_entity.update(app, |this, cx| {
-                this.toggle_table_favorite(favorite_schema.clone(), favorite_table.clone(), cx);
+                this.set_table_favorite(
+                    favorite_schema.clone(),
+                    favorite_table.clone(),
+                    !is_favorite,
+                    cx,
+                );
             });
         }),
     );
