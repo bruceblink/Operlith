@@ -59,11 +59,7 @@ impl SchemaCache {
 
     /// 为一次 schema 表列表请求分配代次；较慢旧回包不得覆盖较新结果。
     pub fn begin_table_refresh(&mut self, schema: &str) -> u64 {
-        self.table_refresh_sequence = self.table_refresh_sequence.wrapping_add(1);
-        if self.table_refresh_sequence == 0 {
-            self.table_refresh_sequence = 1;
-        }
-        let generation = self.table_refresh_sequence;
+        let generation = self.advance_metadata_revision();
         if !self.table_refreshes.contains_key(schema)
             && self.table_refreshes.len() >= MAX_IN_FLIGHT_TABLE_REFRESHES
             && let Some(oldest) = self
@@ -76,6 +72,15 @@ impl SchemaCache {
         }
         self.table_refreshes.insert(schema.to_string(), generation);
         generation
+    }
+
+    pub(super) fn metadata_revision(&self) -> u64 {
+        self.table_refresh_sequence
+    }
+
+    fn advance_metadata_revision(&mut self) -> u64 {
+        self.table_refresh_sequence = self.table_refresh_sequence.wrapping_add(1).max(1);
+        self.table_refresh_sequence
     }
 
     pub fn finish_table_refresh(
@@ -160,6 +165,7 @@ impl SchemaCache {
     }
 
     pub fn invalidate_table(&mut self, schema: &str, table: &str) {
+        self.advance_metadata_revision();
         self.remove_table_entry(schema);
         self.remove_column_entry(&(schema.to_string(), table.to_string()));
         self.loading_columns
@@ -167,6 +173,7 @@ impl SchemaCache {
     }
 
     pub fn invalidate_schema(&mut self, schema: &str) {
+        self.advance_metadata_revision();
         self.remove_table_entry(schema);
         let keys: Vec<(String, String)> = self
             .columns

@@ -17,8 +17,7 @@ mod virtual_view;
 
 pub(crate) use examples::sql_examples;
 
-use std::sync::Arc;
-use std::time::Instant;
+use std::{rc::Rc, sync::Arc, time::Instant};
 
 use gpui_kit::component::input::EditorState;
 use gpui_kit::component::notification::Notification;
@@ -30,7 +29,7 @@ use operlith_domain::entities::{ConnectionConfig, MAX_SQL_QUERY_BYTES, Transacti
 use operlith_ui::ResultMemoryBudget;
 use operlith_ui::platform::primary_shortcut;
 
-use crate::sql_completion::SchemaCache;
+use crate::sql_completion::{SchemaCache, SqlCompletionProvider};
 use crate::views::connection_list::ConnectionListPanel;
 use crate::views::result_panel::{ResultPanel, ResultState};
 
@@ -84,6 +83,7 @@ pub struct QueryTab {
     pub(super) cross_compare_seq: u64,
     pub(super) cross_compare_running: bool,
     pub(super) schema_cache: Arc<RwLock<SchemaCache>>,
+    sql_completion: Rc<SqlCompletionProvider>,
     pub(super) title: String,
     pub(super) short_title: Option<String>,
     pub(super) pending_notification: Option<Notification>,
@@ -181,7 +181,13 @@ impl QueryTab {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let cache_for_provider = schema_cache.clone();
+        let initial_schema = connection
+            .as_ref()
+            .and_then(|c| c.database.clone())
+            .filter(|s| !s.is_empty());
+        let sql_completion =
+            SqlCompletionProvider::for_query_tab(schema_cache.clone(), service.clone());
+        sql_completion.set_context(connection.as_ref(), initial_schema.as_deref());
         let editor = cx.new(|cx| {
             let mut state = EditorState::new(window, cx)
                 .language("sql")
@@ -190,9 +196,8 @@ impl QueryTab {
                     "-- 输入 SQL，按 {} 运行\nSELECT 1;",
                     primary_shortcut("Enter")
                 ));
-            state.lsp_mut().completion_provider = Some(
-                crate::sql_completion::SqlCompletionProvider::new_rc(cache_for_provider),
-            );
+            state.lsp_mut().completion_provider = Some(sql_completion.clone());
+            sql_completion.configure_menu(&mut state);
             state
         });
         let cache_for_result = schema_cache.clone();
@@ -229,10 +234,6 @@ impl QueryTab {
         let (editor_sub, result_sub, plan_result_sub) =
             subscriptions::subscribe(&editor, &result, &plan_result, window, cx);
 
-        let initial_schema = connection
-            .as_ref()
-            .and_then(|c| c.database.clone())
-            .filter(|s| !s.is_empty());
         Self {
             service,
             connection,
@@ -262,6 +263,7 @@ impl QueryTab {
             cross_compare_seq: 0,
             cross_compare_running: false,
             schema_cache,
+            sql_completion,
             title: title.into(),
             short_title: None,
             pending_notification: None,
@@ -403,6 +405,7 @@ impl QueryTab {
             .and_then(|c| c.database.clone())
             .filter(|s| !s.is_empty());
         self.connection = conn.clone();
+        self.update_completion_context(cx);
         let svc = self.service.clone();
         self.result.update(cx, |r, cx| {
             r.clear_pending_cell_edits(cx);
@@ -446,6 +449,7 @@ impl QueryTab {
                 self.transaction_error = None;
             }
             self.active_schema = normalized;
+            self.update_completion_context(cx);
             self.clear_pager(cx);
             self.invalidate_query_context(cx);
             self.result.update(cx, |r, cx| {

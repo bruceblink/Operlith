@@ -1,6 +1,6 @@
 # Operlith 主线设计与开发计划
 
-正式 GPUI 工作台的设计基线为 `2cf45616`。本次进度对齐以 `main` 的 `a9a85658` 为核对基准。最近正式发布仍为 [v0.11.0](https://github.com/bruceblink/Operlith/releases/tag/v0.11.0)。
+正式 GPUI 工作台的设计基线为 `2cf45616`。进度以 `main` 的代码和下列分阶段验收记录为准。最近正式发布仍为 [v0.11.0](https://github.com/bruceblink/Operlith/releases/tag/v0.11.0)。
 
 阅读导航　[当前进度](#当前进度) · [产品设计](#产品设计) · [开发顺序](#开发顺序) · [UI 验收标准](#ui-验收标准) · [性能验收](#性能验收) · [本地能力与安全](#本地能力与安全)
 
@@ -12,10 +12,10 @@
 | P1 桌面工作台 | 首页布局、导航、主题及键盘搜索、打开和返回已有 Mac 实窗证据。 | 补无提示用户试用及完整辅助技术验收，涵盖 VoiceOver 和输入法。 |
 | P2 系统诊断 | 进程详情与返回、采样时间显示、退出和权限拒绝已有测试。Mac 已核对 10k 合成进程的筛选、排序和末行到达。 | 补长稳资源回收和可见反馈 P95，Windows 原生验证另行记录。 |
 | P3 Git 与 SSH/SFTP | Mac 已核对 Git 指定片段暂存、撤回及索引回读，以及 SFTP 不确定写入后的冲突处理与再次保存。 | 最新 SFTP 菜单权限复检仍需按变更复验，Git 单路径性能尚无达标结论。 |
-| P4 数据库 | MySQL 服务对象按需加载与重试、MySQL/PostgreSQL 只读会话标签、SQLite 计划树和原文切换已合入。SQLite 分页、取消、事务回读及 DDL 预览已有定向证据。 | 下一项开发 PostgreSQL 外键 JOIN 补全。继续补齐 [DB-RED 验收矩阵](#数据库工作区)，包括只读会话和 SQLite 计划树的 Mac 正式入口实窗。 |
+| P4 数据库 | PostgreSQL 外键 JOIN 补全已实现，已有实服离屏和 Linux 原生查询标签证据。MySQL 服务对象按需加载、MySQL/PostgreSQL 只读会话标签，以及 SQLite 计划树、分页、取消、事务回读和 DDL 预览已有定向证据。 | 补 JOIN 补全的 Mac ARM64 正式入口实窗，再扩展 MySQL。继续补齐[数据库验收矩阵](#数据库工作区)。 |
 | P5 推广与长期运行 | API、MQTT、Kafka、Docker、S3 兼容存储和插件已有部分隔离实服或离屏证据。 | 分工具补实窗和长稳。COS/OSS、生产证书信任链及发布验收仍待验证。 |
 
-数据库主线先交付 PostgreSQL 外键 JOIN 补全，通过验收后再扩展 MySQL。随后完善查询标签归属、运行与取消、事务和执行计划反馈，再推进对象导航、结果范围与导出。其他阶段的独立验收可并行开展。
+数据库主线先补 PostgreSQL 外键 JOIN 补全的 Mac ARM64 实窗证据，通过后扩展 MySQL。随后完善查询标签归属、运行与取消、事务和执行计划反馈，再推进对象导航、结果范围与导出。其他阶段的独立验收可并行开展。
 
 ## 1. 当前范围
 
@@ -206,7 +206,12 @@ MySQL 8.4.13 受限账号的 UI 离屏测试和驱动测试各通过 1 项，专
 
 以下事项按切片验证后再决定扩展范围。产品定位、界面设计和中长期取舍见[数据库工作台产品设计与开发路线](10-database-workbench-product-design.md)。
 
-1. **下一项　PostgreSQL 外键 JOIN 条件建议（DB-RED-02、DB-RED-05）。** 用户输入 JOIN 表和别名后，仅在空 `ON` 条件位置激活现有补全弹层。使用驱动的 `list_foreign_keys` 读取声明的外键，按当前语句中的表和别名生成条件。复合外键按列顺序生成 AND 条件，多条关系分别列出并标明关联表。用户用方向键预览，确认后在光标处插入条件，一次撤销可恢复。按 Esc 关闭弹层并回到原光标位置。保留已经写好的条件，补全不执行 SQL。按连接与 Schema 隔离元数据，刷新后失效，切换连接时丢弃旧请求结果。无候选、加载中或权限失败时保留普通编辑。用隔离 PostgreSQL 父子表验收单列、复合键、多关系、无外键、连接和 Schema 切换，并记录离屏及 Mac ARM64 实窗证据。通过后按相同条件扩展 MySQL。
+1. **已实现，待 Mac 验收　PostgreSQL 外键 JOIN 条件建议（DB-RED-02、DB-RED-05）。** 在顶层 `SELECT` 的直接表 JOIN 中输入 `ON` 和空格后，现有弹层展示驱动读取的外键。复合外键按列序拼接 `AND`，多条约束分别显示关联表和名称。方向键选择，确认只插入条件，支持 Esc 和一次撤销。非限定表名按当前 Schema 解析。已有条件、CTE 与子查询继续使用普通补全。切换连接、Schema 或刷新对象时关闭旧候选。
+
+   隔离 PostgreSQL 17.12 的 GPUI 离屏回归核对单列、复合键、多关系、无候选、已有条件、刷新和上下文切换。复验命令为 `cargo test --locked -p operlith-tool-dbclient --lib postgres_join_completion -- --ignored --test-threads=1`，通过 `OPERLITH_TEST_POSTGRES_*` 指向专用合成库，账号须能创建临时 Schema。Linux x86_64 X11/Xvfb 隔离窗口使用正式 QueryTab，在 1008×672、1024×768、1440×900 核对候选、选择插入和一次撤销，截图位于 `target/p4-acceptance/postgres-join-x11-{1008,1024,1440}-{menu,inserted,undone}.png`。补齐 Mac ARM64 正式入口实窗后按相同条件扩展 MySQL。
+
+   Linux 全仓格式、源码大小、编译检查、严格 Clippy 和正式入口构建通过。工作区测试通过 3339 项，忽略 125 项。JOIN 定向回归另行通过 4 项，包含隔离 PostgreSQL 实库用例。
+
 2. **查询区、事务与计划反馈（DB-RED-05、DB-RED-06）。** 核对查询标签、连接、Schema 和结果的归属。计划区先显示来源、树或原文切换及截断状态。根据真实节点评估说明文字，区分估算与实际执行。可能执行写入的操作保留确认，失败时保留草稿和已有结果。使用慢查询、取消后同连接查询、切换标签和事务回滚核对反馈。
 3. **对象树与结果区（DB-RED-02、DB-RED-03、DB-RED-04、DB-RED-05）。** 先核对定位能否回到正确连接、库和对象，再统一树行缩进、类型、选中与加载状态。结果区保留双轴滚动和分页，明确只读标签与可用操作。用长名称、空结果、权限错误和刷新失败检查上下文及重试。
 4. **结构化值与导出范围（DB-RED-05）。** 先核对现有 JSON 查看和结果比较的嵌套值、空值、长字段与复制行为。导出前显示实际支持的范围、格式和行数，核对分页及筛选后的内容。完整查询导出能力需按驱动核实。比较时说明行定位方式和已加载范围，保留原始值与只读边界。
@@ -279,7 +284,7 @@ GPUI 离屏测试可自动执行。真实桌面端到端验收仅在独立桌面
 | 编号 | 最低功能和验收动作 | 当前证据与待补项 |
 |---|---|---|
 | `DB-RED-01` | 连接行显示名称、类型、状态和环境。选择、展开、刷新、重连和右键动作可用。断开保留名称和重试入口。 | SQLite、PostgreSQL 已有沿连接进入工作区的实窗证据。待补断开、重连、环境标识与右键动作的正式入口复验。 |
-| `DB-RED-02` | 按 Schema 和表分组，显示数量及 columns、keys、indexes、triggers。支持搜索、收藏、最近访问和双击打开。刷新保留旧树，完成后数量正确。 | SQLite 表树及 MySQL/PostgreSQL 对象树有定向证据。待逐项核对长名称、搜索、收藏、最近访问和刷新。JOIN 补全按 P4 后续顺序开发。 |
+| `DB-RED-02` | 按 Schema 和表分组，显示数量及 columns、keys、indexes、triggers。支持搜索、收藏、最近访问和双击打开。刷新保留旧树，完成后数量正确。 | SQLite 表树及 MySQL/PostgreSQL 对象树有定向证据。PostgreSQL JOIN 补全已有实服离屏证据。待逐项核对长名称、搜索、收藏、最近访问和刷新。 |
 | `DB-RED-03` | Server Objects 按需读取真实服务级对象，区分权限错误、空结果和加载失败，提供解释与重试。 | MySQL 驱动和 GPUI 离屏测试已覆盖权限差异及真实对象。待补正式入口下的按需加载、失败重试和状态区分。 |
 | `DB-RED-04` | Virtual views 打开只读 sessions 等虚拟对象。图标与权限区别于真实表，刷新不影响表树，不显示危险编辑动作。 | MySQL、PostgreSQL 有真实服务驱动与离屏证据，PostgreSQL 另有 Linux ARM64 隔离窗口记录。Mac 正式入口实窗待验收。 |
 | `DB-RED-05` | 查询与结果工作区显示标签、连接和 Schema、工具栏、WHERE/ORDER BY、虚拟网格、双轴滚动、页码和状态。取消、切换和排序后上下文正确。 | SQLite 分页、宽表、筛选与取消有 Mac 定向实窗证据，计划树有 Linux ARM64 隔离窗口证据。待补 Mac 计划树及查询与结果区的完整矩阵。 |
@@ -306,7 +311,7 @@ GPUI 离屏测试可自动执行。真实桌面端到端验收仅在独立桌面
 
 ## 构建与回退
 
-各候选的全仓检查和真实服务结果见对应阶段记录。本次进度对齐依据 `main` 的提交、源码和历史验收记录，未重跑 Rust 测试或原生窗口验收。
+各候选的全仓检查和真实服务结果见对应阶段记录。
 
 - Rust 改动运行 `cargo fmt --all -- --check`、`cargo check-all`、`cargo clippy-all`、相关测试、`cargo test-all`、`bash scripts/check-source-size.sh` 和 `git diff --check`。
 - 正式入口构建使用 `cargo build --locked -p operlith-bin --bin operlith`。[系统负载测试](../crates/operlith-tool-system/src/workspace/workload_tests.rs)使用 `cargo test --locked -p operlith-tool-system workload -- --test-threads=1`。SQLite 显式负载使用[复验说明](../scripts/db-test/sqlite-workload.md)中的两个隔离数据库路径。

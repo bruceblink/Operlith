@@ -164,6 +164,7 @@ pub(super) struct TableTreeNavigation<'a> {
 
 #[derive(Debug, Clone)]
 pub enum TreeEvent {
+    MetadataRefreshStarted,
     TableSelected {
         schema: String,
         table: String,
@@ -298,6 +299,7 @@ impl TableTreePanel {
         if self.connection.is_none() {
             return;
         }
+        cx.emit(TreeEvent::MetadataRefreshStarted);
         self.cancel_full_search(cx);
         self.load_schemas(cx);
         self.refresh_visited_server_objects(cx);

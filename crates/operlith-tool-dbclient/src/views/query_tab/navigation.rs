@@ -5,6 +5,15 @@ use super::{QueryTab, QueryTabEvent};
 use crate::sql_completion::{parse_table_reference, table_reference_at_cursor};
 
 impl QueryTab {
+    pub(super) fn update_completion_context(&self, cx: &mut Context<Self>) {
+        self.sql_completion
+            .set_context(self.connection.as_ref(), self.active_schema.as_deref());
+        self.editor.update(cx, |editor, cx| {
+            self.sql_completion.configure_menu(editor);
+            editor.dismiss_lsp_overlays(cx);
+        });
+    }
+
     /// Emits the selected or cursor-adjacent table for navigation in the tree.
     pub(crate) fn request_table_navigation(&mut self, cx: &mut Context<Self>) {
         if self.connection.is_none() {

@@ -1,5 +1,4 @@
-use std::sync::Arc;
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use gpui_kit::component::{
     ActiveTheme, WindowExt as _, h_flex,
@@ -101,6 +100,9 @@ impl ConnectionSession {
             &tree,
             window,
             move |this: &mut Self, _, e: &TreeEvent, window, cx| match e {
+                TreeEvent::MetadataRefreshStarted => {
+                    queries_clone.update(cx, QueryPanel::dismiss_sql_completions)
+                }
                 TreeEvent::TableSelected { schema, table } => {
                     this.close_object_dialog(window, cx);
                     info!(
@@ -207,7 +209,6 @@ impl ConnectionSession {
             },
         ));
 
-        let resize_state = cx.new(|_| ResizableState::default());
         let tree_for_import = tree.clone();
         let tree_for_metadata = tree.clone();
         subs.push(cx.subscribe_in(
@@ -266,13 +267,12 @@ impl ConnectionSession {
         ));
 
         let focus_handle = cx.focus_handle();
-
         Self {
             config,
             tree,
             queries,
             table_properties_dialog: None,
-            resize_state,
+            resize_state: cx.new(|_| ResizableState::default()),
             object_dialog_open: false,
             focus_handle,
             _schema_cache: schema_cache,

@@ -1,6 +1,10 @@
 //! SQL 关键字、表名与列名补全。
 
 mod cache;
+mod join;
+mod join_context;
+#[cfg(test)]
+mod join_tests;
 mod object_locator;
 
 use std::collections::HashSet;
@@ -9,13 +13,14 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use gpui_kit::component::RopeExt;
-use gpui_kit::component::input::CompletionProvider;
+use gpui_kit::component::input::{CompletionMenuOptions, CompletionProvider, EditorState};
 use gpui_kit::{App, Task, Window};
 use lsp_types::{
     CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit,
     Documentation, InsertReplaceEdit, MarkupContent, MarkupKind,
 };
-use operlith_domain::entities::contains_case_insensitive;
+use operlith_app::ConnectionService;
+use operlith_domain::entities::{ConnectionConfig, contains_case_insensitive};
 use parking_lot::RwLock;
 use ropey::Rope;
 
@@ -211,11 +216,47 @@ fn make_item(
 
 pub struct SqlCompletionProvider {
     cache: Arc<RwLock<SchemaCache>>,
+    postgres_join: Option<join::PostgresJoinCompletion>,
 }
 
 impl SqlCompletionProvider {
     pub fn new_rc(cache: Arc<RwLock<SchemaCache>>) -> Rc<dyn CompletionProvider> {
-        Rc::new(Self { cache })
+        Rc::new(Self {
+            cache,
+            postgres_join: None,
+        })
+    }
+
+    pub(crate) fn for_query_tab(
+        cache: Arc<RwLock<SchemaCache>>,
+        service: Arc<ConnectionService>,
+    ) -> Rc<Self> {
+        Rc::new(Self {
+            cache,
+            postgres_join: Some(join::PostgresJoinCompletion::new(service)),
+        })
+    }
+
+    pub(crate) fn set_context(&self, connection: Option<&ConnectionConfig>, schema: Option<&str>) {
+        if let Some(join) = &self.postgres_join {
+            join.set_context(connection, schema);
+        }
+    }
+
+    pub(crate) fn configure_menu(&self, editor: &mut EditorState) {
+        editor.lsp_mut().completion_menu = if self.join_enabled() {
+            CompletionMenuOptions {
+                max_width: gpui_kit::px(560.),
+            }
+        } else {
+            CompletionMenuOptions::default()
+        };
+    }
+
+    fn join_enabled(&self) -> bool {
+        self.postgres_join
+            .as_ref()
+            .is_some_and(join::PostgresJoinCompletion::enabled)
     }
 
     fn qualified_completions(
@@ -298,7 +339,7 @@ impl CompletionProvider for SqlCompletionProvider {
         offset: usize,
         _trigger: CompletionContext,
         _window: &mut Window,
-        _cx: &mut App,
+        cx: &mut App,
     ) -> Task<Result<CompletionResponse>> {
         let (text, real_offset, window_start_byte) = completion_source_window(rope, offset);
         let bytes = text.as_bytes();
@@ -334,6 +375,13 @@ impl CompletionProvider for SqlCompletionProvider {
         }
 
         if prefix.is_empty() {
+            // A clipped script can omit a CTE, a surrounding scope or the existing ON condition.
+            if rope.len() <= MAX_COMPLETION_ANALYSIS_BYTES
+                && let Some(join) = &self.postgres_join
+                && let Some(task) = join.completions(&text, rope, real_offset, &self.cache, cx)
+            {
+                return task;
+            }
             return Task::ready(Ok(CompletionResponse::Array(vec![])));
         }
 
@@ -464,6 +512,7 @@ impl CompletionProvider for SqlCompletionProvider {
         new_text
             .chars()
             .all(|c| c.is_alphanumeric() || c == '_' || c == '.')
+            || (matches!(new_text, " " | "\t" | "\n") && self.join_enabled())
     }
 }
 

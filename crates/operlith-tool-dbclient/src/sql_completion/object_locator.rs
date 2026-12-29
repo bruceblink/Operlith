@@ -1,16 +1,18 @@
 use operlith_domain::entities::DriverKind;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum TokenKind {
+pub(super) enum TokenKind {
     Word { quoted: bool },
     Symbol(u8),
+    Comment,
+    Literal,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-struct SqlToken {
-    start: usize,
-    end: usize,
-    kind: TokenKind,
+pub(super) struct SqlToken {
+    pub start: usize,
+    pub end: usize,
+    pub kind: TokenKind,
 }
 
 /// Parses a selected SQL identifier such as `users` or `public.users`.
@@ -107,14 +109,14 @@ fn is_reserved_table_word(value: &str) -> bool {
     .any(|word| value.eq_ignore_ascii_case(word))
 }
 
-fn clean_identifier(value: &str, token: SqlToken) -> Option<(String, bool)> {
+pub(super) fn clean_identifier(value: &str, token: SqlToken) -> Option<(String, bool)> {
     let raw = &value[token.start..token.end];
     match token.kind {
         TokenKind::Word { quoted: false } => {
             is_unquoted_identifier(raw).then(|| (raw.to_string(), false))
         }
         TokenKind::Word { quoted: true } => unquote_identifier(raw).map(|value| (value, true)),
-        TokenKind::Symbol(_) => None,
+        _ => None,
     }
 }
 
@@ -189,72 +191,74 @@ fn skip_table_modifiers(sql: &str, tokens: &[SqlToken], mut index: usize) -> usi
     }
 }
 
-fn word_is(sql: &str, token: SqlToken, expected: &str) -> bool {
+pub(super) fn word_is(sql: &str, token: SqlToken, expected: &str) -> bool {
     matches!(token.kind, TokenKind::Word { quoted: false })
         && sql[token.start..token.end].eq_ignore_ascii_case(expected)
 }
 
 fn tokenize(sql: &str, driver: Option<DriverKind>) -> Vec<SqlToken> {
+    tokenize_with_trivia(sql, driver)
+        .into_iter()
+        .filter(|token| !matches!(token.kind, TokenKind::Comment | TokenKind::Literal))
+        .collect()
+}
+
+pub(super) fn tokenize_with_trivia(sql: &str, driver: Option<DriverKind>) -> Vec<SqlToken> {
     let bytes = sql.as_bytes();
+    let postgres = driver == Some(DriverKind::Postgres);
     let mut tokens = Vec::new();
     let mut index = 0;
     while index < bytes.len() {
-        match bytes[index] {
-            byte if byte.is_ascii_whitespace() => index += 1,
-            b'-' if bytes.get(index + 1) == Some(&b'-') => {
-                index = skip_line_comment(bytes, index + 2);
+        let start = index;
+        let (end, kind) = match bytes[start] {
+            byte if byte.is_ascii_whitespace() => {
+                index += 1;
+                continue;
             }
-            b'#' if matches!(driver, Some(DriverKind::Mysql)) => {
-                index = skip_line_comment(bytes, index + 1);
+            b'-' if bytes.get(start + 1) == Some(&b'-') => {
+                (skip_line_comment(bytes, start + 2), TokenKind::Comment)
             }
-            b'/' if bytes.get(index + 1) == Some(&b'*') => {
-                index = skip_block_comment(bytes, index);
+            b'#' if driver == Some(DriverKind::Mysql) => {
+                (skip_line_comment(bytes, start + 1), TokenKind::Comment)
             }
-            b'\'' => {
-                index = scan_quoted(bytes, index, b'\'');
-            }
-            b'"' | b'`' | b'[' => {
-                let quote = bytes[index];
-                let end = scan_quoted(bytes, index, quote);
-                tokens.push(SqlToken {
-                    start: index,
-                    end,
-                    kind: TokenKind::Word { quoted: true },
-                });
-                index = end;
-            }
-            b'$' if matches!(driver, Some(DriverKind::Postgres)) => {
-                if let Some(end) = operlith_infra_sql_shared::sql::scan_dollar_quoted(bytes, index)
+            b'/' if bytes.get(start + 1) == Some(&b'*') => (
+                skip_block_comment(bytes, start, postgres),
+                TokenKind::Comment,
+            ),
+            b'\'' => (
+                scan_quoted(bytes, start, b'\'', !postgres),
+                TokenKind::Literal,
+            ),
+            b'e' | b'E' if postgres && bytes.get(start + 1) == Some(&b'\'') => (
+                scan_quoted(bytes, start + 1, b'\'', true),
+                TokenKind::Literal,
+            ),
+            byte if byte == b'"' || (!postgres && matches!(byte, b'\x60' | b'[')) => (
+                scan_quoted(bytes, start, byte, !postgres && byte != b'['),
+                TokenKind::Word { quoted: true },
+            ),
+            b'$' if postgres => {
+                let word_end = scan_word(bytes, start + 1);
+                if !bytes.get(start + 1).is_some_and(u8::is_ascii_digit)
+                    && bytes[start + 1..word_end].contains(&b'$')
                 {
-                    index = end;
+                    // Unfinished literals must also hide their contents from the SQL parser.
+                    (
+                        operlith_infra_sql_shared::sql::scan_dollar_quoted(bytes, start)
+                            .unwrap_or(bytes.len()),
+                        TokenKind::Literal,
+                    )
                 } else {
-                    let start = index;
-                    index = scan_word(bytes, index);
-                    tokens.push(SqlToken {
-                        start,
-                        end: index,
-                        kind: TokenKind::Word { quoted: false },
-                    });
+                    (word_end, TokenKind::Word { quoted: false })
                 }
             }
             byte if is_identifier_byte(byte) => {
-                let start = index;
-                index = scan_word(bytes, index);
-                tokens.push(SqlToken {
-                    start,
-                    end: index,
-                    kind: TokenKind::Word { quoted: false },
-                });
+                (scan_word(bytes, start), TokenKind::Word { quoted: false })
             }
-            byte => {
-                tokens.push(SqlToken {
-                    start: index,
-                    end: index + 1,
-                    kind: TokenKind::Symbol(byte),
-                });
-                index += 1;
-            }
-        }
+            byte => (start + 1, TokenKind::Symbol(byte)),
+        };
+        tokens.push(SqlToken { start, end, kind });
+        index = end;
     }
     tokens
 }
@@ -266,7 +270,7 @@ fn scan_word(bytes: &[u8], mut index: usize) -> usize {
     index
 }
 
-fn scan_quoted(bytes: &[u8], start: usize, quote: u8) -> usize {
+fn scan_quoted(bytes: &[u8], start: usize, quote: u8, backslash_escape: bool) -> usize {
     let close = if quote == b'[' { b']' } else { quote };
     let mut index = start + 1;
     while index < bytes.len() {
@@ -277,7 +281,7 @@ fn scan_quoted(bytes: &[u8], start: usize, quote: u8) -> usize {
             }
             return index + 1;
         }
-        if bytes[index] == b'\\' && quote != b'[' {
+        if bytes[index] == b'\\' && backslash_escape {
             index = (index + 2).min(bytes.len());
         } else {
             index += 1;
@@ -293,13 +297,24 @@ fn skip_line_comment(bytes: &[u8], mut index: usize) -> usize {
     index
 }
 
-fn skip_block_comment(bytes: &[u8], start: usize) -> usize {
+fn skip_block_comment(bytes: &[u8], start: usize, nested: bool) -> usize {
     let mut index = start + 2;
+    let mut depth = 1usize;
     while index + 1 < bytes.len() {
-        if bytes[index] == b'*' && bytes[index + 1] == b'/' {
-            return index + 2;
+        match (bytes[index], bytes[index + 1]) {
+            (b'/', b'*') if nested => {
+                depth += 1;
+                index += 2;
+            }
+            (b'*', b'/') => {
+                depth -= 1;
+                index += 2;
+                if depth == 0 {
+                    return index;
+                }
+            }
+            _ => index += 1,
         }
-        index += 1;
     }
     bytes.len()
 }

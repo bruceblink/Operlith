@@ -34,6 +34,9 @@ mod error_feedback_tests;
 #[path = "explain_tests.rs"]
 mod explain_tests;
 
+#[path = "join_completion_tests.rs"]
+mod join_completion_tests;
+
 #[path = "count_cancellation_tests.rs"]
 mod count_cancellation_tests;
 

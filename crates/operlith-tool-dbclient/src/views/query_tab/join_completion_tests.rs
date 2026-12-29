@@ -1,0 +1,259 @@
+use std::time::Duration;
+
+use gpui_kit::component::Root;
+use gpui_kit::{AppContext as _, Entity, VisualTestContext};
+use lsp_types::Position;
+use operlith_domain::entities::{DriverKind, Query};
+use operlith_domain::traits::Driver;
+use operlith_infra_postgres::PostgresDriver;
+
+use super::*;
+
+const EMPTY_JOIN: &str = "SELECT * FROM parents p JOIN children c ON ";
+const WITHOUT_FK: &str = "SELECT * FROM parents p JOIN orphans o ON ";
+const WITH_CONDITION: &str = "SELECT * FROM parents p JOIN children c ON c.parent_id = p.id";
+
+fn postgres_config() -> ConnectionConfig {
+    let env = |name| std::env::var(name).expect("缺少隔离 PostgreSQL 测试配置");
+    ConnectionConfig {
+        driver: DriverKind::Postgres,
+        database: Some(env("OPERLITH_TEST_POSTGRES_DB")),
+        password: env("OPERLITH_TEST_POSTGRES_PASSWORD"),
+        ..ConnectionConfig::new_mysql(
+            "外键补全测试",
+            env("OPERLITH_TEST_POSTGRES_HOST"),
+            env("OPERLITH_TEST_POSTGRES_PORT")
+                .parse()
+                .expect("测试端口"),
+            env("OPERLITH_TEST_POSTGRES_USER"),
+        )
+    }
+}
+
+struct Fixture {
+    config: ConnectionConfig,
+    driver: Arc<PostgresDriver>,
+    first: String,
+    second: String,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let config = postgres_config();
+        let suffix = config.id.to_string().replace('-', "");
+        let fixture = Self {
+            config,
+            driver: Arc::new(PostgresDriver::new()),
+            first: format!("join_a_{suffix}"),
+            second: format!("join_b_{suffix}"),
+        };
+        let first = &fixture.first;
+        let second = &fixture.second;
+        fixture
+            .execute(&format!(
+                "CREATE SCHEMA {first}; CREATE SCHEMA {second};
+             CREATE TABLE {first}.parents (id int PRIMARY KEY, a int, b int, UNIQUE(b, a));
+             CREATE TABLE {first}.children (parent_id int, backup_id int, x int, y int,
+               CONSTRAINT fk1_primary FOREIGN KEY(parent_id) REFERENCES {first}.parents(id),
+               CONSTRAINT fk2_backup FOREIGN KEY(backup_id) REFERENCES {first}.parents(id),
+               CONSTRAINT fk3_composite FOREIGN KEY(y, x) REFERENCES {first}.parents(b, a));
+             CREATE TABLE {first}.orphans (id int);
+             CREATE TABLE {second}.parents (id int PRIMARY KEY);
+             CREATE TABLE {second}.children (other_id int REFERENCES {second}.parents(id));"
+            ))
+            .expect("创建隔离的外键样例");
+        fixture
+    }
+
+    fn execute(&self, sql: &str) -> Result<QueryResult> {
+        futures::executor::block_on(self.driver.execute(&self.config, &Query::new(sql)))
+    }
+}
+
+impl Drop for Fixture {
+    fn drop(&mut self) {
+        let _ = self.execute(&format!(
+            "DROP SCHEMA IF EXISTS {} CASCADE; DROP SCHEMA IF EXISTS {} CASCADE;",
+            self.first, self.second,
+        ));
+        self.driver.evict_pool(&self.config.id);
+    }
+}
+
+fn editor_revision(tab: &Entity<QueryTab>, visual: &mut VisualTestContext) -> u64 {
+    tab.read_with(visual, |tab, cx| {
+        tab.editor.read(cx).completion_menu_state().revision()
+    })
+}
+
+fn wait_for_choices(
+    tab: &Entity<QueryTab>,
+    visual: &mut VisualTestContext,
+    revision: u64,
+) -> Vec<lsp_types::CompletionItem> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        visual.run_until_parked();
+        if let Some(items) = tab.read_with(visual, |tab, cx| {
+            let menu = tab.editor.read(cx).completion_menu_state();
+            (menu.revision() != revision).then(|| menu.items.clone())
+        }) {
+            return items;
+        }
+        assert!(Instant::now() < deadline, "等待补全超时");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn request_choices(
+    tab: &Entity<QueryTab>,
+    visual: &mut VisualTestContext,
+    sql: &str,
+    cursor: usize,
+) -> Vec<lsp_types::CompletionItem> {
+    let revision = editor_revision(tab, visual);
+    tab.update_in(visual, |tab, window, cx| {
+        tab.editor.update(cx, |editor, cx| {
+            editor.dismiss_lsp_overlays(cx);
+            editor.set_value(sql.to_owned(), window, cx);
+            editor.set_cursor_position(Position::new(0, cursor as u32), window, cx);
+            editor.show_completions(window, cx);
+        });
+    });
+    wait_for_choices(tab, visual, revision)
+}
+
+fn condition(item: &lsp_types::CompletionItem) -> &str {
+    let Some(lsp_types::CompletionTextEdit::Edit(edit)) = item.text_edit.as_ref() else {
+        panic!("外键候选应提供独立的编辑内容");
+    };
+    edit.new_text.trim()
+}
+
+#[gpui_kit::test]
+#[ignore = "需要显式提供可创建隔离 Schema 的 PostgreSQL 测试账号"]
+fn postgres_join_completion_uses_real_foreign_keys_and_editor_actions(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(gpui_kit::component::init);
+    let fixture = Fixture::new();
+    let drivers: HashMap<DriverKind, Arc<dyn Driver>> = HashMap::from([(
+        DriverKind::Postgres,
+        fixture.driver.clone() as Arc<dyn Driver>,
+    )]);
+    let service = Arc::new(ConnectionService::new(drivers, Arc::new(NoopStorage)));
+    let mut tab = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let query = cx.new(|cx| {
+            QueryTab::new(
+                service,
+                "PostgreSQL 外键补全",
+                Some(fixture.config.clone()),
+                SchemaCache::new_shared(),
+                operlith_ui::ResultMemoryBudget::default(),
+                window,
+                cx,
+            )
+        });
+        tab = Some(query.clone());
+        Root::new(query, window, cx)
+    });
+    let tab = tab.expect("查询标签");
+
+    let prefix = EMPTY_JOIN.trim_end();
+    tab.update_in(visual, |tab, window, cx| {
+        tab.set_active_schema(Some(fixture.first.clone()), cx);
+        tab.editor.update(cx, |editor, cx| {
+            editor.set_value(prefix.to_owned(), window, cx);
+            editor.set_cursor_position(Position::new(0, prefix.len() as u32), window, cx);
+            editor.focus(window, cx);
+        });
+    });
+    let revision = editor_revision(&tab, visual);
+    visual.simulate_input(" ");
+    let choices = wait_for_choices(&tab, visual, revision);
+    assert_eq!(
+        choices.iter().map(condition).collect::<Vec<_>>(),
+        [
+            r#"c."parent_id" = p."id""#,
+            r#"c."backup_id" = p."id""#,
+            r#"c."y" = p."b" AND c."x" = p."a""#
+        ],
+    );
+    assert!(
+        choices[1]
+            .label
+            .contains("children → parents  ·  fk2_backup")
+    );
+
+    visual.simulate_keystrokes("down enter");
+    visual.run_until_parked();
+    tab.read_with(visual, |tab, cx| {
+        assert_eq!(
+            tab.current_sql(cx).as_ref(),
+            format!("{EMPTY_JOIN}{}", condition(&choices[1]))
+        );
+        assert!(matches!(tab.result.read(cx).state(), ResultState::Empty));
+    });
+    visual.simulate_keystrokes(if cfg!(target_os = "macos") {
+        "cmd-z"
+    } else {
+        "ctrl-z"
+    });
+    visual.run_until_parked();
+    tab.read_with(visual, |tab, cx| {
+        assert_eq!(tab.current_sql(cx).as_ref(), EMPTY_JOIN)
+    });
+
+    let choices = request_choices(&tab, visual, EMPTY_JOIN, EMPTY_JOIN.len());
+    assert_eq!(choices.len(), 3);
+    visual.simulate_keystrokes("escape");
+    visual.run_until_parked();
+    tab.read_with(visual, |tab, cx| {
+        let editor = tab.editor.read(cx);
+        assert!(!editor.completion_menu_state().open);
+        assert_eq!(
+            editor.cursor_position(),
+            Position::new(0, EMPTY_JOIN.len() as u32)
+        );
+        assert_eq!(tab.current_sql(cx).as_ref(), EMPTY_JOIN);
+    });
+    assert!(request_choices(&tab, visual, WITHOUT_FK, WITHOUT_FK.len()).is_empty());
+    assert!(request_choices(&tab, visual, WITH_CONDITION, EMPTY_JOIN.len()).is_empty());
+
+    let choices = request_choices(&tab, visual, EMPTY_JOIN, EMPTY_JOIN.len());
+    assert_eq!(choices.len(), 3);
+    tab.update_in(visual, |tab, _, cx| {
+        tab.set_active_schema(Some(fixture.second.clone()), cx)
+    });
+    tab.read_with(visual, |tab, cx| {
+        assert!(!tab.editor.read(cx).completion_menu_state().open)
+    });
+    let choices = request_choices(&tab, visual, EMPTY_JOIN, EMPTY_JOIN.len());
+    assert_eq!(choices.len(), 1);
+    assert_eq!(condition(&choices[0]), r#"c."other_id" = p."id""#);
+
+    fixture
+        .execute(&format!(
+            "ALTER TABLE {}.children DROP CONSTRAINT children_other_id_fkey;",
+            fixture.second,
+        ))
+        .expect("移除外键以核对重新读取");
+    tab.update_in(visual, |tab, _, _| {
+        tab.schema_cache.write().invalidate_schema(&fixture.second)
+    });
+    assert!(request_choices(&tab, visual, EMPTY_JOIN, EMPTY_JOIN.len()).is_empty());
+
+    tab.update_in(visual, |tab, window, cx| {
+        tab.editor.update(cx, |editor, cx| {
+            editor.dismiss_lsp_overlays(cx);
+            editor.show_completions(window, cx);
+        });
+        tab.set_connection(None, cx);
+    });
+    assert!(request_choices(&tab, visual, EMPTY_JOIN, EMPTY_JOIN.len()).is_empty());
+    assert!(
+        request_choices(&tab, visual, "SEL", 3)
+            .iter()
+            .any(|item| item.label == "SELECT")
+    );
+}

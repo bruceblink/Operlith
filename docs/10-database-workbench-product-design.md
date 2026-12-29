@@ -32,7 +32,7 @@ SQLly 公开展示按标签保存连接、选择当前语句执行、跨标签�
 
 ### 2. SQL 智能编辑
 
-Operlith 已有 SQL 补全、关键字、SchemaCache、别名抽取与对象定位模块。现行计划已明确 PostgreSQL 外键 JOIN 建议是下一切片，不能重复规划为新项目。SQLly 在 [IntelliSense](https://sqlly.app/docs/features/query/intellisense) 和其 [completion 源码](https://github.com/sql-ly/sqlly/blob/4537769a4deafcaf025262238a455e53160a5750/client/crates/sqlly-intel/src/intellisense/complete.rs) 中展示更完整的语句作用域与真实 Schema 模型。
+Operlith 已有 SQL 补全、关键字、SchemaCache、别名抽取与对象定位模块。PostgreSQL 外键 JOIN 建议的当前范围与验收证据见[主线计划](01-development-plan.md#p4-后续开发顺序)。SQLly 在 [IntelliSense](https://sqlly.app/docs/features/query/intellisense) 和其 [completion 源码](https://github.com/sql-ly/sqlly/blob/4537769a4deafcaf025262238a455e53160a5750/client/crates/sqlly-intel/src/intellisense/complete.rs) 中展示更完整的语句作用域与真实 Schema 模型。
 
 建议保留当前优先顺序：PostgreSQL JOIN 建议 → 多别名、复合外键与多关系 → MySQL → CTE、子查询作用域、方言诊断、DDL 跳转。补全在不完整 SQL 下也要工作；异步元数据必须绑定连接、Schema、文档版本。外键关系不明确时展示候选或不建议，绝不猜测连接条件；普通补全不能被权限故障阻塞。初期不采集真实列值或向 AI 发送查询结果。
 
@@ -97,6 +97,6 @@ DB-P0 至 DB-P2 是主线 P4 的产品切片，按[现行开发顺序](01-develo
 
 ## 六、优先推荐
 
-下一项不是增加图表、Notebook、十种驱动，而是完成正在计划中的 PostgreSQL JOIN 补全和统一查询工作区。再将结果区和诊断工具做成产品级的连续体验。
+优先完成 PostgreSQL JOIN 补全的验收及查询工作区的执行反馈，再推进结果区和诊断工具。
 
 SQLly 值得持续作为体验参照，Operlith 有自己的价值：日常开发中围绕一次问题定位，跨 API、数据库、日志和 Git 的本地工作站，并将可验证、可授权的能力提供给人和 AI。这个定位比做一个 SQLly 的复制品更适合长期维护。

@@ -5,6 +5,15 @@ use operlith_domain::entities::ConnectionConfig;
 use super::QueryPanel;
 
 impl QueryPanel {
+    pub(in crate::views) fn dismiss_sql_completions(&mut self, cx: &mut Context<Self>) {
+        for tab in &self.tabs {
+            tab.read(cx)
+                .editor
+                .clone()
+                .update(cx, |editor, cx| editor.dismiss_lsp_overlays(cx));
+        }
+    }
+
     /// 数据库和 Schema 属于整个面板，切换前检查各标签中尚未返回的手动事务。
     fn guard_manual_transaction_context(
         &self,
