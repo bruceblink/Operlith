@@ -21,6 +21,8 @@
 
 [工作台历史验收证据](testing/2026-12-29-workbench/01-workbench-evidence.md)保存原 P0 至 P5 的候选、环境和历史结果。专项设计说明功能与边界，验收记录保存候选和实际证据。后续排期在主计划更新。
 
+[数据路径增量验收](testing/2026-12-29-workbench/02-domain-verification.md)记录任务 10、11 的本地证据和正式入口未验收范围。
+
 [UI 集成测试报告](testing/2026-10-06-ui-integration-test-report.md)保留测试与数据恢复记录。
 
 [Linux cgroup v2 进程回收研究](testing/2026-12-19-cgroup-tree-lab/RESEARCH.md)和[复跑说明](testing/2026-12-19-cgroup-tree-lab/README.md)记录独立实验及其限制。测试记录只适用于对应版本和环境。

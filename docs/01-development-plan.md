@@ -2,7 +2,7 @@
 
 ## 当前进度
 
-任务 00 的基线与隔离条件已确认，断线修复已在 [dfacd0cf](https://github.com/bruceblink/Operlith/commit/dfacd0cfc27eb1e2c22d048f75969498302eabff) 完成本地验收。任务 01 的网络映射已在 [ff8106ac](https://github.com/bruceblink/Operlith/commit/ff8106ac4150f790b19f22fbe0999d1c503b1b59) 完成本地验收。02 的连接草稿与已采用配置分离已通过本地验收。当前优先执行 03，分开列表、详情等请求代次。C1 整阶段尚未完成。10 的 SFTP 和 11 的 PostgreSQL 按独立环境分别核对。
+任务 00 的基线与隔离条件已确认，断线修复已在 [dfacd0cf](https://github.com/bruceblink/Operlith/commit/dfacd0cfc27eb1e2c22d048f75969498302eabff) 完成本地验收。任务 01 的网络映射已在 [ff8106ac](https://github.com/bruceblink/Operlith/commit/ff8106ac4150f790b19f22fbe0999d1c503b1b59) 完成本地验收。02 的连接草稿与已采用配置分离已通过本地验收。当前优先执行 03，分开列表、详情等请求代次。C1 整阶段尚未完成。10 的 SFTP 和 11 的 PostgreSQL 已有独立环境证据，正式入口验收尚未完成。见[数据路径增量验收](testing/2026-12-29-workbench/02-domain-verification.md)。
 
 正式发布版本为 [v0.11.0](https://github.com/bruceblink/Operlith/releases/tag/v0.11.0)。开发进度以候选、工作树和实际证据为准。发布版本不代表后续改动已发布。容器 C0 证据仅适用于 `5372d56d`。
 

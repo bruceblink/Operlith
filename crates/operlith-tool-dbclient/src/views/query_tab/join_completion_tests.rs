@@ -1,9 +1,9 @@
-use std::time::Duration;
+use std::{net::IpAddr, time::Duration};
 
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext as _, Entity, VisualTestContext};
 use lsp_types::{CompletionItem, CompletionItemKind, CompletionItemLabelDetails, Position};
-use operlith_domain::entities::{DriverKind, Query};
+use operlith_domain::entities::{DriverKind, Query, TlsVerify};
 use operlith_domain::traits::Driver;
 use operlith_infra_postgres::PostgresDriver;
 
@@ -13,20 +13,68 @@ const EMPTY_JOIN: &str = "SELECT * FROM parents p JOIN children c ON ";
 const WITHOUT_FK: &str = "SELECT * FROM parents p JOIN orphans o ON ";
 const WITH_CONDITION: &str = "SELECT * FROM parents p JOIN children c ON c.parent_id = p.id";
 
+#[test]
+fn postgres_config_requires_verified_tls_for_non_loopback_hosts() {
+    let config_for = |host: &str| {
+        postgres_config_from_parts(
+            host.into(),
+            5432,
+            "test-user".into(),
+            "test-db".into(),
+            String::new(),
+        )
+    };
+    for host in ["localhost", "127.0.0.1", "::1", "[::1]"] {
+        let config = config_for(host);
+        assert!(!config.tls);
+        assert!(config.tls_verify == TlsVerify::Full);
+    }
+    for host in ["db.example.test", "192.0.2.1"] {
+        let config = config_for(host);
+        assert!(config.tls);
+        assert!(config.tls_verify == TlsVerify::Full);
+    }
+}
+
 fn postgres_config() -> ConnectionConfig {
-    let env = |name| std::env::var(name).expect("缺少隔离 PostgreSQL 测试配置");
+    let env = |name| {
+        std::env::var_os(name)
+            .and_then(|value| value.into_string().ok())
+            .expect("缺少或无效的隔离 PostgreSQL 测试配置")
+    };
+    postgres_config_from_parts(
+        env("OPERLITH_TEST_POSTGRES_HOST"),
+        env("OPERLITH_TEST_POSTGRES_PORT")
+            .parse()
+            .expect("测试端口"),
+        env("OPERLITH_TEST_POSTGRES_USER"),
+        env("OPERLITH_TEST_POSTGRES_DB"),
+        env("OPERLITH_TEST_POSTGRES_PASSWORD"),
+    )
+}
+
+fn postgres_config_from_parts(
+    host: String,
+    port: u16,
+    user: String,
+    database: String,
+    password: String,
+) -> ConnectionConfig {
+    let ip_host = host
+        .strip_prefix('[')
+        .and_then(|value| value.strip_suffix(']'))
+        .unwrap_or(&host);
+    let loopback = host.eq_ignore_ascii_case("localhost")
+        || ip_host
+            .parse::<IpAddr>()
+            .is_ok_and(|address| address.is_loopback());
     ConnectionConfig {
         driver: DriverKind::Postgres,
-        database: Some(env("OPERLITH_TEST_POSTGRES_DB")),
-        password: env("OPERLITH_TEST_POSTGRES_PASSWORD"),
-        ..ConnectionConfig::new_mysql(
-            "外键补全测试",
-            env("OPERLITH_TEST_POSTGRES_HOST"),
-            env("OPERLITH_TEST_POSTGRES_PORT")
-                .parse()
-                .expect("测试端口"),
-            env("OPERLITH_TEST_POSTGRES_USER"),
-        )
+        database: Some(database),
+        password,
+        tls: !loopback,
+        tls_verify: TlsVerify::Full,
+        ..ConnectionConfig::new_mysql("外键补全测试", host, port, user)
     }
 }
 
