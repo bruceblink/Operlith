@@ -1,9 +1,9 @@
-//! 集成验证 PostgreSQL 列顺序、IDENTITY 和生成列元数据。
+//! 集成验证 PostgreSQL 列顺序、IDENTITY、生成列和主键元数据。
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 use operlith_domain::entities::{
-    ConnectionConfig, GeneratedColumnStorage, IdentityGeneration, Query,
+    ConnectionConfig, ConnectionId, GeneratedColumnStorage, IdentityGeneration, Query,
 };
 use operlith_domain::traits::Driver;
 use operlith_infra_postgres::PostgresDriver;
@@ -20,6 +20,63 @@ fn config_from_env() -> Option<ConnectionConfig> {
         database: Some(database),
         ..ConnectionConfig::new_mysql("column-metadata-test", host, port, user)
     })
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn select_only_role_sees_primary_keys_and_live_column_positions() {
+    let (Some(owner), Ok(username), Ok(password)) = (
+        config_from_env(),
+        std::env::var("OPERLITH_TEST_PG_READER_USER"),
+        std::env::var("OPERLITH_TEST_PG_READER_PASSWORD"),
+    ) else {
+        eprintln!("[SKIP] 设置 OPERLITH_TEST_PG_* 和只读账号后运行");
+        return;
+    };
+    let role = format!("\"{}\"", username.replace('"', "\"\""));
+    let reader = ConnectionConfig {
+        id: ConnectionId::new(),
+        username,
+        password,
+        ..owner.clone()
+    };
+    let driver = PostgresDriver::new();
+    let table = format!("operlith_primary_key_metadata_{}", std::process::id());
+    let qualified = format!("public.\"{table}\"");
+    driver
+        .execute(
+            &owner,
+            &Query::new(format!(
+                "DROP TABLE IF EXISTS {qualified}; \
+                 CREATE TABLE {qualified} (tenant int, discarded int, revision int, hidden text, payload text, \
+                 PRIMARY KEY (tenant, revision) INCLUDE (payload)); \
+                 ALTER TABLE {qualified} DROP COLUMN discarded; \
+                 GRANT SELECT (tenant, revision, payload) ON {qualified} TO {role};"
+            )),
+        )
+        .await
+        .expect("创建只读主键元数据测试表失败");
+
+    let columns = driver.list_columns(&reader, "public", &table).await;
+    driver
+        .execute(&owner, &Query::new(format!("DROP TABLE {qualified}")))
+        .await
+        .expect("清理只读主键元数据测试表失败");
+    let columns = columns.expect("只读账号应能读取授权列的元数据");
+    assert_eq!(
+        columns
+            .iter()
+            .map(|column| (
+                column.name.as_str(),
+                column.is_primary_key,
+                column.ordinal_position
+            ))
+            .collect::<Vec<_>>(),
+        [
+            ("tenant", true, Some(1)),
+            ("revision", true, Some(2)),
+            ("payload", false, Some(4)),
+        ]
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

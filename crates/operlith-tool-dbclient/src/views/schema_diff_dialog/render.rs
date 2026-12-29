@@ -11,42 +11,34 @@ use gpui_kit::{
 };
 
 use super::super::super::schema_migration::{MigrationScript, MigrationStage};
-use super::super::{DIFF_VIEW_WIDTH, SchemaDiffDialog};
+use super::super::SchemaDiffDialog;
 use super::approval;
 
 fn render_migration_scrollable(
     dialog: &SchemaDiffDialog,
     content: impl IntoElement,
     theme: &Theme,
-    height: Pixels,
 ) -> AnyElement {
-    // Keep the SQL preview fixed-width while exposing both scroll axes for long scripts.
     div()
         .relative()
-        .h(height)
+        .flex_1()
+        .min_h_0()
         .w_full()
         .child(
             div()
-                .id("schema-migration-horizontal-scroll")
+                .id("schema-migration-vertical-scroll")
+                .debug_selector(|| "schema-migration-vertical-scroll".into())
                 .size_full()
-                .overflow_x_scroll()
-                .track_scroll(&dialog.migration_horizontal_scroll)
-                .child(
-                    div()
-                        .id("schema-migration-vertical-scroll")
-                        .debug_selector(|| "schema-migration-vertical-scroll".into())
-                        .w(px(DIFF_VIEW_WIDTH))
-                        .h_full()
-                        .overflow_y_scroll()
-                        .track_scroll(&dialog.migration_vertical_scroll)
-                        .child(content),
-                ),
+                .pr(px(16.0))
+                .overflow_y_scroll()
+                .track_scroll(&dialog.migration_vertical_scroll)
+                .child(content),
         )
         .child(
             div()
                 .absolute()
                 .top_0()
-                .bottom(px(16.0))
+                .bottom_0()
                 .right_0()
                 .w(px(16.0))
                 .bg(theme.scrollbar)
@@ -54,6 +46,34 @@ fn render_migration_scrollable(
                     Scrollbar::vertical(&dialog.migration_vertical_scroll)
                         .id("schema-migration-vertical-scrollbar")
                         .mode(ScrollbarMode::Always),
+                ),
+        )
+        .into_any_element()
+}
+
+fn render_migration_sql(dialog: &SchemaDiffDialog, sql: &str, theme: &Theme) -> AnyElement {
+    let longest_line = sql.lines().map(str::len).max().unwrap_or_default();
+    let code_width = px(longest_line as f32 * 7.4);
+    div()
+        .relative()
+        .w_full()
+        .min_w_0()
+        .pb(px(16.0))
+        .child(
+            div()
+                .id("schema-migration-horizontal-scroll")
+                .w_full()
+                .min_w_0()
+                .overflow_x_scroll()
+                .track_scroll(&dialog.migration_horizontal_scroll)
+                .child(
+                    div()
+                        .w(code_width)
+                        .min_w_full()
+                        .font_family(theme.mono_font_family.clone())
+                        .text_xs()
+                        .whitespace_nowrap()
+                        .child(sql.to_owned()),
                 ),
         )
         .child(
@@ -101,6 +121,7 @@ fn render_migration_stages(stages: &[MigrationStage], theme: &Theme) -> AnyEleme
             h_flex()
                 .w_full()
                 .min_w_0()
+                .flex_wrap()
                 .gap(px(8.0))
                 .child(div().flex_1().min_w_0().text_xs().child(format!(
                     "{}. {}",
@@ -159,14 +180,16 @@ impl SchemaDiffDialog {
         let has_statements = script.statement_count > 0;
         let script_fingerprint = approval::migration_sql_digest(&script.sql);
         let copy_text = super::migration_copy_text(script);
-        let mut content = v_flex()
-            .w(px(DIFF_VIEW_WIDTH))
-            .gap(px(8.0))
+        let toolbar = operlith_ui::responsive_toolbar()
+            .debug_selector(|| "schema-migration-toolbar".into())
+            .flex_none()
             .child(
                 h_flex()
-                    .w_full()
+                    .flex_1()
+                    .min_w_0()
                     .items_center()
-                    .gap(px(14.0))
+                    .flex_wrap()
+                    .gap(px(8.0))
                     .text_xs()
                     .child(
                         div()
@@ -194,10 +217,15 @@ impl SchemaDiffDialog {
                             "含 {} 条删除或修改语句",
                             script.destructive_statements
                         )))
-                    })
-                    .child(div().flex_1())
+                    }),
+            )
+            .child(
+                h_flex()
+                    .flex_none()
+                    .gap(px(8.0))
                     .child(
                         operlith_ui::clickable_button("schema-migration-copy")
+                            .debug_selector(|| "schema-migration-copy".into())
                             .ghost()
                             .small()
                             .icon(IconName::Copy)
@@ -212,6 +240,7 @@ impl SchemaDiffDialog {
                     )
                     .child(
                         operlith_ui::clickable_button("schema-migration-save")
+                            .debug_selector(|| "schema-migration-save".into())
                             .ghost()
                             .small()
                             .icon(IconName::File)
@@ -227,6 +256,7 @@ impl SchemaDiffDialog {
                     )
                     .child(
                         operlith_ui::clickable_button("schema-migration-execute")
+                            .debug_selector(|| "schema-migration-execute".into())
                             .ghost()
                             .small()
                             .icon(IconName::Play)
@@ -247,7 +277,11 @@ impl SchemaDiffDialog {
                                 this.request_execute_migration(window, cx)
                             })),
                     ),
-            )
+            );
+        let mut content = v_flex()
+            .w_full()
+            .min_w_0()
+            .gap(px(8.0))
             .child(
                 div()
                     .debug_selector(|| "schema-migration-fingerprint".into())
@@ -288,13 +322,13 @@ impl SchemaDiffDialog {
         {
             content = content.child(history);
         }
-        content = content.child(
-            div()
-                .font_family(theme.mono_font_family.clone())
-                .text_xs()
-                .whitespace_nowrap()
-                .child(script.sql.clone()),
-        );
-        render_migration_scrollable(self, content, theme, body_height)
+        content = content.child(render_migration_sql(self, &script.sql, theme));
+        v_flex()
+            .w_full()
+            .h(body_height)
+            .gap(px(8.0))
+            .child(toolbar)
+            .child(render_migration_scrollable(self, content, theme))
+            .into_any_element()
     }
 }

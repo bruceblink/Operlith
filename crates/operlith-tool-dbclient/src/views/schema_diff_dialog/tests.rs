@@ -304,7 +304,7 @@ fn migration_stages_stay_inside_preview_at_supported_widths(cx: &mut TestAppCont
     cx.update(gpui_kit::component::init);
     let cx = migration_dialog(cx);
 
-    for width in [360.0, 1024.0, 1440.0] {
+    for width in [360.0, 1008.0, 1024.0, 1440.0] {
         cx.simulate_resize(size(px(width), px(420.0)));
         cx.run_until_parked();
 
@@ -317,6 +317,19 @@ fn migration_stages_stay_inside_preview_at_supported_widths(cx: &mut TestAppCont
         let fingerprint = cx
             .debug_bounds("schema-migration-fingerprint")
             .expect("迁移脚本指纹应渲染");
+        let toolbar = cx
+            .debug_bounds("schema-migration-toolbar")
+            .expect("迁移操作栏应渲染");
+        assert!(toolbar.right() <= px(width));
+        assert!(toolbar.bottom() <= scroll.top());
+        for selector in [
+            "schema-migration-copy",
+            "schema-migration-save",
+            "schema-migration-execute",
+        ] {
+            let action = cx.debug_bounds(selector).expect("迁移操作按钮应渲染");
+            assert_inside(action, toolbar);
+        }
         assert_inside(stages, scroll);
         assert_inside(fingerprint, scroll);
     }

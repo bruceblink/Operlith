@@ -168,7 +168,7 @@ pub async fn list_tables(pool: &PgPool, schema: &str) -> Result<Vec<Table>> {
     Ok(tables)
 }
 
-/// COLUMNS 一行：基础类型、默认值、注释、顺序、IDENTITY 和生成列表达式。
+/// COLUMNS 一行：类型、默认值、注释、顺序、主键、IDENTITY 和生成列表达式。
 type PgColumnRow = (
     String,
     String,
@@ -183,9 +183,10 @@ type PgColumnRow = (
     Option<String>,
     String,
     Option<String>,
+    bool,
 );
 
-/// 列注释走 pg_catalog.col_description，其他走 information_schema.columns
+/// 保留 information_schema 的列可见性，补充目录中的列顺序、注释、类型和主键。
 pub async fn list_columns(pool: &PgPool, schema: &str, table: &str) -> Result<Vec<Column>> {
     debug!(
         operation = "sql_metadata_list_columns",
@@ -198,31 +199,46 @@ pub async fn list_columns(pool: &PgPool, schema: &str, table: &str) -> Result<Ve
         r#"
         WITH sync_settings AS (
             SELECT set_config('search_path', 'pg_catalog', true) AS configured
+        ), catalog_columns AS (
+            SELECT
+                a.attrelid, a.attname, a.attnum, a.atttypid, a.atttypmod, a.attgenerated,
+                -- Dropped columns leave holes in attnum without changing the live column order.
+                row_number() OVER (ORDER BY a.attnum)::int AS ordinal_position
+            FROM pg_catalog.pg_attribute a
+            JOIN pg_catalog.pg_class t ON t.oid = a.attrelid
+            JOIN pg_catalog.pg_namespace n ON n.oid = t.relnamespace
+            WHERE n.nspname = $1 AND t.relname = $2 AND a.attnum > 0 AND NOT a.attisdropped
         )
         SELECT
             c.column_name::text,
             c.data_type::text,
             c.udt_name::text,
             LEFT(c.column_default, 4096),
-            LEFT(col_description(pgc.oid, c.ordinal_position::int), 4096) AS column_comment,
+            LEFT(col_description(a.attrelid, a.attnum::int), 4096) AS column_comment,
             c.character_maximum_length::int,
             (c.is_nullable = 'YES') AS nullable,
             (
                 pg_catalog.format_type(a.atttypid, a.atttypmod)
                 || substr(sync_settings.configured, 1, 0)
             )::text AS exact_type,
-            c.ordinal_position::int,
+            a.ordinal_position,
             (c.is_identity = 'YES') AS is_identity,
             c.identity_generation::text,
             a.attgenerated::text,
-            LEFT(c.generation_expression, 4096)
+            LEFT(c.generation_expression, 4096),
+            -- table_constraints hides primary keys from roles with only SELECT.
+            EXISTS (
+                SELECT 1
+                FROM pg_catalog.pg_index pk
+                JOIN LATERAL unnest(pk.indkey) WITH ORDINALITY AS key(attnum, ordinality)
+                  ON key.ordinality <= pk.indnkeyatts
+                WHERE pk.indrelid = a.attrelid AND pk.indisprimary AND key.attnum = a.attnum
+            ) AS is_primary_key
         FROM information_schema.columns c
-        LEFT JOIN pg_namespace n ON n.nspname = c.table_schema
-        LEFT JOIN pg_class pgc ON pgc.relnamespace = n.oid AND pgc.relname = c.table_name
-        JOIN pg_attribute a ON a.attrelid = pgc.oid AND a.attname = c.column_name
+        JOIN catalog_columns a ON a.attname = c.column_name
         CROSS JOIN sync_settings
         WHERE c.table_schema = $1 AND c.table_name = $2
-        ORDER BY c.ordinal_position
+        ORDER BY a.ordinal_position
         LIMIT $3
         "#,
     )
@@ -233,30 +249,6 @@ pub async fn list_columns(pool: &PgPool, schema: &str, table: &str) -> Result<Ve
     .await
     .map_err(|e| map_postgres_error(&e))?;
     ensure_metadata_item_limit(rows.len(), "列")?;
-
-    // 主键列需要通过约束信息单独查询。
-    let pk_cols: Vec<(String,)> = sqlx::query_as(
-        r#"
-        SELECT kcu.column_name::text
-        FROM information_schema.table_constraints tc
-        JOIN information_schema.key_column_usage kcu
-          ON tc.constraint_catalog = kcu.constraint_catalog
-         AND tc.table_schema = kcu.table_schema
-         AND tc.table_name = kcu.table_name
-         AND tc.constraint_name = kcu.constraint_name
-        WHERE tc.constraint_type = 'PRIMARY KEY'
-          AND tc.table_schema = $1 AND tc.table_name = $2
-        LIMIT $3
-        "#,
-    )
-    .bind(schema)
-    .bind(table)
-    .bind(METADATA_FETCH_LIMIT)
-    .fetch_all(pool)
-    .await
-    .map_err(|e| map_postgres_error(&e))?;
-    ensure_metadata_item_limit(pk_cols.len(), "主键列")?;
-    let pk_names: std::collections::HashSet<String> = pk_cols.into_iter().map(|(n,)| n).collect();
 
     let columns = rows
         .into_iter()
@@ -275,6 +267,7 @@ pub async fn list_columns(pool: &PgPool, schema: &str, table: &str) -> Result<Ve
                 identity_generation,
                 is_generated,
                 generation_expression,
+                is_primary_key,
             )| {
                 // format_type 保留 numeric 精度、timestamp 精度、数组和自定义类型限定。
                 let full_type = if exact_type.is_empty() {
@@ -289,11 +282,11 @@ pub async fn list_columns(pool: &PgPool, schema: &str, table: &str) -> Result<Ve
                     parse_identity_generation(is_identity, identity_generation.as_deref(), &name)?;
                 let generated_storage = parse_generated_storage(&is_generated, &name)?;
                 Ok(Column {
-                    name: name.clone(),
+                    name,
                     data_type: map_column_kind(&data_type, &full_type),
                     nullable,
                     default_value,
-                    is_primary_key: pk_names.contains(&name),
+                    is_primary_key,
                     comment: comment.filter(|c| !c.is_empty()),
                     ordinal_position: Some(ordinal_position),
                     is_auto_increment: is_identity,
