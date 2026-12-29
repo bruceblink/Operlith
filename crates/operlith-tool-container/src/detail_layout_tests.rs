@@ -68,6 +68,7 @@ fn container_page(count: usize) -> ContainerPage<DockerContainerSummary> {
                 health: Some("healthy".into()),
                 ports: Vec::new(),
                 networks: vec!["bridge".into()],
+                empty_networks_known: false,
                 labels: Vec::new(),
             })
             .collect(),
@@ -92,6 +93,7 @@ fn selected_container_detail() -> DockerContainerDetail {
             health: Some("healthy".into()),
             ports: Vec::new(),
             networks: vec!["bridge".into()],
+            empty_networks_known: false,
             labels: Vec::new(),
         },
         path: Some(format!("/srv/{}", "long-runtime-path-segment/".repeat(80))),
@@ -181,59 +183,7 @@ fn selected_container_detail_shares_the_viewport_and_closes_cleanly(cx: &mut Tes
             assert_inside(detail, close, "detail close control");
             assert_disjoint(table_frame, detail, "table and detail panes");
 
-            let metrics_cancellation = Arc::new(AtomicBool::new(false));
-            view.update(visual, |view, cx| {
-                view.stats_loading = true;
-                view.stats_cancellation = Some(metrics_cancellation.clone());
-                cx.notify();
-            });
-            click(visual, "container-detail-close");
-            assert!(
-                visual.debug_bounds("container-detail-panel").is_none(),
-                "closing details must remove the detail panel at {width}x{height} in {mode:?}"
-            );
-            assert!(visual.debug_bounds("container-detail-scroll").is_none());
-            assert!(visual.debug_bounds("container-detail-close").is_none());
-            assert!(
-                metrics_cancellation.load(Ordering::Relaxed),
-                "closing details must cancel an in-flight metrics request"
-            );
-            let (selected_detail, stats_loading, retained_rows) = visual.update(|_, app| {
-                let view = view.read(app);
-                (
-                    view.selected_detail.is_some(),
-                    view.stats_loading,
-                    view.containers
-                        .as_ref()
-                        .expect("closing details must retain the resource page")
-                        .items
-                        .len(),
-                )
-            });
-            assert!(!selected_detail, "closing details must clear the selection");
-            assert!(
-                !stats_loading,
-                "closing details must clear the metrics loading state"
-            );
-            assert_eq!(retained_rows, 40, "closing details must not clear the list");
-
-            let content = bounds(visual, "container-content");
-            let panel = bounds(visual, "container-resource-panel");
-            let table_frame = bounds(visual, "container-resource-table-frame");
-            assert_inside(content, panel, "resource panel after closing details");
-            assert_inside(
-                panel,
-                table_frame,
-                "full-height table frame after closing details",
-            );
-            assert!(
-                panel.bottom() >= content.bottom() - px(20.0),
-                "resource panel should return to the content bottom: content={content:?}, panel={panel:?}"
-            );
-            assert!(
-                table_frame.bottom() >= panel.bottom() - px(32.0),
-                "table should refill the panel after closing details: panel={panel:?}, table={table_frame:?}"
-            );
+            verify_detail_close(visual, &view, width, height, mode);
         }
     }
 }
@@ -270,5 +220,67 @@ fn details_have_room_below_a_single_container_result(cx: &mut TestAppContext) {
     assert!(
         table.bottom() < detail.top() && detail.size.height >= px(112.0),
         "{detail:?}"
+    );
+}
+
+fn verify_detail_close(
+    visual: &mut VisualTestContext,
+    view: &gpui_kit::Entity<ContainerView>,
+    width: f32,
+    height: f32,
+    mode: operlith_ui::Mode,
+) {
+    let metrics_cancellation = Arc::new(AtomicBool::new(false));
+    view.update(visual, |view, cx| {
+        view.stats_loading = true;
+        view.stats_cancellation = Some(metrics_cancellation.clone());
+        cx.notify();
+    });
+    click(visual, "container-detail-close");
+    assert!(
+        visual.debug_bounds("container-detail-panel").is_none(),
+        "closing details must remove the detail panel at {width}x{height} in {mode:?}"
+    );
+    assert!(visual.debug_bounds("container-detail-scroll").is_none());
+    assert!(visual.debug_bounds("container-detail-close").is_none());
+    assert!(
+        metrics_cancellation.load(Ordering::Relaxed),
+        "closing details must cancel an in-flight metrics request"
+    );
+    let (selected_detail, stats_loading, retained_rows) = visual.update(|_, app| {
+        let view = view.read(app);
+        (
+            view.selected_detail.is_some(),
+            view.stats_loading,
+            view.containers
+                .as_ref()
+                .expect("closing details must retain the resource page")
+                .items
+                .len(),
+        )
+    });
+    assert!(!selected_detail, "closing details must clear the selection");
+    assert!(
+        !stats_loading,
+        "closing details must clear the metrics loading state"
+    );
+    assert_eq!(retained_rows, 40, "closing details must not clear the list");
+
+    let content = bounds(visual, "container-content");
+    let panel = bounds(visual, "container-resource-panel");
+    let table_frame = bounds(visual, "container-resource-table-frame");
+    assert_inside(content, panel, "resource panel after closing details");
+    assert_inside(
+        panel,
+        table_frame,
+        "full-height table frame after closing details",
+    );
+    assert!(
+        panel.bottom() >= content.bottom() - px(20.0),
+        "resource panel should return to the content bottom: content={content:?}, panel={panel:?}"
+    );
+    assert!(
+        table_frame.bottom() >= panel.bottom() - px(32.0),
+        "table should refill the panel after closing details: panel={panel:?}, table={table_frame:?}"
     );
 }

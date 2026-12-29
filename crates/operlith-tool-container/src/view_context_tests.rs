@@ -407,3 +407,44 @@ fn changing_endpoint_then_switching_section_restores_search_inputs(cx: &mut Test
         assert!(view.logs_search.is_empty());
     });
 }
+
+#[gpui_kit::test]
+fn network_sort_reloads_the_requested_order_and_clears_it_on_other_columns(
+    cx: &mut TestAppContext,
+) {
+    use operlith_domain::entities::ContainerNetworkSort;
+    let h = setup(cx);
+    click(h.visual, "container-resource-containers");
+    h.view.update(h.visual, |view, cx| {
+        view.toggle_resource_sort("container", "networks", cx)
+    });
+    h.visual.run_until_parked();
+    h.view.update(h.visual, |view, cx| {
+        view.toggle_resource_sort("container", "networks", cx)
+    });
+    h.visual.run_until_parked();
+    assert_eq!(
+        *h.driver.network_sorts.lock().expect("网络排序锁"),
+        [
+            ContainerNetworkSort::Ascending,
+            ContainerNetworkSort::Descending
+        ]
+    );
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        let page = view.containers.as_ref().expect("网络排序结果");
+        assert_eq!(page.items[0].id, "zebra");
+    });
+    h.view.update(h.visual, |view, cx| {
+        view.toggle_resource_sort("container", "name", cx)
+    });
+    h.visual.run_until_parked();
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.container_network_sort().is_none());
+        assert_eq!(
+            view.containers.as_ref().expect("普通列表").items[0].id,
+            "context-container"
+        );
+    });
+}

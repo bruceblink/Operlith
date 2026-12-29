@@ -11,11 +11,11 @@ use gpui_kit::{
 };
 use operlith_app::{ContainerRegistryService, ContainerService};
 use operlith_domain::entities::{
-    ContainerEndpointProfile, ContainerListQuery, ContainerLogQuery, ContainerPage,
-    ContainerRegistryCredential, ContainerRegistryProfile, ContainerRegistryRepository,
-    ContainerRegistryTag, DockerConnectionInfo, DockerContainerDetail, DockerContainerLogs,
-    DockerContainerStats, DockerContainerSummary, DockerEngineVersion, DockerOverview,
-    DockerResourceCounts,
+    ContainerEndpointProfile, ContainerListQuery, ContainerLogQuery, ContainerNetworkSort,
+    ContainerPage, ContainerRegistryCredential, ContainerRegistryProfile,
+    ContainerRegistryRepository, ContainerRegistryTag, DockerConnectionInfo, DockerContainerDetail,
+    DockerContainerLogs, DockerContainerStats, DockerContainerSummary, DockerEngineVersion,
+    DockerOverview, DockerResourceCounts,
 };
 use operlith_domain::error::{DomainError, Result};
 use operlith_domain::traits::{
@@ -28,6 +28,7 @@ use super::super::ContainerView;
 pub(super) enum Operation {
     Overview,
     List,
+    NetworkSort,
     Detail,
     Logs,
     Stats,
@@ -40,6 +41,7 @@ type PendingResult = (async_channel::Receiver<()>, bool);
 #[derive(Default)]
 pub(super) struct ControlledDriver {
     pub calls: Mutex<Vec<Operation>>,
+    pub network_sorts: Mutex<Vec<ContainerNetworkSort>>,
     pending: Mutex<HashMap<Operation, PendingResult>>,
 }
 
@@ -80,6 +82,7 @@ pub(super) fn detail(id: &str) -> DockerContainerDetail {
             health: None,
             ports: Vec::new(),
             networks: Vec::new(),
+            empty_networks_known: false,
             labels: Vec::new(),
         },
         path: None,
@@ -146,6 +149,35 @@ impl ContainerDriver for ControlledDriver {
             page: query.page,
             page_size: query.page_size,
             total: 1,
+            has_more: false,
+        })
+    }
+
+    async fn list_containers_by_networks(
+        &self,
+        _profile: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+        sort: ContainerNetworkSort,
+    ) -> Result<ContainerPage<DockerContainerSummary>> {
+        self.complete(Operation::NetworkSort).await?;
+        self.network_sorts.lock().expect("网络排序锁").push(sort);
+        let ids = match sort {
+            ContainerNetworkSort::Ascending => ["alpha", "zebra"],
+            ContainerNetworkSort::Descending => ["zebra", "alpha"],
+        };
+        let items = ids
+            .into_iter()
+            .map(|name| {
+                let mut item = detail(name).summary;
+                item.networks = vec![name.into()];
+                item
+            })
+            .collect();
+        Ok(ContainerPage {
+            items,
+            page: query.page,
+            page_size: query.page_size,
+            total: 2,
             has_more: false,
         })
     }

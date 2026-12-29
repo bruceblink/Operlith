@@ -34,6 +34,7 @@ fn test_detail() -> DockerContainerDetail {
             health: None,
             ports: Vec::new(),
             networks: Vec::new(),
+            empty_networks_known: false,
             labels: Vec::new(),
         },
         path: Some("/bin/sh".into()),

@@ -6,11 +6,11 @@ use async_trait::async_trait;
 
 use crate::entities::{
     ContainerEndpointProfile, ContainerImageOperationRequest, ContainerImageOperationResult,
-    ContainerListQuery, ContainerLogQuery, ContainerPage, ContainerRegistryCredential,
-    DockerConnectionInfo, DockerContainerDetail, DockerContainerLogLine, DockerContainerLogs,
-    DockerContainerStats, DockerContainerSummary, DockerImageDetail, DockerImageSummary,
-    DockerNetworkDetail, DockerNetworkSummary, DockerOverview, DockerVolumeDetail,
-    DockerVolumeSummary,
+    ContainerListQuery, ContainerLogQuery, ContainerNetworkSort, ContainerPage,
+    ContainerRegistryCredential, DockerConnectionInfo, DockerContainerDetail,
+    DockerContainerLogLine, DockerContainerLogs, DockerContainerStats, DockerContainerSummary,
+    DockerImageDetail, DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary,
+    DockerOverview, DockerVolumeDetail, DockerVolumeSummary,
 };
 use crate::error::Result;
 
@@ -54,6 +54,20 @@ pub trait ContainerDriver: Send + Sync {
         Err(crate::error::DomainError::NotImplemented(
             "container_list_containers".into(),
         ))
+    }
+
+    async fn list_containers_by_networks(
+        &self,
+        _profile: &ContainerEndpointProfile,
+        _query: &ContainerListQuery,
+        _sort: ContainerNetworkSort,
+    ) -> Result<ContainerPage<DockerContainerSummary>> {
+        Err(crate::error::ContainerError::new(
+            crate::error::ContainerErrorCategory::Unsupported,
+            "容器网络排序",
+            "当前容器驱动不支持按网络排序",
+        )
+        .into())
     }
 
     async fn get_container(

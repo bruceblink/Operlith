@@ -233,6 +233,7 @@ fn resource_list_fills_remaining_height_and_scrolls_long_tables(cx: &mut TestApp
                     health: Some("healthy".into()),
                     ports: Vec::new(),
                     networks: vec!["bridge".into()],
+                    empty_networks_known: false,
                     labels: Vec::new(),
                 })
                 .collect(),
@@ -289,61 +290,7 @@ fn resource_sections_render_consistent_pulse_tables(cx: &mut TestAppContext) {
     });
     let view = view_entity.expect("容器管理视图应初始化");
     view.update(visual_cx, |view, cx| {
-        view.loading = false;
-        view.containers = Some(single_item_page(DockerContainerSummary {
-            id: "container-123".into(),
-            names: vec!["/api".into()],
-            image: Some("example/api:latest".into()),
-            image_id: None,
-            command: None,
-            created: None,
-            state: Some("running".into()),
-            status: Some("Up 2 hours (healthy)".into()),
-            health: Some("healthy".into()),
-            ports: vec![DockerContainerPort {
-                ip: Some("0.0.0.0".into()),
-                private_port: Some(8080),
-                public_port: Some(8080),
-                protocol: Some("tcp".into()),
-            }],
-            networks: vec!["bridge".into()],
-            labels: Vec::new(),
-        }));
-        view.images = Some(single_item_page(DockerImageSummary {
-            id: "img1234567890".into(),
-            repository_tags: vec!["example/api:latest".into()],
-            repository_digests: Vec::new(),
-            created: None,
-            size_bytes: Some(1024),
-            shared_size_bytes: None,
-            containers: Some(1),
-            architecture: Some("amd64".into()),
-            operating_system: Some("linux".into()),
-            labels: Vec::new(),
-        }));
-        view.networks = Some(single_item_page(DockerNetworkSummary {
-            id: "network-123".into(),
-            name: Some("bridge".into()),
-            driver: Some("bridge".into()),
-            scope: Some("local".into()),
-            internal: Some(false),
-            attachable: Some(true),
-            ingress: Some(false),
-            labels: Vec::new(),
-            container_count: 1,
-            subnets: Vec::new(),
-        }));
-        view.volumes = Some(single_item_page(DockerVolumeSummary {
-            name: "app-data".into(),
-            driver: Some("local".into()),
-            mountpoint: Some("/var/lib/docker/volumes/app-data/_data".into()),
-            scope: Some("local".into()),
-            labels: Vec::new(),
-            container_count: 1,
-            usage_size_bytes: Some(4096),
-            usage_reference_count: Some(1),
-        }));
-        view.section = ContainerSection::Containers;
+        populate_resource_tables(view);
         cx.notify();
     });
 
@@ -423,4 +370,63 @@ fn resource_sections_render_consistent_pulse_tables(cx: &mut TestAppContext) {
                 .unwrap_or_else(|| panic!("{selector} 排序列头应可见且可操作"));
         }
     }
+}
+
+fn populate_resource_tables(view: &mut ContainerView) {
+    view.loading = false;
+    view.containers = Some(single_item_page(DockerContainerSummary {
+        id: "container-123".into(),
+        names: vec!["/api".into()],
+        image: Some("example/api:latest".into()),
+        image_id: None,
+        command: None,
+        created: None,
+        state: Some("running".into()),
+        status: Some("Up 2 hours (healthy)".into()),
+        health: Some("healthy".into()),
+        ports: vec![DockerContainerPort {
+            ip: Some("0.0.0.0".into()),
+            private_port: Some(8080),
+            public_port: Some(8080),
+            protocol: Some("tcp".into()),
+        }],
+        networks: vec!["bridge".into()],
+        empty_networks_known: false,
+        labels: Vec::new(),
+    }));
+    view.images = Some(single_item_page(DockerImageSummary {
+        id: "img1234567890".into(),
+        repository_tags: vec!["example/api:latest".into()],
+        repository_digests: Vec::new(),
+        created: None,
+        size_bytes: Some(1024),
+        shared_size_bytes: None,
+        containers: Some(1),
+        architecture: Some("amd64".into()),
+        operating_system: Some("linux".into()),
+        labels: Vec::new(),
+    }));
+    view.networks = Some(single_item_page(DockerNetworkSummary {
+        id: "network-123".into(),
+        name: Some("bridge".into()),
+        driver: Some("bridge".into()),
+        scope: Some("local".into()),
+        internal: Some(false),
+        attachable: Some(true),
+        ingress: Some(false),
+        labels: Vec::new(),
+        container_count: 1,
+        subnets: Vec::new(),
+    }));
+    view.volumes = Some(single_item_page(DockerVolumeSummary {
+        name: "app-data".into(),
+        driver: Some("local".into()),
+        mountpoint: Some("/var/lib/docker/volumes/app-data/_data".into()),
+        scope: Some("local".into()),
+        labels: Vec::new(),
+        container_count: 1,
+        usage_size_bytes: Some(4096),
+        usage_reference_count: Some(1),
+    }));
+    view.section = ContainerSection::Containers;
 }

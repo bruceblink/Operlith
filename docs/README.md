@@ -25,4 +25,6 @@
 
 [容器 C0 证据记录](testing/2026-12-29-container-c0/03-evidence.md)包含源码审计、验证摘要、原生截图和复现实验。后续开发进度见主线计划。
 
+[容器工作台分阶段验收记录](testing/2026-12-29-container-workbench/01-acceptance.md)记录 C1 至 C7 的验收范围、结果和回退边界。
+
 [版本变更记录](../CHANGELOG.md)记录已交付版本的用户可见变化。

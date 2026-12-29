@@ -28,6 +28,7 @@ fn test_container_detail() -> DockerContainerDetail {
             health: Some("healthy".into()),
             ports: Vec::new(),
             networks: Vec::new(),
+            empty_networks_known: false,
             labels: Vec::new(),
         },
         path: Some("/bin/sh".into()),
@@ -54,6 +55,21 @@ fn container_detail_text_exposes_state_and_health_without_raw_unknowns() {
     let mut without_health = detail;
     without_health.summary.health = None;
     assert!(container_detail_text(&without_health).contains("健康检查：未配置健康检查"));
+}
+
+#[test]
+fn container_network_text_distinguishes_names_empty_and_unknown() {
+    let mut detail = test_container_detail();
+    assert!(container_detail_text(&detail).contains("网络：未知"));
+    detail.summary.empty_networks_known = true;
+    assert!(container_detail_text(&detail).contains("网络：无网络"));
+    detail.summary.networks = vec!["application_default".into(), "another-network".into()];
+    let text = container_detail_text(&detail);
+    assert!(text.contains("网络：2 个\napplication_default\nanother-network"));
+    assert_eq!(
+        super::container_network_label(&detail.summary),
+        "application_default, another-network"
+    );
 }
 
 #[gpui_kit::test]

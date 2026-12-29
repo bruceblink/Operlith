@@ -126,8 +126,7 @@ impl ContainerView {
                             .unwrap_or("未知状态")
                             .to_owned();
                         let ports = format_container_ports(&item.ports);
-                        let networks =
-                            format_resource_values(item.networks.iter().map(String::as_str));
+                        let networks = container_network_label(item);
                         ResourceTableRow {
                             id: item.id.clone(),
                             cells: vec![
@@ -142,9 +141,7 @@ impl ContainerView {
                                 ResourceSortValue::text(item.image.as_deref()),
                                 ResourceSortValue::text(Some(&status)),
                                 ResourceSortValue::text(Some(&ports)),
-                                ResourceSortValue::text(
-                                    (!item.networks.is_empty()).then_some(networks.as_str()),
-                                ),
+                                container_network_sort_value(item),
                             ],
                         }
                     })

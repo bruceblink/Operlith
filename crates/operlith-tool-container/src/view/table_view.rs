@@ -11,7 +11,11 @@ impl ContainerView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let sort = self.resource_sorts.get(kind).copied();
-        let rows = sort_resource_rows(rows, columns, sort);
+        let rows = if kind == "container" && self.container_network_sort().is_some() {
+            rows
+        } else {
+            sort_resource_rows(rows, columns, sort)
+        };
         let resource_count = rows.len();
         let kind_label = match kind {
             "container" => "容器",
@@ -55,8 +59,6 @@ impl ContainerView {
                     ))
                 },
             );
-            // Keep one bounded viewport for both axes so the table contributes its
-            // real row height while retaining horizontal access to every column.
             v_flex()
                 .id("container-resource-table-frame")
                 .debug_selector(|| "container-resource-table-frame".into())

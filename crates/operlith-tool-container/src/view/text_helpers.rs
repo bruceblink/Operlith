@@ -8,6 +8,24 @@ pub(super) fn container_display_name(summary: &DockerContainerSummary) -> Option
         .filter(|name| !name.is_empty())
 }
 
+pub(super) fn container_network_label(summary: &DockerContainerSummary) -> String {
+    if !summary.networks_are_known() {
+        "未知".into()
+    } else if summary.networks.is_empty() {
+        "无网络".into()
+    } else {
+        summary.networks.join(", ")
+    }
+}
+
+pub(super) fn container_network_sort_value(summary: &DockerContainerSummary) -> ResourceSortValue {
+    if summary.networks_are_known() {
+        ResourceSortValue::Text(summary.networks.join(", ").to_lowercase())
+    } else {
+        ResourceSortValue::Missing
+    }
+}
+
 pub(super) fn container_detail_text(detail: &DockerContainerDetail) -> String {
     let summary = &detail.summary;
     let identity = container_display_name(summary).map_or_else(
@@ -15,7 +33,7 @@ pub(super) fn container_detail_text(detail: &DockerContainerDetail) -> String {
         |name| format!("名称：{name}\n容器 ID：{}", summary.id),
     );
     format!(
-        "{identity}\n状态：{}\n状态说明：{}\n健康检查：{}\n创建时间：{}\n路径：{}\n环境变量：{} 个\n挂载：{} 个\n网络：{} 个",
+        "{identity}\n状态：{}\n状态说明：{}\n健康检查：{}\n创建时间：{}\n路径：{}\n环境变量：{} 个\n挂载：{} 个\n网络：{}",
         container_state_label(summary.state.as_deref()),
         summary.status.as_deref().unwrap_or("未知"),
         container_health_label(summary.health.as_deref()),
@@ -23,7 +41,15 @@ pub(super) fn container_detail_text(detail: &DockerContainerDetail) -> String {
         detail.path.as_deref().unwrap_or("未知"),
         detail.env_keys.len(),
         detail.mounts.len(),
-        detail.networks.len()
+        if summary.networks.is_empty() {
+            container_network_label(summary)
+        } else {
+            format!(
+                "{} 个\n{}",
+                summary.networks.len(),
+                summary.networks.join("\n")
+            )
+        }
     )
 }
 

@@ -71,7 +71,7 @@ pub use connection::{
 pub use container::{
     ContainerEndpointId, ContainerEndpointProfile, ContainerImageOperationKind,
     ContainerImageOperationPreview, ContainerImageOperationRequest, ContainerImageOperationResult,
-    ContainerListQuery, ContainerLogQuery, ContainerPage, ContainerPlatform,
+    ContainerListQuery, ContainerLogQuery, ContainerNetworkSort, ContainerPage, ContainerPlatform,
     DEFAULT_CONTAINER_LOG_TAIL, DEFAULT_CONTAINER_PAGE_SIZE, DockerConnectionInfo,
     DockerContainerDetail, DockerContainerLogLine, DockerContainerLogs, DockerContainerPort,
     DockerContainerStats, DockerContainerSummary, DockerEngineVersion, DockerImageDetail,

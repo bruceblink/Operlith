@@ -23,10 +23,14 @@ impl ContainerView {
         let profile = self.profile.clone();
         let section = self.section;
         let query = self.resource_query();
+        let network_sort = (section == ContainerSection::Containers)
+            .then(|| self.container_network_sort())
+            .flatten();
         let key = ResourceSnapshotKey {
             profile: profile.clone(),
             section,
             query: query.clone(),
+            network_sort,
         };
         if self.snapshot_key.as_ref() != Some(&key) {
             self.clear_resource_data();
@@ -47,7 +51,15 @@ impl ContainerView {
                     LoadResult::Overview(Box::new(service.overview(&profile).await))
                 }
                 ContainerSection::Containers => {
-                    LoadResult::Containers(service.list_containers(&profile, &query).await)
+                    let result = match network_sort {
+                        Some(sort) => {
+                            service
+                                .list_containers_by_networks(&profile, &query, sort)
+                                .await
+                        }
+                        None => service.list_containers(&profile, &query).await,
+                    };
+                    LoadResult::Containers(result)
                 }
                 ContainerSection::Images => {
                     LoadResult::Images(service.list_images(&profile, &query).await)
@@ -244,8 +256,24 @@ impl ContainerView {
         column: &'static str,
         cx: &mut Context<Self>,
     ) {
+        let previous_network_sort = self.container_network_sort();
         let next = next_resource_sort_state(self.resource_sorts.get(kind).copied(), column);
         self.resource_sorts.insert(kind, next);
+        if self.section == ContainerSection::Containers
+            && kind == "container"
+            && previous_network_sort != self.container_network_sort()
+        {
+            self.refresh(cx);
+        }
         cx.notify();
+    }
+
+    pub(super) fn container_network_sort(&self) -> Option<ContainerNetworkSort> {
+        let sort = self.resource_sorts.get("container")?;
+        (sort.column == "networks").then_some(if sort.ascending {
+            ContainerNetworkSort::Ascending
+        } else {
+            ContainerNetworkSort::Descending
+        })
     }
 }

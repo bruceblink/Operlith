@@ -25,13 +25,13 @@ use operlith_app::{ContainerRegistryService, ContainerService};
 use operlith_domain::{
     entities::{
         ContainerEndpointProfile, ContainerImageOperationKind, ContainerImageOperationRequest,
-        ContainerListQuery, ContainerLogQuery, ContainerPage, ContainerPlatform,
-        ContainerRegistryProfile, ContainerRegistryRepository, ContainerRegistryTag,
-        DockerConnectionInfo, DockerContainerDetail, DockerContainerLogLine, DockerContainerLogs,
-        DockerContainerPort, DockerContainerStats, DockerContainerSummary, DockerImageDetail,
-        DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary, DockerOverview,
-        DockerVolumeDetail, DockerVolumeSummary, MAX_CONTAINER_LOG_BYTES, MAX_CONTAINER_LOG_LINES,
-        MAX_CONTAINER_QUERY_BYTES,
+        ContainerListQuery, ContainerLogQuery, ContainerNetworkSort, ContainerPage,
+        ContainerPlatform, ContainerRegistryProfile, ContainerRegistryRepository,
+        ContainerRegistryTag, DockerConnectionInfo, DockerContainerDetail, DockerContainerLogLine,
+        DockerContainerLogs, DockerContainerPort, DockerContainerStats, DockerContainerSummary,
+        DockerImageDetail, DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary,
+        DockerOverview, DockerVolumeDetail, DockerVolumeSummary, MAX_CONTAINER_LOG_BYTES,
+        MAX_CONTAINER_LOG_LINES, MAX_CONTAINER_QUERY_BYTES,
     },
     error::Result,
     traits::{ContainerLogSink, ContainerLogSinkResult},
@@ -285,6 +285,7 @@ struct ResourceSnapshotKey {
     profile: ContainerEndpointProfile,
     section: ContainerSection,
     query: ContainerListQuery,
+    network_sort: Option<ContainerNetworkSort>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
