@@ -27,6 +27,8 @@ mod rebase_plan_render_test;
 mod render_toolbar_test;
 #[path = "sidebar_ref_render_test.rs"]
 mod sidebar_ref_render_test;
+#[path = "workspace_row_render_test.rs"]
+mod workspace_row_render_test;
 struct MockGit;
 #[async_trait]
 impl GitDriver for MockGit {
