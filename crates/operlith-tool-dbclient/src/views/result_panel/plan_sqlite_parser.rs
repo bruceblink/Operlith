@@ -6,7 +6,7 @@ use std::sync::Arc;
 use operlith_domain::entities::{QueryResult, Row, Value};
 
 use super::{
-    MAX_PLAN_ROWS, MAX_PLAN_TEXT_CHARS, PlanSource, PlanTree, bounded_text, push_plan_row,
+    MAX_PLAN_ROWS, MAX_PLAN_TEXT_CHARS, PlanKind, PlanSource, PlanTree, bounded_text, push_plan_row,
 };
 
 const MAX_TOTAL_TEXT_CHARS: usize = 1_000_000;
@@ -59,6 +59,7 @@ pub(super) fn parse_sqlite_plan(result: &QueryResult) -> Option<PlanTree> {
     }
     Some(PlanTree {
         source: PlanSource::Sqlite,
+        kind: PlanKind::Estimated,
         rows: Arc::new(rows),
         truncated,
     })
@@ -67,7 +68,7 @@ pub(super) fn parse_sqlite_plan(result: &QueryResult) -> Option<PlanTree> {
 fn read_nodes(result: &QueryResult) -> Option<(Vec<Node>, bool)> {
     let mut nodes = Vec::new();
     let mut text_budget = MAX_TOTAL_TEXT_CHARS;
-    let mut truncated = result.truncated;
+    let mut truncated = false;
     for row in &result.rows {
         if nodes.len() == MAX_PLAN_ROWS || text_budget == 0 {
             truncated = true;
@@ -97,15 +98,14 @@ fn read_node(row: &Row, text_budget: usize) -> Option<(Node, bool, usize)> {
     }
     let limit = MAX_PLAN_TEXT_CHARS.min(text_budget);
     let used = detail.chars().take(limit).count();
-    let clipped = detail.chars().nth(limit).is_some();
+    let mut clipped = false;
     let detail = if limit == MAX_PLAN_TEXT_CHARS {
-        bounded_text(detail)
+        bounded_text(detail, &mut clipped)
+    } else if let Some((end, _)) = detail.char_indices().nth(limit) {
+        clipped = true;
+        format!("{}…", &detail[..end])
     } else {
-        let mut text: String = detail.chars().take(limit).collect();
-        if clipped {
-            text.push('…');
-        }
-        text
+        detail.clone()
     };
     Some((
         Node {

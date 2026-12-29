@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use operlith_domain::entities::{QueryResult, Row, Value};
 
-use super::{PlanRow, PlanSource, PlanTree};
+use super::{PlanKind, PlanRow, PlanSource, PlanTree};
 
 #[path = "plan_json_parser.rs"]
 mod json_parser;
@@ -50,7 +50,8 @@ fn parse_mysql_plan(result: &QueryResult) -> Option<PlanTree> {
             truncated = true;
             break;
         }
-        let Some(id) = value_string(row, id_column).and_then(|value| value.parse::<u64>().ok())
+        let Some(id) = value_string(row, id_column, &mut truncated)
+            .and_then(|value| value.parse::<u64>().ok())
         else {
             continue;
         };
@@ -67,7 +68,7 @@ fn parse_mysql_plan(result: &QueryResult) -> Option<PlanTree> {
             .unwrap_or(0);
         let mut label_parts = Vec::new();
         for index in [select_type, table, access_type].into_iter().flatten() {
-            if let Some(value) = value_string(row, index) {
+            if let Some(value) = value_string(row, index, &mut truncated) {
                 label_parts.push(value);
             }
         }
@@ -79,7 +80,7 @@ fn parse_mysql_plan(result: &QueryResult) -> Option<PlanTree> {
         let mut details = vec![format!("id={id}")];
         for (name, index) in detail_columns {
             if let Some(index) = index
-                && let Some(value) = value_string(row, index)
+                && let Some(value) = value_string(row, index, &mut truncated)
             {
                 details.push(format!("{name}={value}"));
             }
@@ -96,6 +97,7 @@ fn parse_mysql_plan(result: &QueryResult) -> Option<PlanTree> {
     }
     (!rows.is_empty()).then(|| PlanTree {
         source: PlanSource::Mysql,
+        kind: PlanKind::Estimated,
         rows: Arc::new(rows),
         truncated,
     })
@@ -110,8 +112,9 @@ fn parse_postgres_plan(result: &QueryResult) -> Option<PlanTree> {
     let mut stack: Vec<(usize, usize)> = Vec::new();
     let mut node_count = 0usize;
     let mut truncated = false;
+    let mut kind = PlanKind::Estimated;
     'result_rows: for row in &result.rows {
-        let Some(value) = value_string(row, plan_column) else {
+        let Some(value) = value_string(row, plan_column, &mut truncated) else {
             continue;
         };
         for line in value.lines() {
@@ -126,6 +129,9 @@ fn parse_postgres_plan(result: &QueryResult) -> Option<PlanTree> {
             }
             if is_plan_detail(trimmed) {
                 let (label, detail) = split_plan_detail(trimmed);
+                if label.eq_ignore_ascii_case("Execution Time") {
+                    kind = PlanKind::Analyzed;
+                }
                 let parent = stack.last().map(|(_, index)| *index);
                 let depth = stack
                     .last()
@@ -137,6 +143,9 @@ fn parse_postgres_plan(result: &QueryResult) -> Option<PlanTree> {
             }
             if !is_plan_node(trimmed) {
                 continue;
+            }
+            if has_postgres_runtime_stats(trimmed) {
+                kind = PlanKind::Analyzed;
             }
             let leading_spaces = line.len().saturating_sub(line.trim_start().len());
             let has_arrow = trimmed.starts_with("->");
@@ -166,6 +175,7 @@ fn parse_postgres_plan(result: &QueryResult) -> Option<PlanTree> {
     }
     (node_count > 0).then(|| PlanTree {
         source: PlanSource::Postgres,
+        kind,
         rows: Arc::new(rows),
         truncated,
     })
@@ -203,7 +213,7 @@ fn column_index(columns: &[String], wanted: &str) -> Option<usize> {
         .position(|column| column.trim().eq_ignore_ascii_case(wanted))
 }
 
-fn value_string(row: &Row, index: usize) -> Option<String> {
+fn value_string(row: &Row, index: usize, truncated: &mut bool) -> Option<String> {
     let value = row.values.get(index)?;
     let text = match value {
         Value::Null => return None,
@@ -211,22 +221,29 @@ fn value_string(row: &Row, index: usize) -> Option<String> {
         Value::Json(value) => value.to_string(),
         other => other.to_clipboard_string(),
     };
-    (!text.trim().is_empty()).then(|| bounded_text(&text))
+    (!text.trim().is_empty()).then(|| bounded_text(&text, truncated))
 }
 
-fn bounded_text(text: &str) -> String {
-    let mut chars = text.chars();
-    let mut bounded = String::new();
-    for _ in 0..MAX_PLAN_TEXT_CHARS {
-        let Some(ch) = chars.next() else {
-            return bounded;
-        };
-        bounded.push(ch);
+fn has_postgres_runtime_stats(node: &str) -> bool {
+    node.ends_with(" (never executed)")
+        || node
+            .rsplit_once(" (actual ")
+            .and_then(|(_, stats)| stats.strip_suffix(')'))
+            .and_then(|stats| stats.rsplit_once(" loops="))
+            .is_some_and(|(metrics, loops)| {
+                (metrics.starts_with("time=") || metrics.starts_with("rows="))
+                    && loops.parse::<u64>().is_ok()
+            })
+}
+
+fn bounded_text(text: &str, truncated: &mut bool) -> String {
+    if text.len() > MAX_PLAN_TEXT_CHARS
+        && let Some((end, _)) = text.char_indices().nth(MAX_PLAN_TEXT_CHARS)
+    {
+        *truncated = true;
+        return format!("{}…", &text[..end]);
     }
-    if chars.next().is_some() {
-        bounded.push('…');
-    }
-    bounded
+    text.to_owned()
 }
 
 fn is_plan_detail(line: &str) -> bool {
@@ -267,7 +284,7 @@ fn split_plan_detail(line: &str) -> (String, Option<String>) {
             let detail = detail.trim();
             (
                 label.trim().to_string(),
-                (!detail.is_empty()).then(|| bounded_text(detail)),
+                (!detail.is_empty()).then(|| detail.to_owned()),
             )
         },
     )

@@ -13,7 +13,7 @@ use gpui_kit::{
     AnyElement, Context, IntoElement, ParentElement, Point, ScrollHandle, ScrollStrategy,
     SharedString, Styled, UniformListScrollHandle, div, prelude::*, px, uniform_list,
 };
-use operlith_domain::entities::QueryResult;
+use operlith_domain::entities::{DriverKind, QueryResult};
 use operlith_ui::RestrictUniformListToAxisExt as _;
 
 use super::ResultPanel;
@@ -73,6 +73,15 @@ enum PlanSource {
 }
 
 impl PlanSource {
+    fn from_driver(driver: DriverKind) -> Option<Self> {
+        match driver {
+            DriverKind::Mysql => Some(Self::Mysql),
+            DriverKind::Postgres => Some(Self::Postgres),
+            DriverKind::Sqlite => Some(Self::Sqlite),
+            _ => None,
+        }
+    }
+
     fn label(self) -> &'static str {
         match self {
             Self::Mysql => "MySQL",
@@ -82,9 +91,25 @@ impl PlanSource {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PlanKind {
+    Estimated,
+    Analyzed,
+}
+
+impl PlanKind {
+    fn label(self) -> &'static str {
+        match self {
+            Self::Estimated => "估算计划",
+            Self::Analyzed => "实际执行",
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(super) struct PlanTree {
     source: PlanSource,
+    kind: PlanKind,
     rows: Arc<Vec<PlanRow>>,
     truncated: bool,
 }
@@ -139,8 +164,7 @@ pub(super) fn render_plan(
                 muted_bg,
                 accent,
                 cx.theme().danger,
-                Some("当前 EXPLAIN 返回格式暂不支持结构化显示"),
-                false,
+                None,
                 cx,
             ),
         },
@@ -154,8 +178,7 @@ pub(super) fn render_plan(
             muted_bg,
             accent,
             cx.theme().danger,
-            None,
-            tree.is_some(),
+            tree.as_ref(),
             cx,
         ),
     }
@@ -167,17 +190,13 @@ fn render_plan_tree(
     tree: PlanTree,
     cx: &mut Context<ResultPanel>,
 ) -> AnyElement {
-    let title = format!(
-        "结构化执行计划 · {} · {} 个步骤{}",
-        tree.source.label(),
-        tree.rows.iter().filter(|row| !row.is_detail).count(),
-        if tree.truncated {
-            "（已限制显示）"
-        } else {
-            ""
-        }
+    let toolbar = render_plan_toolbar(
+        result,
+        Some(&tree),
+        panel.connection.as_ref().map(|config| config.driver),
+        PlanViewMode::Tree,
+        cx,
     );
-    let toolbar = render_plan_toolbar(title, format_plan_text(result), true, true, cx);
     let scrollbar = cx.theme().scrollbar;
     let visible_indices = Arc::new(visible_plan_indices(&tree.rows, &panel.plan.collapsed));
     let rows = tree.rows.clone();
@@ -263,16 +282,14 @@ fn render_raw_plan(
     muted_bg: gpui_kit::Hsla,
     accent: gpui_kit::Hsla,
     danger: gpui_kit::Hsla,
-    note: Option<&str>,
-    structured_available: bool,
+    tree: Option<&PlanTree>,
     cx: &mut Context<ResultPanel>,
 ) -> AnyElement {
-    let title = note.unwrap_or("原始 EXPLAIN 结果");
     let toolbar = render_plan_toolbar(
-        title.to_string(),
-        format_plan_text(result),
-        structured_available,
-        false,
+        result,
+        tree,
+        panel.connection.as_ref().map(|config| config.driver),
+        PlanViewMode::Raw,
         cx,
     );
     let table = render_table(
@@ -295,13 +312,52 @@ fn render_raw_plan(
         .into_any_element()
 }
 
+fn plan_heading(
+    result: &QueryResult,
+    tree: Option<&PlanTree>,
+    driver: Option<DriverKind>,
+    mode: PlanViewMode,
+) -> (String, String) {
+    let mut title = Vec::new();
+    if let Some(source) = tree
+        .map(|tree| tree.source)
+        .or_else(|| driver.and_then(PlanSource::from_driver))
+    {
+        title.push(source.label().to_owned());
+    }
+    if let Some(tree) = tree {
+        title.push(tree.kind.label().to_owned());
+    }
+    if let Some(tree) = tree.filter(|_| mode == PlanViewMode::Tree) {
+        let nodes = tree.rows.iter().filter(|row| !row.is_detail).count();
+        title.push(format!("{nodes} 个步骤"));
+    } else {
+        title.push("原始 EXPLAIN".into());
+    }
+
+    let mut notices = Vec::new();
+    if result.truncated {
+        notices.push("原文已截断");
+    }
+    if tree.is_some_and(|tree| tree.truncated && mode == PlanViewMode::Tree) {
+        notices.push("计划树已截断");
+    }
+    if tree.is_none() {
+        notices.push("当前格式仅提供原文");
+    }
+    (title.join(" · "), notices.join(" · "))
+}
+
 fn render_plan_toolbar(
-    title: String,
-    copy_text: String,
-    structured_available: bool,
-    show_tree: bool,
+    result: &QueryResult,
+    tree: Option<&PlanTree>,
+    driver: Option<DriverKind>,
+    mode: PlanViewMode,
     cx: &mut Context<ResultPanel>,
 ) -> AnyElement {
+    let (title, notice) = plan_heading(result, tree, driver, mode);
+    let show_tree = mode == PlanViewMode::Tree;
+    let structured_available = tree.is_some();
     let theme = cx.theme();
     let switch = if show_tree {
         operlith_ui::clickable_button("plan-view-raw")
@@ -332,7 +388,7 @@ fn render_plan_toolbar(
             }))
     };
 
-    let copy_text_for_button = copy_text;
+    let copy_text_for_button = format_plan_text(result);
     let switch_selector = SharedString::from(if show_tree {
         "plan-view-raw"
     } else {
@@ -379,6 +435,20 @@ fn render_plan_toolbar(
                 }),
         )
         .child(switch.debug_selector(move || switch_selector.to_string()))
+        .when(!notice.is_empty(), |toolbar| {
+            toolbar.child(
+                div()
+                    .debug_selector(|| "plan-notice".into())
+                    .w_full()
+                    .text_xs()
+                    .text_color(if result.truncated || tree.is_some() {
+                        theme.warning
+                    } else {
+                        theme.muted_foreground
+                    })
+                    .child(notice),
+            )
+        })
         .into_any_element()
 }
 

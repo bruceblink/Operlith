@@ -89,6 +89,7 @@ fn parses_postgres_text_plan_and_details() {
 
     let tree = parse_plan(&plan_result).expect("PostgreSQL plan should parse");
     assert_eq!(tree.source, PlanSource::Postgres);
+    assert_eq!(tree.kind, PlanKind::Estimated);
     assert_eq!(
         tree.rows[0].label,
         "Nested Loop  (cost=0.00..12.50 rows=2 width=8)"
@@ -195,6 +196,7 @@ fn parses_postgres_json_explain_with_execution_summary() {
 
     let tree = parse_plan(&plan_result).expect("PostgreSQL JSON plan should parse");
     assert_eq!(tree.source, PlanSource::Postgres);
+    assert_eq!(tree.kind, PlanKind::Analyzed);
     assert_eq!(tree.rows[0].label, "Nested Loop");
     assert_eq!(tree.rows[1].label, "Seq Scan · orders");
     assert_eq!(tree.rows[1].parent, Some(0));
@@ -208,6 +210,67 @@ fn parses_postgres_json_explain_with_execution_summary() {
     assert_eq!(tree.rows[2].parent, Some(0));
     assert_eq!(tree.rows[3].label, "Execution Time");
     assert_eq!(tree.rows[3].parent, Some(0));
+}
+
+#[test]
+fn postgres_timing_off_still_reports_actual_execution() {
+    let analyzed = result(
+        &["QUERY PLAN"],
+        vec![vec![Value::Text("Result (actual rows=1 loops=1)".into())]],
+    );
+    let analyzed = parse_plan(&analyzed).expect("analyzed plan");
+    assert_eq!(analyzed.kind, PlanKind::Analyzed);
+
+    let estimated = result(
+        &["QUERY PLAN"],
+        vec![
+            vec![Value::Text("Seq Scan on items".into())],
+            vec![Value::Text(
+                "  Filter: (label = '(actual rows=1 loops=1)'::text)".into(),
+            )],
+        ],
+    );
+    let estimated = parse_plan(&estimated).expect("estimated plan without costs");
+    assert_eq!(estimated.kind, PlanKind::Estimated);
+}
+
+#[test]
+fn plan_heading_tracks_original_and_tree_limits_separately() {
+    let mut incomplete = result(
+        &["QUERY PLAN"],
+        vec![vec![Value::Text(format!(
+            "Seq Scan on items (cost=0.00..15.00)\n  Filter: {}",
+            "界".repeat(20_000)
+        ))]],
+    );
+    incomplete.truncated = true;
+    let tree = parse_plan(&incomplete).expect("partial PostgreSQL plan");
+    assert!(tree.truncated);
+    let tree_heading = plan_heading(&incomplete, Some(&tree), None, PlanViewMode::Tree);
+    assert_eq!(tree_heading.0, "PostgreSQL · 估算计划 · 1 个步骤");
+    assert_eq!(tree_heading.1, "原文已截断 · 计划树已截断");
+    let raw_heading = plan_heading(&incomplete, Some(&tree), None, PlanViewMode::Raw);
+    assert_eq!(raw_heading.0, "PostgreSQL · 估算计划 · 原始 EXPLAIN");
+    assert_eq!(raw_heading.1, "原文已截断");
+    let fallback = plan_heading(
+        &incomplete,
+        None,
+        Some(DriverKind::Postgres),
+        PlanViewMode::Raw,
+    );
+    assert_eq!(fallback.0, "PostgreSQL · 原始 EXPLAIN");
+    assert_eq!(fallback.1, "原文已截断 · 当前格式仅提供原文");
+
+    let json = result(
+        &["QUERY PLAN"],
+        vec![vec![Value::Json(serde_json::json!([{"Plan": {
+            "Node Type": "Seq Scan", "Actual Loops": 1, "Filter": "界".repeat(20_000)
+        }}]))]],
+    );
+    let json_tree = parse_plan(&json).expect("bounded PostgreSQL JSON plan");
+    assert_eq!(json_tree.kind, PlanKind::Analyzed);
+    assert!(json_tree.truncated);
+    assert!(format_plan_text(&json).contains(&"界".repeat(20_000)));
 }
 
 #[test]
@@ -375,7 +438,7 @@ fn sqlite_plan_limits_rows_and_text() {
 }
 
 #[test]
-fn sqlite_plan_marks_total_text_budget_and_incomplete_results() {
+fn sqlite_plan_marks_total_tree_text_budget() {
     let detail = "界".repeat(16_384);
     let rows = (1..=100).map(|id| sqlite_node(id, 0, &detail)).collect();
     let tree = parse_plan(&result(&["id", "parent", "notused", "detail"], rows))
@@ -388,7 +451,7 @@ fn sqlite_plan_marks_total_text_budget_and_incomplete_results() {
         vec![sqlite_node(1, 0, "SCAN CONSTANT ROW")],
     );
     incomplete.truncated = true;
-    assert!(parse_plan(&incomplete).expect("partial root").truncated);
+    assert!(!parse_plan(&incomplete).expect("partial root").truncated);
 }
 
 #[test]
@@ -431,7 +494,7 @@ fn sqlite_driver_explain_query_plan_parses_real_compound_query() {
 #[gpui_kit::test]
 fn renders_structured_plan_tree_and_keeps_it_read_only(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
-    let result = Arc::new(result(
+    let mut result = result(
         &["id", "select_type", "table", "type", "rows"],
         vec![vec![
             Value::Int(1),
@@ -440,12 +503,15 @@ fn renders_structured_plan_tree_and_keeps_it_read_only(cx: &mut TestAppContext) 
             Value::Text("ALL".into()),
             Value::Int(10),
         ]],
-    ));
+    );
+    result.truncated = true;
+    let result = Arc::new(result);
     let mut panel_entity = None;
     let (_, cx) = cx.add_window_view(|window, cx| {
         let panel = cx.new(|cx| {
             let mut panel = ResultPanel::new(window, cx);
             panel.set_plan_mode(true);
+            crate::views::result_table::prepare_display_view_for_test(&mut panel, &result, cx);
             panel.state = ResultState::Ok(result);
             panel
         });
@@ -483,13 +549,22 @@ fn renders_structured_plan_tree_and_keeps_it_read_only(cx: &mut TestAppContext) 
         let raw = cx
             .debug_bounds("plan-view-raw")
             .expect("structured plan raw switch should render");
-        for child in [title, copy, raw] {
+        let notice = cx
+            .debug_bounds("plan-notice")
+            .expect("truncated source notice should render");
+        for child in [title, copy, raw, notice] {
             assert!(child.origin.x >= toolbar.origin.x);
             assert!(child.origin.y >= toolbar.origin.y);
             assert!(child.right() <= toolbar.right());
             assert!(child.bottom() <= toolbar.bottom());
         }
     }
+    let raw = cx.debug_bounds("plan-view-raw").expect("原文按钮");
+    cx.simulate_click(raw.center(), gpui_kit::Modifiers::none());
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("plan-view-tree").is_some());
+    assert!(cx.debug_bounds("plan-notice").is_some());
+    assert!(cx.debug_bounds("plan-tree-horizontal-scroll").is_none());
     panel.read_with(cx, |panel, _| {
         assert_eq!(
             panel.insert_block_reason(),

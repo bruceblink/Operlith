@@ -3,7 +3,7 @@ use std::sync::Arc;
 use operlith_domain::entities::{QueryResult, Value};
 use serde_json::Value as JsonValue;
 
-use super::super::{PlanRow, PlanSource, PlanTree};
+use super::super::{PlanKind, PlanRow, PlanSource, PlanTree};
 use super::{MAX_PLAN_ROWS, bounded_text, push_plan_row};
 
 pub(super) fn parse_mysql_json_plan(result: &QueryResult) -> Option<PlanTree> {
@@ -21,6 +21,7 @@ pub(super) fn parse_mysql_json_plan(result: &QueryResult) -> Option<PlanTree> {
     }
     (!rows.is_empty()).then(|| PlanTree {
         source: PlanSource::Mysql,
+        kind: PlanKind::Estimated,
         rows: Arc::new(rows),
         truncated,
     })
@@ -30,6 +31,7 @@ pub(super) fn parse_postgres_json_plan(result: &QueryResult) -> Option<PlanTree>
     let json_column = column_index(&result.columns, "QUERY PLAN")?;
     let mut rows = Vec::new();
     let mut truncated = false;
+    let mut kind = PlanKind::Estimated;
     for row in &result.rows {
         let Some(value) = row.values.get(json_column).and_then(json_value) else {
             continue;
@@ -41,6 +43,14 @@ pub(super) fn parse_postgres_json_plan(result: &QueryResult) -> Option<PlanTree>
         let Some(plan) = root.get("Plan") else {
             continue;
         };
+        // PostgreSQL reports metrics at the root even with TIMING or SUMMARY off.
+        if root.get("Execution Time").is_some_and(JsonValue::is_number)
+            || ["Actual Rows", "Actual Loops", "Actual Total Time"]
+                .into_iter()
+                .any(|key| plan.get(key).is_some_and(JsonValue::is_number))
+        {
+            kind = PlanKind::Analyzed;
+        }
         let Some(root_id) = append_postgres_json_node(plan, None, 0, &mut rows, &mut truncated)
         else {
             continue;
@@ -53,6 +63,7 @@ pub(super) fn parse_postgres_json_plan(result: &QueryResult) -> Option<PlanTree>
     }
     (!rows.is_empty()).then(|| PlanTree {
         source: PlanSource::Postgres,
+        kind,
         rows: Arc::new(rows),
         truncated,
     })
@@ -216,7 +227,14 @@ fn push_json_node(
         *truncated = true;
         return None;
     }
-    Some(push_plan_row(rows, parent, depth, label, detail, false))
+    Some(push_plan_row(
+        rows,
+        parent,
+        depth,
+        bounded_text(&label, truncated),
+        detail.map(|detail| bounded_text(&detail, truncated)),
+        false,
+    ))
 }
 
 fn push_json_detail(
@@ -231,7 +249,14 @@ fn push_json_detail(
         *truncated = true;
         return;
     }
-    push_plan_row(rows, parent, depth, label.to_string(), Some(detail), true);
+    push_plan_row(
+        rows,
+        parent,
+        depth,
+        label.to_string(),
+        Some(bounded_text(&detail, truncated)),
+        true,
+    );
 }
 
 const MYSQL_OPERATION_KEYS: &[&str] = &[
@@ -288,7 +313,7 @@ fn json_object_detail(
             }
         }
     }
-    (!parts.is_empty()).then(|| bounded_text(&parts.join(" · ")))
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 fn postgres_node_label(object: &serde_json::Map<String, JsonValue>) -> String {
@@ -332,7 +357,7 @@ fn postgres_node_detail(object: &serde_json::Map<String, JsonValue>) -> Option<S
                 .map(|value| format!("{key}={value}"))
         })
         .collect::<Vec<_>>();
-    (!parts.is_empty()).then(|| bounded_text(&parts.join(" · ")))
+    (!parts.is_empty()).then(|| parts.join(" · "))
 }
 
 fn json_value(value: &Value) -> Option<JsonValue> {
@@ -351,7 +376,7 @@ fn json_scalar_text(value: &JsonValue) -> Option<String> {
         JsonValue::String(value) => value.clone(),
         JsonValue::Array(_) | JsonValue::Object(_) => serde_json::to_string(value).ok()?,
     };
-    (!text.trim().is_empty()).then(|| bounded_text(&text))
+    (!text.trim().is_empty()).then_some(text)
 }
 
 fn column_index(columns: &[String], wanted: &str) -> Option<usize> {
