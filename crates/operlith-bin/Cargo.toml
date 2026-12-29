@@ -19,6 +19,11 @@ ui-profiling = ["operlith-ui/ui-profiling", "gpui-kit/profiler"]
 name = "operlith"
 path = "src/main.rs"
 
+[[test]]
+name = "macos-app-icon"
+path = "tests/macos_app_icon.rs"
+harness = false
+
 [dependencies]
 operlith-domain = { workspace = true }
 operlith-app = { workspace = true }
@@ -81,6 +86,15 @@ rfd = { workspace = true }
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
 operlith-tool-clipboard = { workspace = true }
 operlith-infra-clipboard = { workspace = true }
+
+# AppKit 的应用图标只在 macOS 启动时设置。
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSResponder", "NSImage"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSBundle", "NSData", "NSString"] }
+
+[target.'cfg(target_os = "macos")'.dev-dependencies]
+objc2-app-kit = { version = "0.3", default-features = false, features = ["NSImageRep", "NSBitmapImageRep", "NSColor", "NSColorSpace", "objc2-core-foundation"] }
 
 # Windows 平台集成：系统托盘（Shell_NotifyIcon）+ 单实例（命名互斥体/事件）
 [target.'cfg(target_os = "windows")'.dependencies]

@@ -4,6 +4,9 @@ use super::*;
 use operlith_ui::SystemSettings;
 
 mod geometry;
+#[cfg(target_os = "macos")]
+#[path = "macos_app_icon.rs"]
+mod macos_app_icon;
 use geometry::{
     MAIN_WINDOW_MIN_HEIGHT, MAIN_WINDOW_MIN_WIDTH, default_window_bounds, restore_window_bounds,
 };
@@ -87,6 +90,8 @@ impl MainWindowOpenGate {
 
 fn begin_main_window_open(cx: &mut App) -> bool {
     if !cx.has_global::<MainWindowOpenGate>() {
+        #[cfg(target_os = "macos")]
+        macos_app_icon::install_if_needed();
         cx.set_global(MainWindowOpenGate::default());
     }
     cx.global_mut::<MainWindowOpenGate>().try_begin()

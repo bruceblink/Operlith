@@ -293,6 +293,20 @@ OPERLITH_UI_TEST_DATA_DIR="$test_dir" cargo run --locked -p operlith-bin --bin o
 
 Release 正式入口忽略此变量。Release 验收须使用已核实隔离的本机测试账号或环境。确认目录和数据归属后再清理本次测试数据。工具中的真实连接操作须另用隔离服务验证。
 
+#### macOS ARM64 图标验收
+
+`cargo dev` 或直接运行裸可执行文件时，应用只设置运行时图标。Finder 中裸文件的图标不会改变。临时应用包缺少图标资源时，运行时设置也不会修复 Finder 图标。请重新打包。正式包已有有效 ICNS 时，应用保留系统加载的包图标。
+
+在仓库根目录执行以下检查。打包检查使用临时目录，不启动应用。
+
+```sh
+cargo test --locked -p operlith-bin --test macos-app-icon
+cargo build --locked -p operlith-bin --bin operlith
+bash scripts/macos/package-acceptance-tests.sh target/debug/operlith
+```
+
+需要检查实际应用包时，使用 `bash scripts/macos/package-acceptance.sh target/debug/operlith <新的目录>`，并将 `<新的目录>` 替换为本次专用的新目录。核对包内资源和签名。原生窗口验收仍须使用隔离的数据目录。确认归属后再清理本次生成的包。
+
 ### 9.4 提交
 
 每个可独立评审的修复或功能使用单独提交。提交前查看近期历史并保持仓库现有风格，例如：
