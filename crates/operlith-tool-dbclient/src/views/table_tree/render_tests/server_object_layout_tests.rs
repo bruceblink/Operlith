@@ -60,8 +60,8 @@ fn server_object_details_stay_inline_without_overlapping_following_rows(cx: &mut
             ServerObjectGroup {
                 name: "users".into(),
                 items: vec![ServerObject {
-                    name: "root@localhost".into(),
-                    detail: None,
+                    name: "fixture@reader@%".into(),
+                    detail: Some("权限受限，仅显示当前账号".into()),
                 }],
             },
         ];
@@ -115,6 +115,12 @@ fn server_object_details_stay_inline_without_overlapping_following_rows(cx: &mut
                 "server-object-label-Item-0-armscii8_general_ci",
                 "server-object-detail-Item-0-armscii8_general_ci",
             ),
+            (
+                "fixture@reader@%",
+                "server-object-row-Item-1-fixture@reader@%",
+                "server-object-label-Item-1-fixture@reader@%",
+                "server-object-detail-Item-1-fixture@reader@%",
+            ),
         ] {
             let row = cx
                 .debug_bounds(row_selector)
@@ -137,7 +143,7 @@ fn server_object_details_stay_inline_without_overlapping_following_rows(cx: &mut
                 "{name} 的名称和说明都必须留在同一行：row={row:?}, label={label:?}, detail={detail:?}"
             );
             assert!(
-                detail.origin.x >= label.right(),
+                detail.origin.x >= label.right() && label.size.width >= detail.size.width,
                 "{name} 的说明不能覆盖名称：label={label:?}, detail={detail:?}"
             );
         }

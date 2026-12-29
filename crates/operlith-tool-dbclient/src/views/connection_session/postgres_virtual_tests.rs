@@ -11,7 +11,9 @@ use operlith_domain::traits::Driver;
 use operlith_infra_postgres::PostgresDriver;
 
 use super::super::{ConnectionListPanel, ConnectionSession};
-use super::virtual_view_test_support::{click, open_compact_tree, verify_session_result, wait_for};
+use super::virtual_view_test_support::{
+    click, open_compact_tree, verify_collation_group, verify_session_result, wait_for,
+};
 use crate::views::query_tab::QueryTab;
 use crate::views::result_panel::ResultState;
 use crate::views::table_tree::render_tests::build_services;
@@ -66,11 +68,7 @@ fn verify_postgres_tree(
             "当前账号未加载"
         );
     });
-    click(
-        visual,
-        "server-object-row-Group-0-collations",
-        "收起排序规则",
-    );
+    verify_collation_group(visual, session);
     wait_for(visual, "显示用户组", |visual| {
         visual
             .debug_bounds("server-object-row-Group-1-users")

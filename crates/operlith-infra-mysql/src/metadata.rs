@@ -72,7 +72,7 @@ pub async fn list_server_objects(pool: &MySqlPool) -> Result<Vec<ServerObjectGro
     .map_err(|e| map_mysql_error(&e))?;
     ensure_metadata_item_limit(collation_rows.len(), "Collation")?;
 
-    let (user_rows, users_limited): (Vec<(String, String)>, bool) = match sqlx::query_as(
+    let user_rows: std::result::Result<Vec<(String, String)>, _> = sqlx::query_as(
         r#"
         SELECT CONVERT(User USING utf8mb4), CONVERT(Host USING utf8mb4)
         FROM mysql.user
@@ -82,26 +82,29 @@ pub async fn list_server_objects(pool: &MySqlPool) -> Result<Vec<ServerObjectGro
     )
     .bind(METADATA_FETCH_LIMIT)
     .fetch_all(pool)
-    .await
-    {
-        Ok(rows) => (rows, false),
+    .await;
+    let users = match user_rows {
+        Ok(rows) => rows
+            .into_iter()
+            .map(|(user, host)| ServerObject {
+                name: format!("{user}@{host}"),
+                detail: None,
+            })
+            .collect::<Vec<_>>(),
         Err(error) if is_mysql_privilege_error(&error) => {
-            // 普通应用账号通常不能读取 mysql.user；至少展示当前登录账号。
-            let rows = sqlx::query_as(
-                r#"
-                SELECT
-                    CONVERT(SUBSTRING_INDEX(CURRENT_USER(), '@', 1) USING utf8mb4),
-                    CONVERT(SUBSTRING_INDEX(CURRENT_USER(), '@', -1) USING utf8mb4)
-                "#,
-            )
-            .fetch_all(pool)
-            .await
-            .map_err(|e| map_mysql_error(&e))?;
-            (rows, true)
+            // 直接保留服务端确认的账号，用户名本身也可以含有 @。
+            let name = sqlx::query_scalar("SELECT CONVERT(CURRENT_USER() USING utf8mb4)")
+                .fetch_one(pool)
+                .await
+                .map_err(|e| map_mysql_error(&e))?;
+            vec![ServerObject {
+                name,
+                detail: Some("权限受限，仅显示当前账号".into()),
+            }]
         }
         Err(error) => return Err(map_mysql_error(&error)),
     };
-    ensure_metadata_item_limit(user_rows.len(), "User")?;
+    ensure_metadata_item_limit(users.len(), "User")?;
 
     let groups = vec![
         ServerObjectGroup {
@@ -116,13 +119,7 @@ pub async fn list_server_objects(pool: &MySqlPool) -> Result<Vec<ServerObjectGro
         },
         ServerObjectGroup {
             name: "users".into(),
-            items: user_rows
-                .into_iter()
-                .map(|(user, host)| ServerObject {
-                    name: format!("{user}@{host}"),
-                    detail: users_limited.then(|| "权限受限，仅显示当前账号".into()),
-                })
-                .collect(),
+            items: users,
         },
     ];
     ensure_metadata_result_limit(&groups, "Server Objects")?;

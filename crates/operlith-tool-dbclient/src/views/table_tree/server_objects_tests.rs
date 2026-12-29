@@ -18,6 +18,10 @@ impl super::TableTreePanel {
             self.server_objects.open_groups.contains("users"),
         )
     }
+
+    pub(in crate::views) fn test_collations_expanded(&self) -> bool {
+        self.server_objects.open_groups.contains("collations")
+    }
 }
 
 #[test]

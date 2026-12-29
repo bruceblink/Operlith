@@ -35,6 +35,28 @@ pub(super) fn click(visual: &mut VisualTestContext, selector: &'static str, stag
     visual.run_until_parked();
 }
 
+pub(super) fn verify_collation_group(
+    visual: &mut VisualTestContext,
+    session: &Entity<ConnectionSession>,
+) {
+    const GROUP: &str = "server-object-row-Group-0-collations";
+    let is_expanded = |visual: &mut VisualTestContext| {
+        session.read_with(visual, |session, cx| {
+            session.tree.read(cx).test_collations_expanded()
+        })
+    };
+    assert!(!is_expanded(visual), "排序规则目录默认收起");
+    assert!(
+        visual
+            .debug_bounds("server-object-row-Group-1-users")
+            .is_some()
+    );
+    click(visual, GROUP, "展开排序规则");
+    assert!(is_expanded(visual));
+    click(visual, GROUP, "收起排序规则");
+    assert!(!is_expanded(visual));
+}
+
 pub(super) fn open_compact_tree(visual: &mut VisualTestContext, compact: bool) {
     if compact {
         click(visual, "open-table-tree", "打开紧凑对象树");

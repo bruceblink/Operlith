@@ -2,10 +2,10 @@
 
 use std::collections::HashSet;
 
-use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable as _, h_flex};
+use gpui_kit::component::{ActiveTheme, Icon, IconName, Sizable as _, h_flex, tooltip::Tooltip};
 use gpui_kit::{
     AnyElement, ClickEvent, Context, InteractiveElement, IntoElement, ParentElement,
-    StatefulInteractiveElement, Styled, div, px,
+    StatefulInteractiveElement, Styled, div, px, relative,
 };
 use operlith_domain::entities::{ServerObjectGroup, contains_case_insensitive};
 use operlith_domain::error::DomainError;
@@ -143,8 +143,12 @@ impl TableTreePanel {
                         let names: HashSet<&str> =
                             groups.iter().map(|group| group.name.as_str()).collect();
                         if !this.server_objects.groups_initialized {
-                            this.server_objects.open_groups =
-                                groups.iter().map(|group| group.name.clone()).collect();
+                            // 排序规则目录可能有几百项，先显示分组，让相邻入口留在视口内。
+                            this.server_objects.open_groups = groups
+                                .iter()
+                                .filter(|group| group.name != "collations")
+                                .map(|group| group.name.clone())
+                                .collect();
                             this.server_objects.groups_initialized = true;
                         } else {
                             this.server_objects
@@ -346,6 +350,7 @@ fn render_object_detail(value: &str, selector: String, color: gpui_kit::Hsla) ->
     div()
         .debug_selector(move || selector.clone())
         .flex_none()
+        .max_w(relative(0.45))
         .text_xs()
         .text_color(color)
         .whitespace_nowrap()
@@ -410,7 +415,10 @@ fn render_row(
             .pr_2()
             .cursor_pointer()
             .hover(move |this| this.bg(muted_bg))
-            .child(Icon::new(chevron).xsmall().text_color(muted_fg))
+            .children(
+                matches!(kind, ExplorerRowKind::Root | ExplorerRowKind::Group)
+                    .then(|| Icon::new(chevron).xsmall().text_color(muted_fg)),
+            )
             .child(Icon::new(icon).xsmall().text_color(muted_fg))
             .child(
                 h_flex()
@@ -458,13 +466,19 @@ fn render_row(
             }));
         }
         ExplorerRowKind::Item => {
-            row = row.on_click(cx.listener(move |_, event: &ClickEvent, window, cx| {
-                if operlith_ui::has_primary_modifier(event)
-                    && operlith_ui::is_primary_modifier_double_click(event)
-                {
-                    operlith_ui::copy_text_with_notification(copy_value.clone(), window, cx);
-                }
-            }));
+            let tooltip = detail.map_or_else(
+                || copy_value.clone(),
+                |detail| format!("{copy_value}\n{detail}"),
+            );
+            row = row
+                .tooltip(move |window, cx| Tooltip::new(tooltip.clone()).build(window, cx))
+                .on_click(cx.listener(move |_, event: &ClickEvent, window, cx| {
+                    if operlith_ui::has_primary_modifier(event)
+                        && operlith_ui::is_primary_modifier_double_click(event)
+                    {
+                        operlith_ui::copy_text_with_notification(copy_value.clone(), window, cx);
+                    }
+                }));
         }
         ExplorerRowKind::VirtualRoot | ExplorerRowKind::VirtualItem => {
             unreachable!("virtual rows use the virtual view renderer");

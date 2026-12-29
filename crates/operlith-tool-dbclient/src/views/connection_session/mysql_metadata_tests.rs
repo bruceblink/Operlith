@@ -13,7 +13,9 @@ use operlith_infra_mysql::MysqlDriver;
 use super::super::{ConnectionListPanel, ConnectionSession};
 use crate::views::table_tree::render_tests::build_services;
 
-use super::virtual_view_test_support::{click, open_compact_tree, verify_session_result, wait_for};
+use super::virtual_view_test_support::{
+    click, open_compact_tree, verify_collation_group, verify_session_result, wait_for,
+};
 
 fn restricted_config() -> ConnectionConfig {
     let host = std::env::var("OPERLITH_TEST_MYSQL_HOST").expect("缺少测试主机");
@@ -56,11 +58,7 @@ fn verify_metadata_tree(
             "对象树未加载实际排序规则"
         );
     });
-    click(
-        visual,
-        "server-object-row-Group-0-collations",
-        "收起排序规则",
-    );
+    verify_collation_group(visual, session);
     wait_for(visual, "显示受限账号说明", |visual| {
         visual
             .debug_bounds("server-object-row-Group-1-users")

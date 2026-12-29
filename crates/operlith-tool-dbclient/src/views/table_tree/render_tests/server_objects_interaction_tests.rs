@@ -362,32 +362,37 @@ fn retrying_a_connection_recovers_the_virtual_view_catalog(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn expanding_server_objects_loads_once_and_reuses_the_result(cx: &mut TestAppContext) {
     let driver = Arc::new(ObjectsDriver::default());
-    driver.reply(Reply::Ready(Ok(groups("current-user"))));
+    let mut objects = groups("current-user");
+    objects.insert(
+        0,
+        ServerObjectGroup {
+            name: "collations".into(),
+            items: vec![ServerObject {
+                name: "utf8mb4_0900_ai_ci".into(),
+                detail: Some("utf8mb4".into()),
+            }],
+        },
+    );
+    driver.reply(Reply::Ready(Ok(objects)));
     let (panel, visual) = open_tree(cx, driver.clone());
     connect(&panel, visual, "first");
     assert_eq!(driver.calls(), 0);
 
     click_row(visual, ROOT);
     assert_eq!(driver.calls(), 1);
-    assert!(
-        visual
-            .debug_bounds("server-object-row-Item-0-current-user")
-            .is_some()
-    );
+    let user = "server-object-row-Item-1-current-user";
+    let collation = "server-object-row-Item-0-utf8mb4_0900_ai_ci";
+    assert!(visual.debug_bounds(user).is_some());
+    assert!(visual.debug_bounds(collation).is_none());
+    click_row(visual, "server-object-row-Group-0-collations");
+    assert!(visual.debug_bounds(collation).is_some());
 
     click_row(visual, ROOT);
-    assert!(
-        visual
-            .debug_bounds("server-object-row-Item-0-current-user")
-            .is_none()
-    );
+    assert!(visual.debug_bounds(user).is_none());
     click_row(visual, ROOT);
     assert_eq!(driver.calls(), 1, "重新展开应使用已加载的结果");
-    assert!(
-        visual
-            .debug_bounds("server-object-row-Item-0-current-user")
-            .is_some()
-    );
+    assert!(visual.debug_bounds(user).is_some());
+    assert!(visual.debug_bounds(collation).is_some());
 }
 
 #[gpui_kit::test]
