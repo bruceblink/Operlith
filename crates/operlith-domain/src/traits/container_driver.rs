@@ -7,10 +7,11 @@ use async_trait::async_trait;
 use crate::entities::{
     ContainerEndpointProfile, ContainerImageOperationRequest, ContainerImageOperationResult,
     ContainerListQuery, ContainerLogQuery, ContainerNetworkSort, ContainerPage,
-    ContainerRegistryCredential, DockerConnectionInfo, DockerContainerDetail,
-    DockerContainerLogLine, DockerContainerLogs, DockerContainerStats, DockerContainerSummary,
-    DockerImageDetail, DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary,
-    DockerOverview, DockerVolumeDetail, DockerVolumeSummary,
+    ContainerPageReport, ContainerRegistryCredential, ContainerResourceSort, ContainerScan,
+    ContainerSortColumn, DockerConnectionInfo, DockerContainerDetail, DockerContainerLogLine,
+    DockerContainerLogs, DockerContainerStats, DockerContainerSummary, DockerImageDetail,
+    DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary, DockerOverview,
+    DockerVolumeDetail, DockerVolumeSummary, ImageSortColumn, NetworkSortColumn, VolumeSortColumn,
 };
 use crate::error::Result;
 
@@ -187,4 +188,82 @@ pub trait ContainerDriver: Send + Sync {
             "container_get_volume".into(),
         ))
     }
+
+    /// 旧驱动可以继续读取列表，但无法报告扫描范围或支持新的全列排序。
+    async fn list_containers_page(
+        &self,
+        profile: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+        sort: Option<ContainerResourceSort<ContainerSortColumn>>,
+    ) -> Result<ContainerPageReport<DockerContainerSummary>> {
+        let page = match sort {
+            None => self.list_containers(profile, query).await?,
+            Some(ContainerResourceSort {
+                column: ContainerSortColumn::Networks,
+                ascending,
+            }) => {
+                let direction = if ascending {
+                    ContainerNetworkSort::Ascending
+                } else {
+                    ContainerNetworkSort::Descending
+                };
+                self.list_containers_by_networks(profile, query, direction)
+                    .await?
+            }
+            Some(_) => return Err(unsupported_resource_sort()),
+        };
+        Ok(unknown_scan(page))
+    }
+
+    async fn list_images_page(
+        &self,
+        profile: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+        sort: Option<ContainerResourceSort<ImageSortColumn>>,
+    ) -> Result<ContainerPageReport<DockerImageSummary>> {
+        if sort.is_some() {
+            return Err(unsupported_resource_sort());
+        }
+        Ok(unknown_scan(self.list_images(profile, query).await?))
+    }
+
+    async fn list_networks_page(
+        &self,
+        profile: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+        sort: Option<ContainerResourceSort<NetworkSortColumn>>,
+    ) -> Result<ContainerPageReport<DockerNetworkSummary>> {
+        if sort.is_some() {
+            return Err(unsupported_resource_sort());
+        }
+        Ok(unknown_scan(self.list_networks(profile, query).await?))
+    }
+
+    async fn list_volumes_page(
+        &self,
+        profile: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+        sort: Option<ContainerResourceSort<VolumeSortColumn>>,
+    ) -> Result<ContainerPageReport<DockerVolumeSummary>> {
+        if sort.is_some() {
+            return Err(unsupported_resource_sort());
+        }
+        Ok(unknown_scan(self.list_volumes(profile, query).await?))
+    }
+}
+
+fn unknown_scan<T>(page: ContainerPage<T>) -> ContainerPageReport<T> {
+    ContainerPageReport {
+        page,
+        scan: ContainerScan::Unknown,
+    }
+}
+
+fn unsupported_resource_sort() -> crate::error::DomainError {
+    crate::error::ContainerError::new(
+        crate::error::ContainerErrorCategory::Unsupported,
+        "容器资源排序",
+        "当前容器驱动不支持该资源列的全量排序",
+    )
+    .into()
 }

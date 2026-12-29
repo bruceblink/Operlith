@@ -2,6 +2,7 @@ pub mod api;
 pub mod clipboard;
 pub mod connection;
 pub mod container;
+pub mod container_paging;
 pub mod container_registry;
 pub mod data_sync;
 pub mod ddl;
@@ -85,6 +86,10 @@ pub use container::{
     MAX_CONTAINER_NETWORKS, MAX_CONTAINER_PAGE_SIZE, MAX_CONTAINER_PORTS,
     MAX_CONTAINER_QUERY_BYTES, MAX_CONTAINER_REPOSITORY_REFERENCES,
     MAX_CONTAINER_RESOURCE_ID_BYTES, MAX_CONTAINER_RESOURCE_ITEMS,
+};
+pub use container_paging::{
+    ContainerPageReport, ContainerResourceSort, ContainerScan, ContainerSortColumn,
+    ImageSortColumn, NetworkSortColumn, VolumeSortColumn,
 };
 pub use container_registry::{
     ContainerRegistryCredential, ContainerRegistryId, ContainerRegistryInfo,

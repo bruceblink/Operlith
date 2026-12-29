@@ -12,10 +12,12 @@ use gpui_kit::{
 use operlith_app::{ContainerRegistryService, ContainerService};
 use operlith_domain::entities::{
     ContainerEndpointProfile, ContainerListQuery, ContainerLogQuery, ContainerNetworkSort,
-    ContainerPage, ContainerRegistryCredential, ContainerRegistryInfo, ContainerRegistryProfile,
-    ContainerRegistryRepository, ContainerRegistryTag, DockerConnectionInfo, DockerContainerDetail,
-    DockerContainerLogLine, DockerContainerLogs, DockerContainerStats, DockerContainerSummary,
-    DockerEngineVersion, DockerLogStream, DockerOverview, DockerResourceCounts,
+    ContainerPage, ContainerPageReport, ContainerRegistryCredential, ContainerRegistryInfo,
+    ContainerRegistryProfile, ContainerRegistryRepository, ContainerRegistryTag,
+    ContainerResourceSort, ContainerScan, ContainerSortColumn, DockerConnectionInfo,
+    DockerContainerDetail, DockerContainerLogLine, DockerContainerLogs, DockerContainerStats,
+    DockerContainerSummary, DockerEngineVersion, DockerLogStream, DockerOverview,
+    DockerResourceCounts,
 };
 use operlith_domain::error::{ContainerError, ContainerErrorCategory, DomainError, Result};
 use operlith_domain::traits::{
@@ -228,6 +230,33 @@ impl ContainerDriver for ControlledDriver {
             page_size: query.page_size,
             total: 2,
             has_more: false,
+        })
+    }
+
+    async fn list_containers_page(
+        &self,
+        profile: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+        sort: Option<ContainerResourceSort<ContainerSortColumn>>,
+    ) -> Result<ContainerPageReport<DockerContainerSummary>> {
+        let page = match sort {
+            Some(ContainerResourceSort {
+                column: ContainerSortColumn::Networks,
+                ascending,
+            }) => {
+                let direction = if ascending {
+                    ContainerNetworkSort::Ascending
+                } else {
+                    ContainerNetworkSort::Descending
+                };
+                self.list_containers_by_networks(profile, query, direction)
+                    .await?
+            }
+            _ => self.list_containers(profile, query).await?,
+        };
+        Ok(ContainerPageReport {
+            page,
+            scan: ContainerScan::Unknown,
         })
     }
 

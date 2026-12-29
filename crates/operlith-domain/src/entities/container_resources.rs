@@ -213,9 +213,49 @@ pub struct DockerVolumeSummary {
     pub usage_reference_count: Option<i64>,
 }
 
+impl DockerVolumeSummary {
+    /// 优先使用引擎报告的引用数。旧驱动仅提供非零容器数时保留该值。
+    pub fn reference_count(&self) -> Option<i128> {
+        self.usage_reference_count
+            .filter(|count| *count >= 0)
+            .map(i128::from)
+            .or_else(|| (self.container_count > 0).then_some(self.container_count as i128))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DockerVolumeDetail {
     pub summary: DockerVolumeSummary,
     pub options: BTreeMap<String, String>,
     pub status: BTreeMap<String, String>,
+}
+
+#[cfg(test)]
+mod volume_reference_tests {
+    use super::DockerVolumeSummary;
+    use serde_json::json;
+
+    #[test]
+    fn reference_count_uses_valid_engine_value_or_legacy_nonzero_count() -> serde_json::Result<()> {
+        let mut volume: DockerVolumeSummary = serde_json::from_value(json!({
+            "name": "sample", "labels": [], "container_count": 0
+        }))?;
+        assert_eq!(volume.reference_count(), None);
+        volume.usage_reference_count = Some(-1);
+        assert_eq!(volume.reference_count(), None);
+        volume.container_count = 7;
+        assert_eq!(volume.reference_count(), Some(7));
+        volume.usage_reference_count = None;
+        assert_eq!(volume.reference_count(), Some(7));
+        volume.usage_reference_count = Some(0);
+        assert_eq!(volume.reference_count(), Some(0));
+        volume.usage_reference_count = Some(3);
+        assert_eq!(volume.reference_count(), Some(3));
+        let bytes = serde_json::to_vec(&volume)?;
+        assert_eq!(
+            serde_json::from_slice::<DockerVolumeSummary>(&bytes)?,
+            volume
+        );
+        Ok(())
+    }
 }

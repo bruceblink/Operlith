@@ -1,7 +1,8 @@
 use super::*;
 use async_trait::async_trait;
 use operlith_domain::entities::{
-    ContainerListQuery, ContainerPage, ContainerPlatform, DockerContainerLogLine,
+    ContainerListQuery, ContainerNetworkSort, ContainerPage, ContainerPlatform,
+    ContainerResourceSort, ContainerScan, ContainerSortColumn, DockerContainerLogLine,
     DockerContainerSummary, DockerEngineVersion, DockerLogStream, DockerResourceCounts,
 };
 use operlith_domain::error::{ContainerError, ContainerErrorCategory};
@@ -13,6 +14,71 @@ struct CancellationContainerDriver;
 
 struct QueryCaptureDriver {
     captured: Arc<std::sync::Mutex<Option<ContainerListQuery>>>,
+}
+
+struct LegacyPageDriver {
+    network_sort: Arc<std::sync::Mutex<Option<ContainerNetworkSort>>>,
+}
+
+fn legacy_page<T>(query: &ContainerListQuery) -> ContainerPage<T> {
+    ContainerPage {
+        items: Vec::new(),
+        page: query.page,
+        page_size: query.page_size,
+        total: 0,
+        has_more: false,
+    }
+}
+
+fn assert_sort_unsupported<T>(result: Result<T>) {
+    assert!(
+        matches!(result, Err(DomainError::Container(error)) if error.category == ContainerErrorCategory::Unsupported)
+    );
+}
+
+#[async_trait]
+impl ContainerDriver for LegacyPageDriver {
+    async fn list_containers(
+        &self,
+        _: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+    ) -> Result<ContainerPage<DockerContainerSummary>> {
+        Ok(legacy_page(query))
+    }
+
+    async fn list_containers_by_networks(
+        &self,
+        _: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+        sort: ContainerNetworkSort,
+    ) -> Result<ContainerPage<DockerContainerSummary>> {
+        *self.network_sort.lock().expect("测试状态锁不应中毒") = Some(sort);
+        Ok(legacy_page(query))
+    }
+
+    async fn list_images(
+        &self,
+        _: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+    ) -> Result<ContainerPage<DockerImageSummary>> {
+        Ok(legacy_page(query))
+    }
+
+    async fn list_networks(
+        &self,
+        _: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+    ) -> Result<ContainerPage<DockerNetworkSummary>> {
+        Ok(legacy_page(query))
+    }
+
+    async fn list_volumes(
+        &self,
+        _: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+    ) -> Result<ContainerPage<DockerVolumeSummary>> {
+        Ok(legacy_page(query))
+    }
 }
 
 struct LogCaptureDriver;
@@ -164,6 +230,107 @@ fn forwards_resource_search_to_driver_without_rewriting_it() {
     assert_eq!(captured.page, 2);
     assert_eq!(captured.page_size, 25);
     assert_eq!(captured.search.as_deref(), Some("  Web API  "));
+}
+
+#[test]
+fn legacy_container_pages_report_unknown_scan_and_reject_unsupported_sort() {
+    let captured = Arc::new(std::sync::Mutex::new(None));
+    let service = ContainerService::new(Arc::new(QueryCaptureDriver {
+        captured: captured.clone(),
+    }));
+    let profile = ContainerEndpointProfile::new_docker("test", "unix:///var/run/docker.sock");
+    let query = ContainerListQuery {
+        page: 2,
+        page_size: 25,
+        search: Some("  Web  ".into()),
+    };
+    let report = smol::block_on(service.list_containers_page(&profile, &query, None))
+        .expect("分页请求应成功");
+    assert_eq!(report.scan, ContainerScan::Unknown);
+    assert_eq!(report.page.page, 2);
+    assert_eq!(
+        *captured.lock().expect("测试状态锁不应中毒"),
+        Some(query.clone())
+    );
+    let sort = Some(ContainerResourceSort {
+        column: ContainerSortColumn::Name,
+        ascending: true,
+    });
+    assert_sort_unsupported(smol::block_on(
+        service.list_containers_page(&profile, &query, sort),
+    ));
+    *captured.lock().expect("测试状态锁不应中毒") = None;
+    let invalid = ContainerListQuery { page: 0, ..query };
+    assert!(matches!(
+        smol::block_on(service.list_containers_page(&profile, &invalid, None)),
+        Err(DomainError::InvalidConfig(_))
+    ));
+    assert!(captured.lock().expect("测试状态锁不应中毒").is_none());
+}
+
+#[test]
+fn legacy_pages_delegate_without_sort_and_preserve_network_sort() {
+    use operlith_domain::entities::{ImageSortColumn, NetworkSortColumn, VolumeSortColumn};
+
+    let network_sort = Arc::new(std::sync::Mutex::new(None));
+    let service = ContainerService::new(Arc::new(LegacyPageDriver {
+        network_sort: network_sort.clone(),
+    }));
+    let profile = ContainerEndpointProfile::new_docker("test", "unix:///var/run/docker.sock");
+    let query = ContainerListQuery::default();
+    assert_eq!(
+        smol::block_on(service.list_images_page(&profile, &query, None))
+            .expect("分页请求应成功")
+            .scan,
+        ContainerScan::Unknown
+    );
+    assert_eq!(
+        smol::block_on(service.list_networks_page(&profile, &query, None))
+            .expect("分页请求应成功")
+            .scan,
+        ContainerScan::Unknown
+    );
+    assert_eq!(
+        smol::block_on(service.list_volumes_page(&profile, &query, None))
+            .expect("分页请求应成功")
+            .scan,
+        ContainerScan::Unknown
+    );
+    let sort = Some(ContainerResourceSort {
+        column: ContainerSortColumn::Networks,
+        ascending: false,
+    });
+    let report = smol::block_on(service.list_containers_page(&profile, &query, sort))
+        .expect("分页请求应成功");
+    assert_eq!(report.scan, ContainerScan::Unknown);
+    assert_eq!(
+        *network_sort.lock().expect("测试状态锁不应中毒"),
+        Some(ContainerNetworkSort::Descending)
+    );
+    assert_sort_unsupported(smol::block_on(service.list_images_page(
+        &profile,
+        &query,
+        Some(ContainerResourceSort {
+            column: ImageSortColumn::Size,
+            ascending: true,
+        }),
+    )));
+    assert_sort_unsupported(smol::block_on(service.list_networks_page(
+        &profile,
+        &query,
+        Some(ContainerResourceSort {
+            column: NetworkSortColumn::Name,
+            ascending: true,
+        }),
+    )));
+    assert_sort_unsupported(smol::block_on(service.list_volumes_page(
+        &profile,
+        &query,
+        Some(ContainerResourceSort {
+            column: VolumeSortColumn::Size,
+            ascending: true,
+        }),
+    )));
 }
 
 #[test]

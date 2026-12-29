@@ -183,12 +183,13 @@ fn snapshot_failure_and_recovery_distinguish_empty_from_unavailable() {
     view.apply_load_result(LoadResult::Containers(Ok(page.clone())));
     assert_eq!(view.resource_empty_label("暂无容器"), "暂无容器");
     view.resource_search = "web".into();
+    view.resource_applied_search = Some(view.resource_search.clone());
     assert_eq!(view.resource_empty_label("暂无容器"), "暂无容器");
     view.snapshot_key = Some(super::ResourceSnapshotKey {
         profile: view.profile.clone(),
         section: super::ContainerSection::Containers,
         query: view.resource_query(),
-        network_sort: None,
+        sort: None,
     });
     assert_eq!(view.resource_empty_label("暂无容器"), "没有匹配的资源");
     view.apply_load_result(LoadResult::Containers(Err(DomainError::QueryFailed(
@@ -199,11 +200,12 @@ fn snapshot_failure_and_recovery_distinguish_empty_from_unavailable() {
         "上次快照为空，等待重新读取"
     );
     view.resource_search.clear();
+    view.resource_applied_search = None;
     view.snapshot_key = Some(super::ResourceSnapshotKey {
         profile: view.profile.clone(),
         section: super::ContainerSection::Containers,
         query: view.resource_query(),
-        network_sort: None,
+        sort: None,
     });
     view.apply_load_result(LoadResult::Containers(Ok(page)));
     assert!(!view.snapshot_stale);

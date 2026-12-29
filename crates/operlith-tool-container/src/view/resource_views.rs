@@ -264,7 +264,9 @@ impl ContainerView {
                     .map(|item| {
                         let driver = resource_value(item.driver.as_deref());
                         let scope = resource_value(item.scope.as_deref());
-                        let containers = item.container_count.to_string();
+                        let references = item.reference_count();
+                        let containers =
+                            references.map_or_else(|| "—".into(), |count| count.to_string());
                         let size = format_bytes(item.usage_size_bytes);
                         let mountpoint = resource_value(item.mountpoint.as_deref());
                         ResourceTableRow {
@@ -281,7 +283,7 @@ impl ContainerView {
                                 ResourceSortValue::text(Some(&item.name)),
                                 ResourceSortValue::text(item.driver.as_deref()),
                                 ResourceSortValue::text(item.scope.as_deref()),
-                                ResourceSortValue::Number(item.container_count as i128),
+                                ResourceSortValue::number(references),
                                 ResourceSortValue::number(item.usage_size_bytes.map(i128::from)),
                                 ResourceSortValue::text(item.mountpoint.as_deref()),
                             ],

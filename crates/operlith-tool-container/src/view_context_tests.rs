@@ -362,7 +362,7 @@ fn changed_filter_does_not_show_the_previous_snapshot(cx: &mut TestAppContext) {
     h.view.update(h.visual, |view, cx| {
         view.resource_search_input = None;
         view.resource_search = "different".into();
-        view.refresh(cx);
+        view.apply_resource_filter(cx);
     });
     h.visual.run_until_parked();
     h.visual.update(|_, app| {
@@ -533,7 +533,9 @@ fn changing_endpoint_then_switching_section_restores_search_inputs(cx: &mut Test
 fn network_sort_reloads_the_requested_order_and_clears_it_on_other_columns(
     cx: &mut TestAppContext,
 ) {
-    use operlith_domain::entities::ContainerNetworkSort;
+    use operlith_domain::entities::{
+        ContainerNetworkSort, ContainerResourceSort, ContainerSortColumn,
+    };
     let h = setup(cx);
     click(h.visual, "container-resource-containers");
     h.view.update(h.visual, |view, cx| {
@@ -562,7 +564,13 @@ fn network_sort_reloads_the_requested_order_and_clears_it_on_other_columns(
     h.visual.run_until_parked();
     h.visual.update(|_, app| {
         let view = h.view.read(app);
-        assert!(view.container_network_sort().is_none());
+        assert_eq!(
+            view.container_sort(),
+            Some(ContainerResourceSort {
+                column: ContainerSortColumn::Name,
+                ascending: true,
+            })
+        );
         assert_eq!(
             view.containers.as_ref().expect("普通列表").items[0].id,
             "context-container"

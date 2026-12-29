@@ -420,8 +420,9 @@ pub(super) fn image_summary(value: &Value) -> Result<DockerImageSummary> {
         ),
         created: i64_number(value, &["Created", "created"]),
         size_bytes: i64_number(value, &["Size", "size"]),
-        shared_size_bytes: i64_number(value, &["SharedSize", "shared_size"]),
-        containers: i64_number(value, &["Containers", "containers"]),
+        shared_size_bytes: i64_number(value, &["SharedSize", "shared_size"])
+            .filter(|value| *value != -1),
+        containers: i64_number(value, &["Containers", "containers"]).filter(|value| *value != -1),
         architecture: string(value, &["Architecture", "architecture"]),
         operating_system: string(value, &["Os", "os"]),
         labels: labels(value, &["Labels", "labels"]),
@@ -495,6 +496,10 @@ pub(super) fn network_detail(value: &Value) -> Result<DockerNetworkDetail> {
 }
 
 pub(super) fn volume_summary(value: &Value) -> Result<DockerVolumeSummary> {
+    let usage = get(value, &["UsageData", "usage_data"]);
+    let reference_count = usage
+        .and_then(|value| i64_number(value, &["RefCount", "ref_count"]))
+        .filter(|value| *value >= 0);
     Ok(DockerVolumeSummary {
         name: string(value, &["Name", "name"])
             .ok_or_else(|| protocol_error("数据卷响应缺少名称"))?,
@@ -502,13 +507,13 @@ pub(super) fn volume_summary(value: &Value) -> Result<DockerVolumeSummary> {
         mountpoint: string(value, &["Mountpoint", "mountpoint"]),
         scope: string(value, &["Scope", "scope"]),
         labels: labels(value, &["Labels", "labels"]),
-        container_count: get(value, &["UsageData", "usage_data"])
-            .and_then(|value| number(value, &["RefCount", "ref_count"]))
+        container_count: reference_count
+            .and_then(|value| usize::try_from(value).ok())
             .unwrap_or(0),
-        usage_size_bytes: get(value, &["UsageData", "usage_data"])
-            .and_then(|value| i64_number(value, &["Size", "size"])),
-        usage_reference_count: get(value, &["UsageData", "usage_data"])
-            .and_then(|value| i64_number(value, &["RefCount", "ref_count"])),
+        usage_size_bytes: usage
+            .and_then(|value| i64_number(value, &["Size", "size"]))
+            .filter(|value| *value >= 0),
+        usage_reference_count: reference_count,
     })
 }
 

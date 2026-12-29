@@ -224,6 +224,7 @@ fn resource_filter_controls_stay_inside_content_on_narrow_and_wide_windows(
 fn resource_query_preserves_bounded_search_for_the_driver() {
     let mut view = ContainerView::without_service();
     view.resource_search = "  alpine  ".into();
+    view.resource_applied_search = Some(view.resource_search.clone());
     let query = view.resource_query();
     assert_eq!(query.page, 1);
     assert_eq!(query.page_size, 100);

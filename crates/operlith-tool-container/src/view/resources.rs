@@ -1,4 +1,15 @@
 use super::*;
+use operlith_domain::entities::ContainerPageReport;
+
+fn page_result<T>(
+    result: Result<ContainerPageReport<T>>,
+    wrap: impl FnOnce(Result<ContainerPage<T>>) -> LoadResult,
+) -> (LoadResult, Option<ContainerScan>) {
+    match result {
+        Ok(report) => (wrap(Ok(report.page)), Some(report.scan)),
+        Err(error) => (wrap(Err(error)), None),
+    }
+}
 
 impl ContainerView {
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
@@ -16,18 +27,14 @@ impl ContainerView {
         let Some(service) = self.service.clone() else {
             return;
         };
-        self.sync_resource_search(cx);
         let profile = self.profile.clone();
         let section = self.section;
         let query = self.resource_query();
-        let network_sort = (section == ContainerSection::Containers)
-            .then(|| self.container_network_sort())
-            .flatten();
         let key = ResourceSnapshotKey {
             profile: profile.clone(),
             section,
             query: query.clone(),
-            network_sort,
+            sort: self.resource_sorts.get(section.resource_kind()).copied(),
         };
         if self.snapshot_key.as_ref() != Some(&key) {
             self.clear_resource_data();
@@ -44,38 +51,48 @@ impl ContainerView {
             return;
         }
         let request = self.begin_request(RequestKind::Snapshot);
+        let container_sort = self.container_sort();
+        let image_sort = self.image_sort();
+        let network_sort = self.network_sort();
+        let volume_sort = self.volume_sort();
         cx.notify();
         cx.spawn(async move |this, async_cx| {
-            let result = match section {
-                ContainerSection::Overview => {
-                    LoadResult::Overview(Box::new(service.overview(&profile).await))
-                }
-                ContainerSection::Containers => {
-                    let result = match network_sort {
-                        Some(sort) => {
-                            service
-                                .list_containers_by_networks(&profile, &query, sort)
-                                .await
-                        }
-                        None => service.list_containers(&profile, &query).await,
-                    };
-                    LoadResult::Containers(result)
-                }
-                ContainerSection::Images => {
-                    LoadResult::Images(service.list_images(&profile, &query).await)
-                }
-                ContainerSection::Networks => {
-                    LoadResult::Networks(service.list_networks(&profile, &query).await)
-                }
-                ContainerSection::Volumes => {
-                    LoadResult::Volumes(service.list_volumes(&profile, &query).await)
-                }
+            let (result, scan) = match section {
+                ContainerSection::Overview => (
+                    LoadResult::Overview(Box::new(service.overview(&profile).await)),
+                    None,
+                ),
+                ContainerSection::Containers => page_result(
+                    service
+                        .list_containers_page(&profile, &query, container_sort)
+                        .await,
+                    LoadResult::Containers,
+                ),
+                ContainerSection::Images => page_result(
+                    service.list_images_page(&profile, &query, image_sort).await,
+                    LoadResult::Images,
+                ),
+                ContainerSection::Networks => page_result(
+                    service
+                        .list_networks_page(&profile, &query, network_sort)
+                        .await,
+                    LoadResult::Networks,
+                ),
+                ContainerSection::Volumes => page_result(
+                    service
+                        .list_volumes_page(&profile, &query, volume_sort)
+                        .await,
+                    LoadResult::Volumes,
+                ),
                 ContainerSection::Logs => unreachable!("日志页面不通过资源刷新读取"),
                 ContainerSection::Registry => unreachable!("Registry 已在 refresh_registry 处理"),
             };
             let _ = this.update(async_cx, |view, cx| {
                 if !view.is_current_request(&request) {
                     return;
+                }
+                if let Some(scan) = scan {
+                    view.resource_scan = Some(scan);
                 }
                 view.apply_load_result(result);
                 cx.notify();
@@ -199,6 +216,17 @@ impl ContainerView {
     ) {
         match result {
             Ok(page) => {
+                if self.resource_page != page.page {
+                    self.invalidate_request(RequestKind::Detail);
+                    self.detail_target = None;
+                    self.detail_loading = false;
+                    self.selected_detail = None;
+                    self.clear_container_stats();
+                    self.resource_page = page.page;
+                    if let Some(key) = &mut self.snapshot_key {
+                        key.query.page = page.page;
+                    }
+                }
                 if self.platform == ContainerPlatform::Docker {
                     self.snapshot_read_succeeded();
                 }
@@ -235,6 +263,11 @@ impl ContainerView {
         }
         self.invalidate_requests();
         self.invalidate_registry_requests();
+        let kind = section.resource_kind();
+        if !kind.is_empty() && self.resource_search_kind != Some(kind) {
+            self.clear_resource_search();
+            self.resource_search_kind = Some(kind);
+        }
         self.section = section;
         self.clear_resource_data();
         self.clear_registry_data();
@@ -254,24 +287,12 @@ impl ContainerView {
         column: &'static str,
         cx: &mut Context<Self>,
     ) {
-        let previous_network_sort = self.container_network_sort();
         let next = next_resource_sort_state(self.resource_sorts.get(kind).copied(), column);
         self.resource_sorts.insert(kind, next);
-        if self.section == ContainerSection::Containers
-            && kind == "container"
-            && previous_network_sort != self.container_network_sort()
-        {
+        if self.section.resource_kind() == kind && self.service.is_some() {
+            self.resource_page = 1;
             self.refresh(cx);
         }
         cx.notify();
-    }
-
-    pub(super) fn container_network_sort(&self) -> Option<ContainerNetworkSort> {
-        let sort = self.resource_sorts.get("container")?;
-        (sort.column == "networks").then_some(if sort.ascending {
-            ContainerNetworkSort::Ascending
-        } else {
-            ContainerNetworkSort::Descending
-        })
     }
 }

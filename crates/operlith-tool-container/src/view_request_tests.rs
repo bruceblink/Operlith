@@ -208,7 +208,7 @@ fn changed_filter_rejects_old_list_while_new_list_loads(cx: &mut TestAppContext)
     h.view.update(h.visual, |view, cx| {
         view.resource_search_input = None;
         view.resource_search = "different".into();
-        view.refresh(cx);
+        view.apply_resource_filter(cx);
     });
     h.visual.run_until_parked();
     h.release_and_wait(old, old_id);

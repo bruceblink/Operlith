@@ -26,13 +26,13 @@ use operlith_app::{ContainerRegistryService, ContainerService};
 use operlith_domain::{
     entities::{
         ContainerEndpointProfile, ContainerImageOperationKind, ContainerImageOperationRequest,
-        ContainerListQuery, ContainerLogQuery, ContainerNetworkSort, ContainerPage,
-        ContainerPlatform, ContainerRegistryProfile, ContainerRegistryRepository,
-        ContainerRegistryTag, DockerConnectionInfo, DockerContainerDetail, DockerContainerLogLine,
-        DockerContainerLogs, DockerContainerPort, DockerContainerStats, DockerContainerSummary,
-        DockerImageDetail, DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary,
-        DockerOverview, DockerVolumeDetail, DockerVolumeSummary, MAX_CONTAINER_LOG_BYTES,
-        MAX_CONTAINER_LOG_LINES, MAX_CONTAINER_QUERY_BYTES,
+        ContainerListQuery, ContainerLogQuery, ContainerPage, ContainerPlatform,
+        ContainerRegistryProfile, ContainerRegistryRepository, ContainerRegistryTag, ContainerScan,
+        DockerConnectionInfo, DockerContainerDetail, DockerContainerLogLine, DockerContainerLogs,
+        DockerContainerPort, DockerContainerStats, DockerContainerSummary, DockerImageDetail,
+        DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary, DockerOverview,
+        DockerVolumeDetail, DockerVolumeSummary, MAX_CONTAINER_LOG_BYTES, MAX_CONTAINER_LOG_LINES,
+        MAX_CONTAINER_QUERY_BYTES,
     },
     error::Result,
     traits::{ContainerLogSink, ContainerLogSinkResult},
@@ -225,6 +225,15 @@ pub enum ContainerSection {
 }
 
 impl ContainerSection {
+    const fn resource_kind(self) -> &'static str {
+        match self {
+            Self::Containers => "container",
+            Self::Images => "image",
+            Self::Networks => "network",
+            Self::Volumes => "volume",
+            _ => "",
+        }
+    }
     const ALL: [Self; 7] = [
         Self::Overview,
         Self::Containers,
@@ -288,7 +297,7 @@ struct ResourceSnapshotKey {
     profile: ContainerEndpointProfile,
     section: ContainerSection,
     query: ContainerListQuery,
-    network_sort: Option<ContainerNetworkSort>,
+    sort: Option<ResourceSortState>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -310,6 +319,10 @@ pub struct ContainerView {
     resource_search_input: Option<Entity<InputState>>,
     resource_search_subscription: Option<Subscription>,
     resource_search: String,
+    resource_applied_search: Option<String>,
+    resource_search_kind: Option<&'static str>,
+    resource_page: usize,
+    resource_scan: Option<ContainerScan>,
     logs_search_input: Option<Entity<InputState>>,
     logs_search_subscription: Option<Subscription>,
     logs_search: String,
@@ -438,6 +451,8 @@ mod registry_requests;
 mod requests;
 use registry_requests::RegistryReadScope;
 use requests::{RequestKind, RequestScopes, RequestToken};
+#[path = "view/paging.rs"]
+mod paging;
 #[path = "view/registry_view.rs"]
 mod registry_view;
 #[path = "view/resource_views.rs"]
@@ -473,6 +488,10 @@ mod error_layout_tests;
 #[cfg(test)]
 #[path = "resource_table_tests.rs"]
 mod resource_table_tests;
+
+#[cfg(test)]
+#[path = "view_paging_tests.rs"]
+mod paging_tests;
 
 #[cfg(test)]
 #[path = "copy_tests.rs"]

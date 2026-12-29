@@ -50,7 +50,7 @@ impl ContainerView {
                 v.summary.name,
                 v.summary.mountpoint.as_deref().unwrap_or("未知"),
                 v.summary
-                    .usage_reference_count
+                    .reference_count()
                     .map_or_else(|| "未知".into(), |count| count.to_string())
             ),
         };

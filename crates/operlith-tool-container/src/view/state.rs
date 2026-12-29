@@ -51,9 +51,9 @@ impl ContainerView {
 
     pub(super) fn resource_query(&self) -> ContainerListQuery {
         ContainerListQuery {
-            page: 1,
+            page: self.resource_page,
             page_size: RESOURCE_PAGE_SIZE,
-            search: (!self.resource_search.trim().is_empty()).then(|| self.resource_search.clone()),
+            search: self.resource_applied_search.clone(),
         }
     }
 
@@ -144,6 +144,7 @@ impl ContainerView {
         self.snapshot_key = None;
         self.snapshot_at = None;
         self.snapshot_stale = false;
+        self.resource_scan = None;
         self.detail_loading = false;
         self.overview = None;
         self.containers = None;

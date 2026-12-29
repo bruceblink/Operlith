@@ -1,4 +1,5 @@
 use super::*;
+use gpui_kit::component::button::ButtonCustomVariant;
 
 impl ContainerView {
     pub(super) fn render_content(
@@ -362,6 +363,30 @@ impl ContainerView {
                     .child("筛选名称、镜像、标签或地址")
                     .into_any_element()
             });
+        let button_style = || {
+            ButtonCustomVariant::new(cx)
+                .foreground(theme.foreground)
+                .hover_foreground(theme.accent_foreground)
+                .hover(theme.accent)
+                .active(theme.list_active)
+        };
+        // 为清除按钮保留位置，避免筛选完成后操作按钮移动到指针下方。
+        let clear = if self.resource_applied_search.is_some() {
+            operlith_ui::clickable_button("container-resource-filter-clear")
+                .debug_selector(|| "container-resource-filter-clear".into())
+                .custom(button_style())
+                .small()
+                .w(px(88.0))
+                .flex_none()
+                .label("清除筛选")
+                .accessibility_label("清除筛选")
+                .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                    this.clear_resource_filter(window, cx);
+                }))
+                .into_any_element()
+        } else {
+            div().w(px(88.0)).flex_none().into_any_element()
+        };
         Some(
             operlith_ui::responsive_toolbar()
                 .id("container-resource-filter")
@@ -376,16 +401,27 @@ impl ContainerView {
                 )
                 .child(input)
                 .child(
-                    operlith_ui::clickable_button("container-resource-filter-apply")
-                        .ghost()
-                        .small()
-                        .icon(operlith_ui::icons::list_filter())
-                        .label("筛选")
-                        .disabled(disabled)
-                        .debug_selector(|| "container-resource-filter-apply".into())
-                        .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                            this.refresh(cx);
-                        })),
+                    h_flex()
+                        .ml_auto()
+                        .flex_none()
+                        .items_center()
+                        .gap(px(8.0))
+                        .child(clear)
+                        .child(
+                            operlith_ui::clickable_button("container-resource-filter-apply")
+                                .custom(button_style())
+                                .small()
+                                .w(px(72.0))
+                                .flex_none()
+                                .icon(operlith_ui::icons::list_filter())
+                                .label("筛选")
+                                .accessibility_label("筛选")
+                                .disabled(disabled)
+                                .debug_selector(|| "container-resource-filter-apply".into())
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.apply_resource_filter(cx);
+                                })),
+                        ),
                 )
                 .into_any_element(),
         )

@@ -8,10 +8,11 @@ use std::sync::{
 use operlith_domain::entities::{
     ContainerEndpointProfile, ContainerImageOperationPreview, ContainerImageOperationRequest,
     ContainerImageOperationResult, ContainerListQuery, ContainerLogQuery, ContainerNetworkSort,
-    ContainerPage, ContainerRegistryCredential, DockerConnectionInfo, DockerContainerDetail,
-    DockerContainerLogs, DockerContainerStats, DockerContainerSummary, DockerImageDetail,
-    DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary, DockerOverview,
-    DockerVolumeDetail, DockerVolumeSummary,
+    ContainerPage, ContainerPageReport, ContainerRegistryCredential, ContainerResourceSort,
+    ContainerSortColumn, DockerConnectionInfo, DockerContainerDetail, DockerContainerLogs,
+    DockerContainerStats, DockerContainerSummary, DockerImageDetail, DockerImageSummary,
+    DockerNetworkDetail, DockerNetworkSummary, DockerOverview, DockerVolumeDetail,
+    DockerVolumeSummary, ImageSortColumn, NetworkSortColumn, VolumeSortColumn,
 };
 use operlith_domain::error::{
     ContainerError, ContainerErrorCategory, DomainError, READ_ONLY_MESSAGE, Result,
@@ -42,6 +43,54 @@ impl ContainerService {
 
     fn ensure_docker(profile: &ContainerEndpointProfile) -> Result<()> {
         unsupported_kubernetes(profile)
+    }
+
+    fn ensure_page_query(
+        profile: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+    ) -> Result<()> {
+        Self::ensure_docker(profile)?;
+        query.validate().map_err(DomainError::InvalidConfig)
+    }
+
+    pub async fn list_containers_page(
+        &self,
+        profile: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+        sort: Option<ContainerResourceSort<ContainerSortColumn>>,
+    ) -> Result<ContainerPageReport<DockerContainerSummary>> {
+        Self::ensure_page_query(profile, query)?;
+        self.driver.list_containers_page(profile, query, sort).await
+    }
+
+    pub async fn list_images_page(
+        &self,
+        profile: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+        sort: Option<ContainerResourceSort<ImageSortColumn>>,
+    ) -> Result<ContainerPageReport<DockerImageSummary>> {
+        Self::ensure_page_query(profile, query)?;
+        self.driver.list_images_page(profile, query, sort).await
+    }
+
+    pub async fn list_networks_page(
+        &self,
+        profile: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+        sort: Option<ContainerResourceSort<NetworkSortColumn>>,
+    ) -> Result<ContainerPageReport<DockerNetworkSummary>> {
+        Self::ensure_page_query(profile, query)?;
+        self.driver.list_networks_page(profile, query, sort).await
+    }
+
+    pub async fn list_volumes_page(
+        &self,
+        profile: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+        sort: Option<ContainerResourceSort<VolumeSortColumn>>,
+    ) -> Result<ContainerPageReport<DockerVolumeSummary>> {
+        Self::ensure_page_query(profile, query)?;
+        self.driver.list_volumes_page(profile, query, sort).await
     }
 
     pub async fn test_connection(

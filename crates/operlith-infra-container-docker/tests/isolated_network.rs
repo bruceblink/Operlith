@@ -7,7 +7,10 @@ use std::{
 
 use operlith_domain::{
     ContainerDriver,
-    entities::{ContainerEndpointProfile, ContainerListQuery},
+    entities::{
+        ContainerEndpointProfile, ContainerListQuery, ContainerResourceSort, ContainerScan,
+        ContainerSortColumn,
+    },
 };
 use operlith_infra_container_docker::DockerDriver;
 
@@ -87,5 +90,26 @@ fn maps_and_filters_network_names_from_isolated_socket() -> Result<(), &'static 
     let missing = smol::block_on(driver.list_containers(&profile, &missing_query))
         .map_err(|_| "读取无匹配筛选结果失败")?;
     assert!(missing.items.is_empty());
+
+    let sort = Some(ContainerResourceSort {
+        column: ContainerSortColumn::Networks,
+        ascending: true,
+    });
+    let second_page = ContainerListQuery {
+        page: 2,
+        ..network_query
+    };
+    let report = smol::block_on(driver.list_containers_page(&profile, &second_page, sort))
+        .map_err(|_| "读取排序分页失败")?;
+    assert_eq!(report.scan, ContainerScan::Complete { scanned: 1 });
+    assert_eq!((report.page.page, report.page.total), (1, 1));
+    assert!(!report.page.has_more);
+    assert_eq!(report.page.items.len(), 1);
+    assert_eq!(report.page.items[0].id, container.id);
+    let absent = smol::block_on(driver.list_containers_page(&profile, &missing_query, sort))
+        .map_err(|_| "读取无匹配分页失败")?;
+    assert_eq!(absent.scan, ContainerScan::Complete { scanned: 1 });
+    assert_eq!((absent.page.page, absent.page.total), (1, 0));
+    assert!(absent.page.items.is_empty());
     Ok(())
 }

@@ -11,10 +11,10 @@ impl ContainerView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let sort = self.resource_sorts.get(kind).copied();
-        let rows = if kind == "container" && self.container_network_sort().is_some() {
-            rows
-        } else {
+        let rows = if self.service.is_none() {
             sort_resource_rows(rows, columns, sort)
+        } else {
+            rows
         };
         let resource_count = rows.len();
         let kind_label = match kind {
@@ -31,7 +31,6 @@ impl ContainerView {
                 .child(empty_state(self.resource_empty_label(empty), cx))
                 .into_any_element()
         } else {
-            let column_count = columns.len();
             let total_width = columns.iter().map(|column| column.width).sum::<f32>();
             let selected_id = self.selected_resource_id(kind);
             let header = self.render_resource_table_header(kind, columns, theme, cx);
@@ -39,7 +38,7 @@ impl ContainerView {
             let table = rows.into_iter().enumerate().fold(
                 Table::new(SharedString::from(table_id.clone()))
                     .row_count(resource_count + 1)
-                    .column_count(column_count)
+                    .column_count(columns.len())
                     .accessibility_label(format!("{kind_label}资源列表，共 {} 行", resource_count))
                     .w_full()
                     .min_w(px(total_width))
@@ -93,6 +92,7 @@ impl ContainerView {
                 .into_any_element()
         };
         let detail = self.render_detail(theme, cx);
+        let pagination = self.render_resource_pagination(cx);
         let short_list_with_detail = detail.is_some() && (1..=4).contains(&resource_count);
         // The table and details share the available height. Each owns its scroll
         // viewport, keeping selection and actions visible without page scrolling.
@@ -117,6 +117,7 @@ impl ContainerView {
                     .overflow_hidden()
                     .child(body),
             )
+            .when_some(pagination, |panel, pagination| panel.child(pagination))
             .when_some(detail, |panel, detail| panel.child(detail))
             .into_any_element()
     }

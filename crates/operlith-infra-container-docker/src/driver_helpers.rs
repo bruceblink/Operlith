@@ -185,15 +185,23 @@ pub(super) fn json_value<T: Serialize + ?Sized>(
     value: &T,
     operation: &'static str,
 ) -> Result<Value> {
-    let value = serde_json::to_value(value).map_err(|_| {
+    let value = to_json_value(value, operation)?;
+    ensure_response_size(&value, operation)?;
+    Ok(value)
+}
+
+/// 调用方已检查完整列表大小时，只转换当前项。
+pub(super) fn to_json_value<T: Serialize + ?Sized>(
+    value: &T,
+    operation: &'static str,
+) -> Result<Value> {
+    serde_json::to_value(value).map_err(|_| {
         DomainError::Container(ContainerError::new(
             ContainerErrorCategory::Protocol,
             operation,
             "Docker Engine 返回的数据无法解析",
         ))
-    })?;
-    ensure_response_size(&value, operation)?;
-    Ok(value)
+    })
 }
 
 pub(super) fn json_values<T: Serialize>(
@@ -207,19 +215,43 @@ pub(super) fn json_values<T: Serialize>(
         .ok_or_else(|| protocol_error("Docker Engine 列表响应不是数组"))
 }
 
+struct ResponseSizeLimit {
+    remaining: usize,
+    exceeded: bool,
+}
+
+impl std::io::Write for ResponseSizeLimit {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        if bytes.len() > self.remaining {
+            self.exceeded = true;
+            return Err(std::io::Error::other("Docker 响应超过大小限制"));
+        }
+        self.remaining -= bytes.len();
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
 pub(super) fn ensure_response_size<T: Serialize + ?Sized>(
     value: &T,
     operation: &'static str,
 ) -> Result<()> {
-    let bytes = serde_json::to_vec(value).map_err(|_| runtime_error(operation))?;
-    if bytes.len() > MAX_DOCKER_RESPONSE_BYTES {
+    let mut limit = ResponseSizeLimit {
+        remaining: MAX_DOCKER_RESPONSE_BYTES,
+        exceeded: false,
+    };
+    let result = serde_json::to_writer(&mut limit, value);
+    if limit.exceeded {
         return Err(DomainError::Container(ContainerError::new(
             ContainerErrorCategory::Protocol,
             operation,
             "Docker Engine 响应超过大小限制",
         )));
     }
-    Ok(())
+    result.map_err(|_| runtime_error(operation))
 }
 
 pub(super) fn validate_resource_id(value: &str, field: &str) -> Result<String> {

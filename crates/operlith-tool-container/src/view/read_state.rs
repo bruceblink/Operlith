@@ -130,12 +130,19 @@ impl ContainerView {
     }
 
     pub(super) fn clear_private_search(&mut self) {
-        self.resource_search.clear();
-        self.resource_search_subscription = None;
-        self.resource_search_input = None;
+        self.clear_resource_search();
         self.logs_search.clear();
         self.logs_search_subscription = None;
         self.logs_search_input = None;
+    }
+
+    pub(super) fn clear_resource_search(&mut self) {
+        self.resource_search.clear();
+        self.resource_applied_search = None;
+        self.resource_search_kind = None;
+        self.resource_page = 1;
+        self.resource_search_subscription = None;
+        self.resource_search_input = None;
     }
 
     pub(super) fn resource_empty_label(&self, empty: &'static str) -> &'static str {
@@ -152,13 +159,19 @@ impl ContainerView {
         if self.snapshot_stale {
             return "上次快照为空，等待重新读取";
         }
-        if self
+        let has_search = self
             .snapshot_key
             .as_ref()
             .and_then(|key| key.query.normalized_search())
-            .is_some()
-        {
-            return "没有匹配的资源";
+            .is_some();
+        if has_search {
+            return match self.resource_scan {
+                Some(ContainerScan::Truncated { .. }) => {
+                    "已扫描范围内无匹配，结果可能不完整。筛选仅作用于已扫描资源。请在目标 Engine 使用 Docker CLI 按条件查询"
+                }
+                Some(ContainerScan::Unknown) => "当前结果无匹配，扫描范围未知",
+                _ => "没有匹配的资源",
+            };
         }
         empty
     }
