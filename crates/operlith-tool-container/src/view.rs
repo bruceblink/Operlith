@@ -325,7 +325,11 @@ pub struct ContainerView {
     registry_tags: Option<Vec<ContainerRegistryTag>>,
     selected_registry_repository: Option<String>,
     registry_loading: bool,
+    registry_list_loading: bool,
+    registry_tags_loading: bool,
     registry_error: Option<String>,
+    registry_list_error: Option<String>,
+    registry_tags_error: Option<String>,
     profile: ContainerEndpointProfile,
     platform: ContainerPlatform,
     section: ContainerSection,
@@ -352,6 +356,7 @@ pub struct ContainerView {
     logs_follow_evicted_lines: usize,
     selected_log_container: Option<String>,
     selected_detail: Option<SelectedDetail>,
+    detail_target: Option<String>,
     container_stats: Option<DockerContainerStats>,
     container_stats_history: VecDeque<DockerContainerStats>,
     stats_loading: bool,
@@ -359,6 +364,8 @@ pub struct ContainerView {
     loading: bool,
     detail_loading: bool,
     error: Option<String>,
+    error_scope: Option<read_state::ReadScope>,
+    requests: RequestScopes,
     request_id: u64,
     #[cfg(test)]
     request_completions: Option<async_channel::Sender<(u64, bool)>>,
@@ -422,6 +429,12 @@ mod logs;
 mod logs_view;
 #[path = "view/read_state.rs"]
 mod read_state;
+#[path = "view/registry_requests.rs"]
+mod registry_requests;
+#[path = "view/requests.rs"]
+mod requests;
+use registry_requests::RegistryReadScope;
+use requests::{RequestKind, RequestScopes, RequestToken};
 #[path = "view/registry_view.rs"]
 mod registry_view;
 #[path = "view/resource_views.rs"]

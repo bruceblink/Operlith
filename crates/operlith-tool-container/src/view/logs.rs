@@ -42,13 +42,13 @@ impl ContainerView {
         let Some(container_id) = self.selected_log_container.clone() else {
             return;
         };
-        self.invalidate_requests();
+        self.stop_log_requests();
         let profile = self.profile.clone();
         let cancellation = Arc::new(AtomicBool::new(false));
         self.logs_loading = true;
         self.log_cancellation = Some(cancellation.clone());
-        self.error = None;
-        let request_id = self.request_id;
+        self.clear_read_error(read_state::ReadScope::Logs);
+        let request = self.begin_request(RequestKind::Logs);
         cx.notify();
         cx.spawn(async move |this, async_cx| {
             let query = ContainerLogQuery::default();
@@ -56,7 +56,7 @@ impl ContainerView {
                 .container_logs_with_cancel(&profile, &container_id, &query, cancellation)
                 .await;
             let _ = this.update(async_cx, |view, cx| {
-                if !view.is_current_request(request_id) {
+                if !view.is_current_request(&request) {
                     return;
                 }
                 view.logs_loading = false;
@@ -66,7 +66,7 @@ impl ContainerView {
                         view.engine_read_succeeded();
                         view.logs = Some(logs);
                         view.logs_scroll.scroll_to_bottom();
-                        view.error = None;
+                        view.clear_read_error(read_state::ReadScope::Logs);
                     }
                     Err(error) => view.engine_read_failed(&error, read_state::ReadScope::Logs),
                 }
@@ -96,15 +96,16 @@ impl ContainerView {
             Err(TrySendError::Closed(_)) => ContainerLogSinkResult::Closed,
         });
 
-        self.invalidate_requests();
-        let request_id = self.request_id;
+        self.stop_follow_request();
+        let request = self.begin_request(RequestKind::Logs);
+        let reader_request = request.clone();
         self.logs_following = true;
         self.log_follow_cancellation = Some(cancellation.clone());
         self.log_follow_paused = false;
         self.pending_follow_lines.clear();
         self.pending_follow_bytes = 0;
         self.logs_follow_evicted_lines = 0;
-        self.error = None;
+        self.clear_read_error(read_state::ReadScope::Logs);
         cx.notify();
 
         let service_for_reader = service.clone();
@@ -120,7 +121,7 @@ impl ContainerView {
                 )
                 .await;
             let _ = this.update(async_cx, |view, cx| {
-                if !view.is_current_request(request_id) {
+                if !view.is_current_request(&request) {
                     return;
                 }
                 if view.log_follow_paused {
@@ -141,7 +142,7 @@ impl ContainerView {
         cx.spawn(async move |this, async_cx| {
             while let Ok(line) = receiver.recv().await {
                 let _ = this.update(async_cx, |view, cx| {
-                    if !view.is_current_request(request_id) {
+                    if !view.is_current_request(&reader_request) {
                         return;
                     }
                     if view.log_follow_paused {
@@ -161,12 +162,13 @@ impl ContainerView {
             return;
         };
         cancellation.store(true, Ordering::Relaxed);
-        self.invalidate_requests();
+        self.stop_follow_request();
         self.logs_following = false;
         self.log_follow_paused = false;
         self.pending_follow_lines.clear();
         self.pending_follow_bytes = 0;
         self.error = Some("容器日志持续读取已停止；当前窗口保留".into());
+        self.error_scope = Some(read_state::ReadScope::Logs);
         cx.notify();
     }
 
@@ -205,7 +207,8 @@ impl ContainerView {
             false,
             "log",
         );
-        let request_id = self.request_id;
+        let request = self.begin_request(RequestKind::Export);
+        let export_request = request.clone();
         self.logs_exporting = true;
         cx.notify();
         cx.spawn_in(window, async move |this, async_cx| {
@@ -220,7 +223,7 @@ impl ContainerView {
                 };
                 let can_export = this
                     .update_in(async_cx, |view, _, _| {
-                        view.can_export_logs(request_id, &container_id)
+                        view.can_export_logs(&export_request, &container_id)
                     })
                     .unwrap_or(false);
                 if !can_export {
@@ -235,6 +238,9 @@ impl ContainerView {
             }
             .await;
             let _ = this.update_in(async_cx, |view, window, cx| {
+                if !view.is_current_request(&request) {
+                    return;
+                }
                 view.logs_exporting = false;
                 match outcome {
                     Ok(None) => {}
@@ -256,8 +262,8 @@ impl ContainerView {
         .detach();
     }
 
-    pub(super) fn can_export_logs(&self, request_id: u64, container_id: &str) -> bool {
-        self.request_id == request_id
+    pub(super) fn can_export_logs(&self, request: &RequestToken, container_id: &str) -> bool {
+        self.is_current_request(request)
             && self.selected_log_container.as_deref() == Some(container_id)
             && self.logs.is_some()
     }
@@ -308,7 +314,7 @@ impl ContainerView {
         } else {
             self.log_follow_paused = true;
         }
-        self.error = None;
+        self.clear_read_error(read_state::ReadScope::Logs);
         cx.notify();
     }
 
@@ -381,9 +387,10 @@ impl ContainerView {
             return;
         };
         cancellation.store(true, Ordering::Relaxed);
-        self.invalidate_requests();
+        self.stop_log_requests();
         self.logs_loading = false;
         self.error = Some("容器日志读取已取消；迟到结果不会写入当前页面".into());
+        self.error_scope = Some(read_state::ReadScope::Logs);
         cx.notify();
     }
 }

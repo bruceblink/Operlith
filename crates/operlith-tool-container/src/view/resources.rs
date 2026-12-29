@@ -17,8 +17,6 @@ impl ContainerView {
             return;
         };
         self.sync_resource_search(cx);
-        self.invalidate_requests();
-        let request_id = self.request_id;
         let profile = self.profile.clone();
         let section = self.section;
         let query = self.resource_query();
@@ -36,13 +34,16 @@ impl ContainerView {
             self.snapshot_key = Some(key);
         }
         self.loading = true;
-        self.error = None;
+        self.clear_read_error(read_state::ReadScope::Snapshot);
         if let Err(error) = profile.validate() {
+            self.invalidate_request(RequestKind::Snapshot);
             self.loading = false;
             self.error = Some(error);
+            self.error_scope = Some(read_state::ReadScope::Snapshot);
             cx.notify();
             return;
         }
+        let request = self.begin_request(RequestKind::Snapshot);
         cx.notify();
         cx.spawn(async move |this, async_cx| {
             let result = match section {
@@ -73,7 +74,7 @@ impl ContainerView {
                 ContainerSection::Registry => unreachable!("Registry 已在 refresh_registry 处理"),
             };
             let _ = this.update(async_cx, |view, cx| {
-                if !view.is_current_request(request_id) {
+                if !view.is_current_request(&request) {
                     return;
                 }
                 view.apply_load_result(result);
@@ -84,14 +85,16 @@ impl ContainerView {
     }
 
     pub(super) fn apply_load_result(&mut self, result: LoadResult) {
-        self.loading = false;
+        if !matches!(&result, LoadResult::Registry(_)) {
+            self.loading = false;
+        }
         match result {
             LoadResult::Overview(result) => match *result {
                 Ok(value) => {
                     self.snapshot_read_succeeded();
                     self.connection = Some(value.connection.clone());
                     self.overview = Some(value);
-                    self.error = None;
+                    self.clear_read_error(read_state::ReadScope::Snapshot);
                 }
                 Err(error) => self.engine_read_failed(&error, read_state::ReadScope::Snapshot),
             },
@@ -108,11 +111,8 @@ impl ContainerView {
                 self.store_page(result, |view, page| view.volumes = Some(page))
             }
             LoadResult::Registry(result) => match result {
-                Ok(repositories) => {
-                    self.registry_repositories = Some(repositories);
-                    self.registry_error = None;
-                }
-                Err(error) => self.registry_error = Some(error.user_message()),
+                Ok(repositories) => self.store_registry_repositories(repositories),
+                Err(error) => self.registry_read_failed(&error, RegistryReadScope::List),
             },
         }
     }
@@ -125,25 +125,27 @@ impl ContainerView {
         let Some(service) = self.registry_service.clone() else {
             return;
         };
-        self.invalidate_registry_requests();
-        self.clear_registry_data();
         let Some(profile) = self.registry_profile.clone() else {
-            self.registry_loading = false;
-            self.registry_error = Some("请先测试并采用 Registry 连接".into());
+            self.invalidate_registry_requests();
+            self.clear_registry_data();
+            self.registry_list_error = Some("请先测试并采用 Registry 连接".into());
+            self.update_registry_error();
             cx.notify();
             return;
         };
         self.registry_loading = true;
-        self.registry_error = None;
-        let request_id = self.registry_request_id;
+        self.registry_list_loading = true;
+        self.clear_registry_error(RegistryReadScope::List);
+        let request = self.begin_request(RequestKind::RegistryList);
         cx.notify();
         cx.spawn(async move |this, async_cx| {
             let result = service.list_repositories(&profile, None).await;
             let _ = this.update(async_cx, |view, cx| {
-                if !view.is_current_registry_request(request_id) {
+                if !view.is_current_request(&request) {
                     return;
                 }
-                view.registry_loading = false;
+                view.registry_list_loading = false;
+                view.registry_loading = view.registry_tags_loading;
                 view.apply_load_result(LoadResult::Registry(result));
                 cx.notify();
             });
@@ -162,26 +164,27 @@ impl ContainerView {
         let Some(profile) = self.registry_profile.clone() else {
             return;
         };
-        self.invalidate_registry_requests();
         self.selected_registry_repository = Some(repository.clone());
         self.registry_loading = true;
-        self.registry_error = None;
+        self.registry_tags_loading = true;
+        self.clear_registry_error(RegistryReadScope::Tags);
         self.registry_tags = None;
-        let request_id = self.registry_request_id;
+        let request = self.begin_request(RequestKind::RegistryTags);
         cx.notify();
         cx.spawn(async move |this, async_cx| {
             let result = service.list_tags(&profile, None, &repository).await;
             let _ = this.update(async_cx, |view, cx| {
-                if !view.is_current_registry_request(request_id) {
+                if !view.is_current_request(&request) {
                     return;
                 }
-                view.registry_loading = false;
+                view.registry_tags_loading = false;
+                view.registry_loading = view.registry_list_loading;
                 match result {
                     Ok(tags) => {
                         view.registry_tags = Some(tags);
-                        view.registry_error = None;
+                        view.clear_registry_error(RegistryReadScope::Tags);
                     }
-                    Err(error) => view.registry_error = Some(error.user_message()),
+                    Err(error) => view.registry_read_failed(&error, RegistryReadScope::Tags),
                 }
                 cx.notify();
             });
@@ -201,7 +204,7 @@ impl ContainerView {
                 }
                 store(self, page);
                 self.reconcile_snapshot_selection();
-                self.error = None;
+                self.clear_read_error(read_state::ReadScope::Snapshot);
             }
             Err(error) => self.engine_read_failed(&error, read_state::ReadScope::Snapshot),
         }
@@ -237,6 +240,7 @@ impl ContainerView {
         self.clear_registry_data();
         if self.platform == ContainerPlatform::Docker {
             self.error = None;
+            self.error_scope = None;
         }
         self.refresh(cx);
         cx.notify();

@@ -1,7 +1,7 @@
 use super::*;
 use operlith_domain::error::{ContainerErrorCategory, DomainError};
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub(super) enum ReadScope {
     Snapshot,
     Detail,
@@ -36,6 +36,13 @@ fn read_failure(error: &DomainError) -> ReadFailure {
 }
 
 impl ContainerView {
+    pub(super) fn clear_read_error(&mut self, scope: ReadScope) {
+        if self.error_scope.is_none() || self.error_scope == Some(scope) {
+            self.error = None;
+            self.error_scope = None;
+        }
+    }
+
     pub(super) fn engine_read_succeeded(&mut self) {
         self.connection_issue = None;
         if self.connection.is_none() {
@@ -76,7 +83,19 @@ impl ContainerView {
                 self.connection_issue = Some(ConnectionIssue::Disconnected);
             }
             ReadFailure::Permission => {
-                self.invalidate_requests();
+                match scope {
+                    ReadScope::Snapshot => {
+                        self.invalidate_request(RequestKind::Snapshot);
+                        self.loading = false;
+                    }
+                    ReadScope::Detail => {
+                        self.invalidate_request(RequestKind::Detail);
+                        self.detail_loading = false;
+                        self.detail_target = None;
+                    }
+                    ReadScope::Logs => self.stop_log_requests(),
+                    ReadScope::Stats => self.stop_stats_request(),
+                }
                 self.clear_denied_read(scope);
             }
             ReadFailure::Other => {
@@ -85,6 +104,10 @@ impl ContainerView {
             }
         }
         self.error = Some(error.user_message());
+        self.error_scope = match read_failure(error) {
+            ReadFailure::Disconnected | ReadFailure::Identity => None,
+            _ => Some(scope),
+        };
     }
 
     fn clear_denied_read(&mut self, scope: ReadScope) {
@@ -151,6 +174,32 @@ impl ContainerView {
     }
 
     pub(super) fn reconcile_snapshot_selection(&mut self) {
+        if let Some(target) = &self.detail_target {
+            let present = match self.section {
+                ContainerSection::Containers => self
+                    .containers
+                    .as_ref()
+                    .is_some_and(|page| page.items.iter().any(|item| &item.id == target)),
+                ContainerSection::Images => self
+                    .images
+                    .as_ref()
+                    .is_some_and(|page| page.items.iter().any(|item| &item.id == target)),
+                ContainerSection::Networks => self
+                    .networks
+                    .as_ref()
+                    .is_some_and(|page| page.items.iter().any(|item| &item.id == target)),
+                ContainerSection::Volumes => self
+                    .volumes
+                    .as_ref()
+                    .is_some_and(|page| page.items.iter().any(|item| &item.name == target)),
+                _ => false,
+            };
+            if !present {
+                self.invalidate_request(RequestKind::Detail);
+                self.detail_target = None;
+                self.detail_loading = false;
+            }
+        }
         let Some(detail) = &self.selected_detail else {
             return;
         };

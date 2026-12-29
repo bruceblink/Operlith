@@ -14,12 +14,12 @@ use operlith_domain::entities::{
     ContainerEndpointProfile, ContainerListQuery, ContainerLogQuery, ContainerNetworkSort,
     ContainerPage, ContainerRegistryCredential, ContainerRegistryInfo, ContainerRegistryProfile,
     ContainerRegistryRepository, ContainerRegistryTag, DockerConnectionInfo, DockerContainerDetail,
-    DockerContainerLogs, DockerContainerStats, DockerContainerSummary, DockerEngineVersion,
-    DockerOverview, DockerResourceCounts,
+    DockerContainerLogLine, DockerContainerLogs, DockerContainerStats, DockerContainerSummary,
+    DockerEngineVersion, DockerLogStream, DockerOverview, DockerResourceCounts,
 };
-use operlith_domain::error::{DomainError, Result};
+use operlith_domain::error::{ContainerError, ContainerErrorCategory, DomainError, Result};
 use operlith_domain::traits::{
-    ContainerDriver, ContainerOperationCancellation, ContainerRegistryDriver,
+    ContainerDriver, ContainerLogSink, ContainerOperationCancellation, ContainerRegistryDriver,
 };
 
 use super::super::ContainerView;
@@ -33,17 +33,25 @@ pub(super) enum Operation {
     NetworkSort,
     Detail,
     Logs,
+    Follow,
     Stats,
     Repositories,
     Tags,
 }
 
-type PendingResult = (async_channel::Receiver<()>, bool);
+#[derive(Clone, Copy)]
+enum PendingFailure {
+    Other,
+    Container(ContainerErrorCategory),
+}
+
+type PendingResult = (async_channel::Receiver<()>, Option<PendingFailure>);
 
 #[derive(Default)]
 pub(super) struct ControlledDriver {
     pub calls: Mutex<Vec<Operation>>,
     pub network_sorts: Mutex<Vec<ContainerNetworkSort>>,
+    pub repositories: Mutex<Option<Vec<ContainerRegistryRepository>>>,
     pending: Mutex<HashMap<Operation, PendingResult>>,
 }
 
@@ -53,17 +61,40 @@ impl ControlledDriver {
         self.pending
             .lock()
             .expect("受控请求锁")
-            .insert(operation, (receiver, fail));
+            .insert(operation, (receiver, fail.then_some(PendingFailure::Other)));
+        sender
+    }
+
+    pub fn delay_error(
+        &self,
+        operation: Operation,
+        category: ContainerErrorCategory,
+    ) -> async_channel::Sender<()> {
+        let (sender, receiver) = async_channel::bounded(1);
+        self.pending.lock().expect("受控请求锁").insert(
+            operation,
+            (receiver, Some(PendingFailure::Container(category))),
+        );
         sender
     }
 
     async fn complete(&self, operation: Operation) -> Result<()> {
         self.calls.lock().expect("驱动调用锁").push(operation);
         let pending = self.pending.lock().expect("受控请求锁").remove(&operation);
-        if let Some((receiver, fail)) = pending {
+        if let Some((receiver, failure)) = pending {
             receiver.recv().await.expect("释放受控请求");
-            if fail {
-                return Err(DomainError::Other("旧请求的受控失败".into()));
+            match failure {
+                Some(PendingFailure::Other) => {
+                    return Err(DomainError::Other("旧请求的受控失败".into()));
+                }
+                Some(PendingFailure::Container(category)) => {
+                    return Err(DomainError::Container(ContainerError::new(
+                        category,
+                        "受控读取",
+                        "受控访问失败",
+                    )));
+                }
+                None => {}
             }
         }
         Ok(())
@@ -227,6 +258,23 @@ impl ContainerDriver for ControlledDriver {
         })
     }
 
+    async fn follow_container_logs(
+        &self,
+        _profile: &ContainerEndpointProfile,
+        _id: &str,
+        _query: &ContainerLogQuery,
+        sink: ContainerLogSink,
+        _cancellation: ContainerOperationCancellation,
+    ) -> Result<()> {
+        // 模拟已取消的旧流仍送来一行并结束。
+        self.complete(Operation::Follow).await?;
+        let _ = sink(DockerContainerLogLine {
+            stream: DockerLogStream::Stdout,
+            message: "受控持续日志".into(),
+        });
+        Ok(())
+    }
+
     async fn container_stats(
         &self,
         _profile: &ContainerEndpointProfile,
@@ -269,9 +317,16 @@ impl ContainerRegistryDriver for ControlledDriver {
         _credential: Option<&ContainerRegistryCredential>,
     ) -> Result<Vec<ContainerRegistryRepository>> {
         self.complete(Operation::Repositories).await?;
-        Ok(vec![ContainerRegistryRepository {
-            name: "test/app".into(),
-        }])
+        Ok(self
+            .repositories
+            .lock()
+            .expect("仓库列表锁")
+            .clone()
+            .unwrap_or_else(|| {
+                vec![ContainerRegistryRepository {
+                    name: "test/app".into(),
+                }]
+            }))
     }
 
     async fn list_tags(

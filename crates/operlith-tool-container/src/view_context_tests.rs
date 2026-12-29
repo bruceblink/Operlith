@@ -8,6 +8,109 @@ use operlith_domain::entities::ContainerPlatform;
 mod support;
 use support::*;
 
+#[gpui_kit::test]
+fn registry_summaries_distinguish_unconfigured_loading_empty_and_denied(cx: &mut TestAppContext) {
+    use operlith_domain::error::ContainerErrorCategory;
+
+    let h = setup(cx);
+    h.visual.update(|_, app| {
+        assert_eq!(
+            h.view.read(app).registry_list_summary(),
+            "请先测试并采用 Registry 连接"
+        );
+    });
+    h.view.update(h.visual, |view, _| {
+        view.apply_registry_profile(
+            view.registry_candidate("https://registry.example.test", false),
+        );
+    });
+    let list = h.driver.delay(Operation::Repositories, false);
+    click(h.visual, "container-resource-registry");
+    h.visual
+        .update(|_, app| assert_eq!(h.view.read(app).registry_list_summary(), "正在读取仓库..."));
+    list.try_send(()).expect("释放仓库列表");
+    h.visual.run_until_parked();
+    h.visual
+        .update(|_, app| assert_eq!(h.view.read(app).registry_list_summary(), "1 个仓库"));
+
+    let tags = h
+        .driver
+        .delay_error(Operation::Tags, ContainerErrorCategory::PermissionDenied);
+    click(h.visual, "container-registry-repository-test/app");
+    h.visual.update(|_, app| {
+        assert_eq!(
+            h.view.read(app).registry_tag_summary().as_deref(),
+            Some("test/app：正在读取 Tag...")
+        );
+    });
+    tags.try_send(()).expect("释放标签权限失败");
+    h.visual.run_until_parked();
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert_eq!(view.registry_list_summary(), "1 个仓库");
+        assert!(
+            view.registry_tag_summary()
+                .is_some_and(|text| text.contains("Tag 读取失败"))
+        );
+    });
+
+    let tags = h
+        .driver
+        .delay_error(Operation::Tags, ContainerErrorCategory::Authentication);
+    click(h.visual, "container-registry-repository-test/app");
+    tags.try_send(()).expect("释放标签认证失败");
+    h.visual.run_until_parked();
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.registry_list_summary().contains("仓库读取失败"));
+        assert!(view.registry_tag_summary().is_none());
+    });
+    *h.driver.repositories.lock().expect("仓库列表锁") = Some(Vec::new());
+    click(h.visual, "container-registry-refresh");
+    h.visual
+        .update(|_, app| assert_eq!(h.view.read(app).registry_list_summary(), "暂无仓库"));
+    let failure = h
+        .driver
+        .delay_error(Operation::Repositories, ContainerErrorCategory::Timeout);
+    click(h.visual, "container-registry-refresh");
+    failure.try_send(()).expect("释放仓库读取超时");
+    h.visual.run_until_parked();
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(
+            view.registry_repositories
+                .as_ref()
+                .is_some_and(Vec::is_empty)
+        );
+        assert!(view.registry_list_summary().contains("仓库读取失败"));
+    });
+}
+
+#[path = "view_request_tests.rs"]
+mod request_tests;
+
+#[gpui_kit::test]
+fn refreshing_list_preserves_pending_detail(cx: &mut TestAppContext) {
+    let h = setup(cx);
+    click(h.visual, "container-resource-containers");
+    let release = h.driver.delay(Operation::Detail, false);
+    h.view.update(h.visual, |view, cx| {
+        view.load_detail("context-container".into(), cx)
+    });
+    h.visual.run_until_parked();
+    click(h.visual, "container-refresh");
+    let still_loading = h.visual.update(|_, app| h.view.read(app).detail_loading);
+    release.try_send(()).expect("释放详情请求");
+    h.visual.run_until_parked();
+    assert!(still_loading, "刷新列表不应结束详情加载");
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.selected_detail.is_some(), "详情结果应被保留");
+        assert!(!view.detail_loading);
+        assert!(view.containers.is_some());
+    });
+}
+
 #[path = "view_connection_tests.rs"]
 mod connection_tests;
 
@@ -354,7 +457,8 @@ fn verify_log_access_failure(
     click(h.visual, "container-refresh");
     let old_request = h.generation();
     h.view.update(h.visual, |view, _| {
-        assert!(view.can_export_logs(old_request, "context-container"));
+        let export = view.begin_request(RequestKind::Export);
+        assert!(view.can_export_logs(&export, "context-container"));
         view.logs_search = "private filter".into();
         view.resource_search = "private resource filter".into();
         view.engine_read_failed(
@@ -362,7 +466,7 @@ fn verify_log_access_failure(
             super::read_state::ReadScope::Logs,
         );
         assert!(view.logs.is_none());
-        assert!(!view.can_export_logs(old_request, "context-container"));
+        assert!(!view.can_export_logs(&export, "context-container"));
         assert!(view.logs_search.is_empty());
         assert!(view.logs_search_input.is_none());
         if category == operlith_domain::error::ContainerErrorCategory::Authentication {

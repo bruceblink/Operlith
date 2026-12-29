@@ -7,23 +7,6 @@ impl ContainerView {
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let mut content = self.render_registry_config(theme, cx);
-        if let Some(error) = &self.registry_error {
-            let mut background = theme.danger;
-            background.a = 0.12;
-            content = content.child(
-                h_flex()
-                    .id("container-registry-error")
-                    .debug_selector(|| "container-registry-error".into())
-                    .w_full()
-                    .gap(px(8.0))
-                    .p(px(10.0))
-                    .bg(background)
-                    .text_color(theme.danger)
-                    .child(Icon::new(IconName::CircleX))
-                    .child(div().flex_1().min_w_0().child(error.clone())),
-            );
-        }
-
         let repository_rows = self
             .registry_repositories
             .as_ref()
@@ -34,57 +17,59 @@ impl ContainerView {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        let repositories = if repository_rows.is_empty() {
-            empty_state(
-                if self.registry_loading {
-                    "正在读取镜像仓库..."
-                } else if self.registry_service.is_none() {
-                    "镜像仓库模块不可用"
-                } else if self.registry_repositories.is_some() {
-                    "暂无仓库"
-                } else if self.registry_profile.is_none() {
-                    "请测试并采用 Registry 连接"
-                } else if self.registry_error.is_some() {
-                    "仓库读取失败，请重试"
-                } else {
-                    "尚未查询仓库"
-                },
-                cx,
-            )
-            .into_any_element()
-        } else {
-            v_flex()
-                .w_full()
-                .gap(px(6.0))
-                .children(repository_rows)
-                .into_any_element()
-        };
-        content = content.child(info_panel(
-            "仓库",
-            self.registry_repositories.as_ref().map_or_else(
-                || "尚未查询".into(),
-                |repositories| format!("{} 个仓库", repositories.len()),
-            ),
-            cx,
-        ));
-        content = content.child(repositories);
-        if let Some(repository) = &self.selected_registry_repository {
-            let tags = self.registry_tags.as_ref().map_or_else(
-                || "尚未读取 Tag".into(),
-                |tags| {
-                    if tags.is_empty() {
-                        "没有 Tag".into()
-                    } else {
-                        tags.iter()
-                            .map(|tag| tag.name.as_str())
-                            .collect::<Vec<_>>()
-                            .join("、")
-                    }
-                },
-            );
-            content = content.child(info_panel("Tag", format!("{repository}：{tags}"), cx));
+        content = content.child(info_panel("仓库", self.registry_list_summary(), cx));
+        if !repository_rows.is_empty() {
+            content = content.child(v_flex().w_full().gap(px(6.0)).children(repository_rows));
+        }
+        if let Some(summary) = self.registry_tag_summary() {
+            content = content.child(info_panel("Tag", summary, cx));
         }
         content.into_any_element()
+    }
+
+    pub(super) fn registry_list_summary(&self) -> String {
+        if self.registry_service.is_none() {
+            "镜像仓库模块不可用".into()
+        } else if self.registry_profile.is_none() {
+            "请先测试并采用 Registry 连接".into()
+        } else if self.registry_list_loading {
+            "正在读取仓库...".into()
+        } else if let Some(error) = self.registry_list_error.as_ref().or_else(|| {
+            self.registry_error
+                .as_ref()
+                .filter(|_| self.registry_tags_error.is_none())
+        }) {
+            format!("仓库读取失败：{error}。请检查连接和权限后重试")
+        } else if let Some(repositories) = &self.registry_repositories {
+            if repositories.is_empty() {
+                "暂无仓库".into()
+            } else {
+                format!("{} 个仓库", repositories.len())
+            }
+        } else {
+            "尚未查询仓库".into()
+        }
+    }
+
+    pub(super) fn registry_tag_summary(&self) -> Option<String> {
+        let repository = self.selected_registry_repository.as_ref()?;
+        let status = if self.registry_tags_loading {
+            "正在读取 Tag...".into()
+        } else if let Some(error) = &self.registry_tags_error {
+            format!("Tag 读取失败：{error}。请重试")
+        } else if let Some(tags) = &self.registry_tags {
+            if tags.is_empty() {
+                "没有 Tag".into()
+            } else {
+                tags.iter()
+                    .map(|tag| tag.name.as_str())
+                    .collect::<Vec<_>>()
+                    .join("、")
+            }
+        } else {
+            "尚未读取 Tag".into()
+        };
+        Some(format!("{repository}：{status}"))
     }
 
     fn render_registry_config(
@@ -186,7 +171,7 @@ impl ContainerView {
                             .icon(operlith_ui::icons::refresh_cw())
                             .label("查询")
                             .disabled(
-                                self.registry_loading
+                                self.registry_list_loading
                                     || self.registry_service.is_none()
                                     || self.registry_profile.is_none()
                                     || self.platform != ContainerPlatform::Docker,

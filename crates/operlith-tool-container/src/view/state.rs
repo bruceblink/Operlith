@@ -10,10 +10,11 @@ impl ContainerView {
                 self.engine_read_succeeded();
                 self.detail_scroll = ScrollHandle::new();
                 self.selected_detail = Some(detail.into());
-                self.error = None;
+                self.clear_read_error(read_state::ReadScope::Detail);
             }
             Err(error) => {
                 self.selected_detail = None;
+                self.clear_container_stats();
                 self.engine_read_failed(&error, read_state::ReadScope::Detail);
             }
         }
@@ -37,6 +38,7 @@ impl ContainerView {
         self.clear_private_search();
         if self.platform == ContainerPlatform::Docker {
             self.error = None;
+            self.error_scope = None;
         }
         true
     }
@@ -55,23 +57,32 @@ impl ContainerView {
         }
     }
 
-    /// 所有读取共享请求编号。上下文变化时先结束旧状态，迟到回调只会被拒绝，
-    /// 不负责清理新页面的加载状态；没有取消接口的单次查询允许在后台结束。
+    /// 端点或页面上下文变化时结束全部 Engine 读取。单项刷新只失效所属请求。
     pub(super) fn invalidate_requests(&mut self) {
         self.request_id = self.request_id.wrapping_add(1);
+        self.advance_engine_session();
         self.loading = false;
         self.detail_loading = false;
+        self.detail_target = None;
+        self.stop_log_requests();
+        self.stop_stats_request();
+    }
+
+    pub(super) fn stop_log_requests(&mut self) {
+        self.stop_follow_request();
+        self.invalidate_request(RequestKind::Export);
         self.logs_loading = false;
+        self.logs_exporting = false;
+        if let Some(cancellation) = self.log_cancellation.take() {
+            cancellation.store(true, Ordering::Relaxed);
+        }
+    }
+
+    /// 切换持续读取保留已加载历史及其导出。
+    pub(super) fn stop_follow_request(&mut self) {
+        self.invalidate_request(RequestKind::Logs);
         self.logs_following = false;
-        self.stats_loading = false;
-        for cancellation in [
-            self.log_cancellation.take(),
-            self.log_follow_cancellation.take(),
-            self.stats_cancellation.take(),
-        ]
-        .into_iter()
-        .flatten()
-        {
+        if let Some(cancellation) = self.log_follow_cancellation.take() {
             cancellation.store(true, Ordering::Relaxed);
         }
         self.log_follow_paused = false;
@@ -79,27 +90,20 @@ impl ContainerView {
         self.pending_follow_bytes = 0;
     }
 
-    pub(super) fn is_current_request(&self, request_id: u64) -> bool {
-        let accepted = self.request_id == request_id;
-        #[cfg(test)]
-        if let Some(completions) = &self.request_completions {
-            let _ = completions.try_send((request_id, accepted));
+    pub(super) fn stop_stats_request(&mut self) {
+        self.invalidate_request(RequestKind::Stats);
+        self.stats_loading = false;
+        if let Some(cancellation) = self.stats_cancellation.take() {
+            cancellation.store(true, Ordering::Relaxed);
         }
-        accepted
-    }
-
-    pub(super) fn is_current_registry_request(&self, request_id: u64) -> bool {
-        let accepted = self.registry_request_id == request_id;
-        #[cfg(test)]
-        if let Some(completions) = &self.request_completions {
-            let _ = completions.try_send((request_id | (1 << 63), accepted));
-        }
-        accepted
     }
 
     pub(super) fn invalidate_registry_requests(&mut self) {
         self.registry_request_id = self.registry_request_id.wrapping_add(1);
+        self.advance_registry_session();
         self.registry_loading = false;
+        self.registry_list_loading = false;
+        self.registry_tags_loading = false;
     }
 
     pub(super) fn apply_registry_profile(&mut self, profile: ContainerRegistryProfile) -> bool {
@@ -121,6 +125,8 @@ impl ContainerView {
         self.registry_tags = None;
         self.selected_registry_repository = None;
         self.registry_error = None;
+        self.registry_list_error = None;
+        self.registry_tags_error = None;
     }
 
     pub(super) fn clear_resource_state(&mut self) {
@@ -132,6 +138,9 @@ impl ContainerView {
     /// Clear the selected page and its owned work while retaining the last
     /// successful Engine handshake across resource navigation and refreshes.
     pub(super) fn clear_resource_data(&mut self) {
+        self.invalidate_request(RequestKind::Detail);
+        self.detail_target = None;
+        self.stop_log_requests();
         self.snapshot_key = None;
         self.snapshot_at = None;
         self.snapshot_stale = false;
@@ -144,12 +153,6 @@ impl ContainerView {
         self.logs = None;
         self.logs_loading = false;
         self.logs_scroll = ScrollHandle::new();
-        if let Some(cancellation) = self.log_cancellation.take() {
-            cancellation.store(true, Ordering::Relaxed);
-        }
-        if let Some(cancellation) = self.log_follow_cancellation.take() {
-            cancellation.store(true, Ordering::Relaxed);
-        }
         self.logs_following = false;
         self.log_follow_paused = false;
         self.pending_follow_lines.clear();
@@ -161,11 +164,8 @@ impl ContainerView {
     }
 
     pub(super) fn clear_container_stats(&mut self) {
+        self.stop_stats_request();
         self.container_stats = None;
         self.container_stats_history.clear();
-        self.stats_loading = false;
-        if let Some(cancellation) = self.stats_cancellation.take() {
-            cancellation.store(true, Ordering::Relaxed);
-        }
     }
 }
