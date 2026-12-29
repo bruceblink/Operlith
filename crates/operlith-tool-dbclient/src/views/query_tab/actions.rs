@@ -23,7 +23,7 @@ use super::sql_utils::{
     parse_mysql_error_line, strip_leading_comments,
 };
 use super::{QueryResultTarget, QueryTab, QueryTabEvent};
-use crate::views::result_panel::{ResultPagination, ResultState, TotalRows};
+use crate::views::result_panel::{ResultPagination, ResultState, SortDir, TotalRows};
 
 impl QueryTab {
     /// Prevents query-side actions from racing a pending write or replacing staged edits.
@@ -106,6 +106,7 @@ impl QueryTab {
             true,
             self.result.clone(),
             None,
+            None,
             window,
             cx,
         );
@@ -141,6 +142,7 @@ impl QueryTab {
             title_sql,
             true,
             self.result.clone(),
+            None,
             None,
             window,
             cx,
@@ -182,6 +184,7 @@ impl QueryTab {
             false,
             self.plan_result.clone(),
             Some(self.plan_seq),
+            None,
             window,
             cx,
         );
@@ -195,6 +198,7 @@ impl QueryTab {
         is_run: bool,
         result_handle: Entity<crate::views::result_panel::ResultPanel>,
         plan_seq: Option<u64>,
+        sort: Option<(usize, SortDir)>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -264,6 +268,7 @@ impl QueryTab {
                             is_run,
                             result_handle_for_confirm,
                             plan_seq,
+                            sort,
                             cx,
                         );
                     });
@@ -280,6 +285,7 @@ impl QueryTab {
             is_run,
             result_handle,
             plan_seq,
+            sort,
             cx,
         );
     }
@@ -321,6 +327,7 @@ impl QueryTab {
         is_run: bool,
         result_handle: Entity<crate::views::result_panel::ResultPanel>,
         plan_seq: Option<u64>,
+        sort: Option<(usize, SortDir)>,
         cx: &mut Context<Self>,
     ) {
         if self.running || self.transaction_busy {
@@ -329,13 +336,12 @@ impl QueryTab {
         if !self.guard_no_pending_result_edits("执行 SQL", cx) {
             return;
         }
-        if is_run {
-            self.cancel_total_count(cx);
-        }
-        let pager = if is_run {
+        let mut pager = if is_run {
             paging_base_sql(&sql_to_run, conn.driver).map(|base_sql| Pager {
+                source_sql: title_sql.clone(),
                 base_sql: base_sql.clone(),
                 sort_base_sql: base_sql,
+                sort: None,
                 page: 0,
                 has_more: false,
                 page_size: self.page_size,
@@ -344,7 +350,14 @@ impl QueryTab {
         } else {
             None
         };
-        let (effective_sql, page_request) = if let Some(pager) = pager.as_ref() {
+        let (effective_sql, page_request) = if let Some(pager) = pager.as_mut() {
+            if sort.is_some()
+                && let Err(message) = pager.set_sort(sort, conn.driver)
+            {
+                self.pending_notification = Some(Notification::error(message).autohide(true));
+                cx.notify();
+                return;
+            }
             match page_sql(&pager.base_sql, pager.page_size, 0) {
                 Ok(sql) => (
                     sql,
@@ -354,6 +367,7 @@ impl QueryTab {
                     }),
                 ),
                 Err(message) => {
+                    self.cancel_total_count(cx);
                     self.pager = None;
                     self.result.update(cx, |result, cx| {
                         result.set_state(ResultState::Error(message), cx);
@@ -367,6 +381,7 @@ impl QueryTab {
         // An explain request has its own result panel and must not discard the data result's
         // current page; only a normal data query replaces the query tab pager.
         if is_run {
+            self.cancel_total_count(cx);
             self.pager = pager;
         }
         let count_base = is_run

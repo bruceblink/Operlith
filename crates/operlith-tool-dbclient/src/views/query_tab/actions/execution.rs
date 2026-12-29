@@ -106,9 +106,8 @@ impl QueryTab {
         if !pager.accepts_page(requested_page) {
             return;
         }
-        let base_sql = pager.base_sql.clone();
         let page_size = pager.page_size;
-        let effective_sql = match page_sql(&base_sql, page_size, requested_page) {
+        let effective_sql = match page_sql(&pager.base_sql, page_size, requested_page) {
             Ok(sql) => sql,
             Err(message) => {
                 self.pending_notification =
@@ -121,7 +120,7 @@ impl QueryTab {
         self.execute_query(
             conn,
             effective_sql,
-            base_sql,
+            pager.source_sql.clone(),
             false,
             Some(PageRequest {
                 page: requested_page,
@@ -170,6 +169,7 @@ impl QueryTab {
         pager.has_more = false;
         pager.total = TotalRows::Counting;
         let base_sql = pager.base_sql.clone();
+        let source_sql = pager.source_sql.clone();
         self.page_size = page_size;
         let effective_sql = match page_sql(&base_sql, page_size, 0) {
             Ok(sql) => sql,
@@ -184,7 +184,7 @@ impl QueryTab {
         self.execute_query(
             conn.clone(),
             effective_sql,
-            base_sql.clone(),
+            source_sql,
             false,
             Some(PageRequest { page: 0, page_size }),
             self.result.clone(),
@@ -253,6 +253,7 @@ impl QueryTab {
             true,
             self.result.clone(),
             None,
+            self.pager.as_ref().and_then(|pager| pager.sort),
             window,
             cx,
         );
@@ -290,8 +291,13 @@ impl QueryTab {
         let request_seq = self.run_seq;
         self.query_start = Some(Instant::now());
         let plan_request_seq = plan_seq;
-        let preserved_sort =
-            (!is_run && page_request.is_some()).then(|| result_handle.read(cx).sort_by());
+        let preserved_sort = page_request.and_then(|_| {
+            if is_run {
+                self.pager.as_ref().map(|pager| pager.sort)
+            } else {
+                Some(result_handle.read(cx).sort_by())
+            }
+        });
         // 只读拦截时恢复原结果，避免一直显示执行中。
         let prev_state = result_handle.read(cx).state().clone();
         result_handle.update(cx, |r, cx| {

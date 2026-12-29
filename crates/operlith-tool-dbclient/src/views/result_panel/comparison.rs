@@ -14,6 +14,11 @@ use super::{ResultPanel, ResultState, TotalRows};
 impl ResultPanel {
     pub fn set_source_sql(&mut self, sql: Option<String>) {
         self.source_sql = sql;
+        self.executed_sql = None;
+    }
+
+    pub(crate) fn set_executed_sql(&mut self, sql: String) {
+        self.executed_sql = (self.source_sql.as_deref() != Some(sql.as_str())).then_some(sql);
     }
 
     pub(crate) fn set_source_schema(&mut self, schema: Option<String>) {
@@ -22,6 +27,10 @@ impl ResultPanel {
 
     pub(crate) fn source_sql(&self) -> Option<String> {
         self.source_sql.clone()
+    }
+
+    pub(crate) fn replay_sql(&self) -> Option<&str> {
+        self.executed_sql.as_deref().or(self.source_sql.as_deref())
     }
 
     pub(crate) fn source_schema(&self) -> Option<String> {
@@ -133,7 +142,7 @@ impl ResultPanel {
             result,
             role,
             self.connection.as_ref(),
-            self.source_sql.as_deref(),
+            self.replay_sql(),
             scope,
             scope_key,
             self.pinned_target.clone(),

@@ -75,6 +75,7 @@ impl QueryTab {
             true,
             self.result.clone(),
             None,
+            None,
             window,
             cx,
         );

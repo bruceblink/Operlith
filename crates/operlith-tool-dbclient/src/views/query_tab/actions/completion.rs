@@ -93,8 +93,12 @@ impl QueryTab {
                 let target_for_result = request_pinned_target
                     .as_ref()
                     .map(|(s, t)| (Some(s.clone()), t.clone()));
+                let executed_sql = page_request
+                    .and_then(|_| self.pager.as_ref().map(|pager| pager.base_sql.clone()))
+                    .unwrap_or_else(|| query.sql.clone());
                 result_handle.update(cx, |r, cx| {
-                    r.set_source_sql(Some(title_sql.clone()));
+                    r.set_source_sql(Some(title_sql));
+                    r.set_executed_sql(executed_sql);
                     r.set_source_schema(query.default_schema.clone());
                     r.set_pinned_target(target_for_result);
                     r.set_state(ResultState::Ok(Arc::new(qr)), cx);

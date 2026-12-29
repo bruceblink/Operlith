@@ -269,6 +269,7 @@ fn virtual_view_rejects_direct_sql_and_keeps_refresh_bound_to_its_query(cx: &mut
             true,
             tab.result.clone(),
             None,
+            None,
             window,
             cx,
         );

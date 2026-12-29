@@ -2,7 +2,7 @@ use gpui_kit::Context;
 use gpui_kit::component::notification::Notification;
 
 use super::super::QueryTab;
-use super::super::paging::{PageRequest, Pager, page_sql, sort_sql};
+use super::super::paging::{PageRequest, page_sql};
 use crate::views::result_panel::SortDir;
 
 impl QueryTab {
@@ -31,7 +31,7 @@ impl QueryTab {
             });
             return;
         }
-        let Some(pager) = self.pager.as_ref().cloned() else {
+        let Some(mut pager) = self.pager.as_ref().cloned() else {
             // Without server pagination, the existing local result sort remains usable offline.
             self.result
                 .update(cx, |result, _| result.clear_sort_h_scroll_preservation());
@@ -44,26 +44,11 @@ impl QueryTab {
             });
             return;
         };
-        let sort_base_sql = pager.sort_base_sql.clone();
-        let sorted_base_sql = match current {
-            Some((column_index, direction)) => {
-                match sort_sql(&sort_base_sql, column_index, direction, conn.driver) {
-                    Ok(sql) => sql,
-                    Err(message) => {
-                        self.result.update(cx, |result, cx| {
-                            result.restore_sort(previous, cx);
-                            result.clear_sort_h_scroll_preservation();
-                        });
-                        self.pending_notification =
-                            Some(Notification::error(message).autohide(true));
-                        cx.notify();
-                        return;
-                    }
-                }
-            }
-            None => sort_base_sql.clone(),
-        };
-        let effective_sql = match page_sql(&sorted_base_sql, pager.page_size, 0) {
+        let page_size = pager.page_size;
+        let ordered_query = pager
+            .set_sort(current, conn.driver)
+            .and_then(|()| page_sql(&pager.base_sql, page_size, 0));
+        let effective_sql = match ordered_query {
             Ok(sql) => sql,
             Err(message) => {
                 self.result.update(cx, |result, cx| {
@@ -75,24 +60,16 @@ impl QueryTab {
                 return;
             }
         };
-        self.pager = Some(Pager {
-            base_sql: sorted_base_sql,
-            sort_base_sql: sort_base_sql.clone(),
-            page: 0,
-            has_more: false,
-            page_size: pager.page_size,
-            total: pager.total,
-        });
-        let title_sql = self.result.read(cx).source_sql().unwrap_or(sort_base_sql);
+        pager.page = 0;
+        pager.has_more = false;
+        let title_sql = pager.source_sql.clone();
+        self.pager = Some(pager);
         self.execute_query(
             conn,
             effective_sql,
             title_sql,
             false,
-            Some(PageRequest {
-                page: 0,
-                page_size: pager.page_size,
-            }),
+            Some(PageRequest { page: 0, page_size }),
             self.result.clone(),
             None,
             cx,

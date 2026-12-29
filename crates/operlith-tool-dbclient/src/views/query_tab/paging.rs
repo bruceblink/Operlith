@@ -11,10 +11,13 @@ use crate::views::result_panel::{SortDir, TotalRows};
 
 #[derive(Debug, Clone)]
 pub(super) struct Pager {
+    /// 与本次数据查询对应的编辑器语句，供结果栏重新应用条件。
+    pub(super) source_sql: String,
     /// 当前用于分页的只读查询，不含 LIMIT/OFFSET，可能包含服务端排序包装。
     pub(super) base_sql: String,
     /// 当前分页查询在服务端排序前的基准 SQL；保留结果筛选但不包含排序包装。
     pub(super) sort_base_sql: String,
+    pub(super) sort: Option<(usize, SortDir)>,
     /// 从 0 开始的当前页码。
     pub(super) page: usize,
     pub(super) has_more: bool,
@@ -30,6 +33,19 @@ pub(super) struct PageRequest {
 }
 
 impl Pager {
+    pub(super) fn set_sort(
+        &mut self,
+        sort: Option<(usize, SortDir)>,
+        driver: DriverKind,
+    ) -> Result<(), String> {
+        self.base_sql = match sort {
+            Some((index, direction)) => sort_sql(&self.sort_base_sql, index, direction, driver)?,
+            None => self.sort_base_sql.clone(),
+        };
+        self.sort = sort;
+        Ok(())
+    }
+
     /// 精确总数可用时允许跳到任意有效页；否则只接受已加载页和下一页。
     pub(super) fn accepts_page(&self, requested_page: usize) -> bool {
         if requested_page == self.page {
@@ -532,8 +548,10 @@ mod tests {
     #[test]
     fn known_total_allows_valid_page_jumps() {
         let pager = Pager {
+            source_sql: "SELECT * FROM t".into(),
             base_sql: "SELECT * FROM t".into(),
             sort_base_sql: "SELECT * FROM t".into(),
+            sort: None,
             page: 0,
             has_more: true,
             page_size: 100,
@@ -550,8 +568,10 @@ mod tests {
     #[test]
     fn unknown_total_keeps_paging_adjacent() {
         let pager = Pager {
+            source_sql: "SELECT * FROM t".into(),
             base_sql: "SELECT * FROM t".into(),
             sort_base_sql: "SELECT * FROM t".into(),
+            sort: None,
             page: 1,
             has_more: true,
             page_size: 100,

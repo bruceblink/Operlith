@@ -131,20 +131,20 @@ impl QueryTab {
         let Some(source) = result.current_comparison_snapshot("源") else {
             return Err("请先执行一个结果查询".into());
         };
-        let Some(source_sql) = result.source_sql() else {
+        let Some(source_sql) = result.replay_sql() else {
             return Err("当前结果没有可重放的 SQL".into());
         };
         if source_sql.trim().is_empty() {
             return Err("当前结果没有可重放的 SQL".into());
         }
-        if is_write_statement(&source_sql) {
+        if is_write_statement(source_sql) {
             return Err("当前结果来自写操作，不能在其他连接上重放".into());
         }
         let page = self.cross_compare_page(result);
         Ok(CrossCompareRequest {
             source_result_revision: result.result_revision(),
             source_schema: result.source_schema(),
-            source_sql,
+            source_sql: source_sql.to_string(),
             source,
             source_connection,
             page,
