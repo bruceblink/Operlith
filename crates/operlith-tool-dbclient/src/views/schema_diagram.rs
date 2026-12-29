@@ -22,6 +22,7 @@ mod load;
 mod relations;
 
 use load::load_diagram;
+use relations::display_identifier;
 
 const MAX_DIAGRAM_TABLES: usize = 128;
 const MAX_DIAGRAM_COLUMNS: usize = 64;
@@ -364,8 +365,9 @@ impl SchemaDiagramPanel {
                                 .text_ellipsis()
                                 .whitespace_nowrap()
                                 .child(format!(
-                                    "{} → {}.{}",
-                                    relation.name, relation.ref_schema, relation.ref_table
+                                    "{} → {}",
+                                    display_identifier(self.connection.driver, &relation.name),
+                                    relation.target_label(self.connection.driver)
                                 )),
                         ),
                 );
