@@ -16,6 +16,7 @@ impl Render for KafkaTopicTestHost {
 #[gpui_kit::test]
 fn kafka_topics_reflow_header_and_split_at_supported_widths(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
+    let long_topic = "operlith.integration.customer-shipment-visibility-eu-west-blue-green-historical-backfill-20261229";
     let cluster = KafkaClusterConfig::new("主题布局 Kafka", vec!["127.0.0.1:19092".into()]);
     let service = Arc::new(KafkaService::new(
         Arc::new(FakeKafkaDriver),
@@ -53,7 +54,7 @@ fn kafka_topics_reflow_header_and_split_at_supported_widths(cx: &mut TestAppCont
         view.topics = (0..32)
             .map(|index| KafkaTopic {
                 name: if index == 0 {
-                    "operlith.integration.topic-with-a-long-name".into()
+                    long_topic.into()
                 } else {
                     format!("operlith.integration.topic-{index:02}")
                 },
@@ -68,7 +69,7 @@ fn kafka_topics_reflow_header_and_split_at_supported_widths(cx: &mut TestAppCont
                 }],
             })
             .collect();
-        view.selected_topic = Some("operlith.integration.topic-with-a-long-name".into());
+        view.selected_topic = Some(long_topic.into());
         view.section = KafkaSection::Topics;
         view.loading_clusters = false;
         view.loading_runtime = false;
@@ -94,7 +95,7 @@ fn kafka_topics_reflow_header_and_split_at_supported_widths(cx: &mut TestAppCont
             partitions
                 .zip(partition_scrollbar)
                 .is_some_and(|(content, gutter)| {
-                    content.size.height > px(0.0)
+                    content.size.height >= px(180.0)
                         && content.right() <= gutter.origin.x
                         && gutter.size.width == px(crate::KAFKA_TOPIC_SCROLLBAR_WIDTH)
                 }),
@@ -170,11 +171,6 @@ fn kafka_topics_reflow_header_and_split_at_supported_widths(cx: &mut TestAppCont
                 && scrollbar.size.width == px(16.0),
             "主题列表内容不能被滚动条覆盖，滚动条应使用完整交互宽度并贴合列表边缘: list={list:?}, list_content={list_content:?}, scrollbar={scrollbar:?}"
         );
-        assert!(
-            list.size.height >= px(300.0),
-            "主题列表应保留足够的可用高度: width={width}, list={list:?}"
-        );
-
         if width < 700.0 {
             assert!(
                 header.origin.y + header.size.height > search.origin.y,
@@ -185,6 +181,10 @@ fn kafka_topics_reflow_header_and_split_at_supported_widths(cx: &mut TestAppCont
             assert!(
                 list.bottom() <= detail.origin.y && detail.bottom() <= split.bottom(),
                 "紧凑窗口中列表和详情应上下排列且留在分栏内: split={split:?}, list={list:?}, detail={detail:?}"
+            );
+            assert!(
+                list.size.height < px(410.0),
+                "大量主题仍应留在有界滚动区: list={list:?}"
             );
         } else {
             assert!(
@@ -202,6 +202,30 @@ fn kafka_topics_reflow_header_and_split_at_supported_widths(cx: &mut TestAppCont
             "主题操作栏应留在详情面板内: actions={actions:?}, detail={detail:?}"
         );
     }
+
+    visual_cx.simulate_resize(size(px(1008.0), px(672.0)));
+    visual_cx.run_until_parked();
+    let full_list = visual_cx.debug_bounds("kafka-topic-list-panel");
+    kafka_entity.update(visual_cx, |view, cx| {
+        view.topics.truncate(3);
+        cx.notify();
+    });
+    visual_cx.run_until_parked();
+    let short_list = visual_cx.debug_bounds("kafka-topic-list-panel");
+    let last_row = visual_cx.debug_bounds("kafka-topic-row-operlith.integration.topic-02");
+    let partitions = visual_cx.debug_bounds("kafka-partition-scroll");
+    let browse = visual_cx.debug_bounds("kafka-topic-partition-browse-0");
+    assert!(
+        short_list
+            .zip(full_list)
+            .is_some_and(|(short, full)| short.size.height < full.size.height)
+    );
+    assert!(last_row.zip(short_list).is_some_and(|(row, list)| {
+        row.origin.y >= list.origin.y && row.bottom() < list.bottom()
+    }));
+    assert!(browse.zip(partitions).is_some_and(|(action, viewport)| {
+        action.origin.y >= viewport.origin.y && action.bottom() <= viewport.bottom()
+    }));
 }
 
 #[gpui_kit::test]

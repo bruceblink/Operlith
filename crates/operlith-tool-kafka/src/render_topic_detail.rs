@@ -6,7 +6,7 @@ impl KafkaView {
         &self,
         topic: &KafkaTopic,
         compact: bool,
-        compact_height: f32,
+        compact_partition_height: f32,
         _window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
@@ -86,9 +86,7 @@ impl KafkaView {
         }
         v_flex()
             .debug_selector(|| "kafka-topic-detail".into())
-            .when(compact, |panel| {
-                panel.w_full().h(px(compact_height)).flex_none().min_w_0()
-            })
+            .when(compact, |panel| panel.w_full().flex_none().min_w_0())
             .when(!compact, |panel| panel.w(px(390.0)).flex_none().h_full())
             .min_h_0()
             .gap(px(8.0))
@@ -146,10 +144,37 @@ impl KafkaView {
                     ),
             )
             .child(
+                operlith_ui::responsive_toolbar()
+                    .child(
+                        operlith_ui::clickable_button("kafka-open-topic-messages")
+                            .debug_selector(|| "kafka-open-topic-messages".into())
+                            .outline()
+                            .small()
+                            .icon(IconName::Search)
+                            .label("浏览消息")
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.open_topic_messages(window, cx);
+                            })),
+                    )
+                    .child(
+                        operlith_ui::clickable_button("kafka-open-topic-config")
+                            .debug_selector(|| "kafka-open-topic-config".into())
+                            .outline()
+                            .small()
+                            .label("Topic 配置")
+                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                                this.open_topic_config(window, cx);
+                            })),
+                    ),
+            )
+            .child(
                 h_flex()
                     .id("kafka-partition-viewport")
                     .debug_selector(|| "kafka-partition-viewport".into())
-                    .flex_1()
+                    .when(compact, |viewport| {
+                        viewport.h(px(compact_partition_height)).flex_none()
+                    })
+                    .when(!compact, |viewport| viewport.flex_1())
                     .min_w_0()
                     .min_h_0()
                     .items_stretch()
@@ -218,30 +243,6 @@ impl KafkaView {
                                         this.begin_delete_topic(window, cx);
                                     })),
                             ),
-                    ),
-            )
-            .child(
-                operlith_ui::responsive_toolbar()
-                    .child(
-                        operlith_ui::clickable_button("kafka-open-topic-messages")
-                            .debug_selector(|| "kafka-open-topic-messages".into())
-                            .outline()
-                            .small()
-                            .icon(IconName::Search)
-                            .label("浏览消息")
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.open_topic_messages(window, cx);
-                            })),
-                    )
-                    .child(
-                        operlith_ui::clickable_button("kafka-open-topic-config")
-                            .debug_selector(|| "kafka-open-topic-config".into())
-                            .outline()
-                            .small()
-                            .label("Topic 配置")
-                            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                                this.open_topic_config(window, cx);
-                            })),
                     ),
             )
     }

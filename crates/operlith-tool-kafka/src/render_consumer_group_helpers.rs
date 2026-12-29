@@ -174,6 +174,7 @@ pub(crate) fn consumer_offset_row(
     browse_action: Option<gpui_kit::AnyElement>,
 ) -> impl IntoElement {
     let lag_text = display_option_i64(offset.lag);
+    let partition = offset.partition;
     let lag_color = match offset.lag {
         Some(0) => theme.success,
         Some(value) if value > 0 => theme.warning,
@@ -191,12 +192,29 @@ pub(crate) fn consumer_offset_row(
         .border_b_1()
         .border_color(theme.border)
         .child(
-            div()
+            h_flex()
                 .flex_1()
-                .min_w_0()
-                .text_sm()
-                .truncate()
-                .child(format!("{} / {}", offset.topic, offset.partition)),
+                .min_w(px(96.0))
+                .items_center()
+                .gap(px(6.0))
+                .child(
+                    div()
+                        .debug_selector(move || {
+                            format!("kafka-consumer-offset-partition-{partition}")
+                        })
+                        .flex_none()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .whitespace_nowrap()
+                        .child(format!("P {partition}")),
+                )
+                .child(
+                    div()
+                        .min_w_0()
+                        .truncate()
+                        .text_sm()
+                        .child(offset.topic.clone()),
+                ),
         )
         .child(offset_value("已提交", offset.committed_offset, theme))
         .child(offset_value("末尾", offset.end_offset, theme))

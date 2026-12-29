@@ -24,17 +24,14 @@ impl KafkaView {
         // detail column; stack only when the sidebar leaves less than 900px.
         let compact = width < 900.0;
         let narrow = width < 700.0;
-        // Give the list the larger share of the available space; the outer page
-        // can still scroll when the stacked detail and management form are tall.
         let reserved_height = if self.topic_create_form_visible() {
             360.0
         } else {
             250.0
         };
         let split_max_height = (f32::from(viewport.height) - reserved_height).max(320.0);
-        let compact_list_height = (f32::from(viewport.height) * 0.55).clamp(300.0, 520.0);
-        let compact_detail_height = (f32::from(viewport.height) * 0.32).clamp(280.0, 360.0);
-        let compact_split_height = compact_list_height + compact_detail_height + 14.0;
+        let compact_list_max_height = (f32::from(viewport.height) * 0.4).clamp(216.0, 360.0);
+        let compact_partition_height = (f32::from(viewport.height) * 0.3).clamp(180.0, 260.0);
         let query = value(&self.topic_search, cx).to_lowercase();
         let visible_indices = matching_topic_indices(&self.topics, &query);
         let visible_count = visible_indices.len();
@@ -152,19 +149,24 @@ impl KafkaView {
             )
             .w_full()
             .min_w_0()
-            .flex_1()
             .min_h_0()
+            .when(compact, |list| {
+                list.with_sizing_behavior(gpui_kit::ListSizingBehavior::Infer)
+                    .max_h(px(compact_list_max_height))
+            })
+            .when(!compact, |list| list.flex_1())
             .track_scroll(&self.topic_scroll);
             let table = h_flex()
                 .id("kafka-topic-table")
                 .debug_selector(|| "kafka-topic-table".into())
-                .size_full()
+                .w_full()
+                .when(!compact, |table| table.h_full())
                 .items_stretch()
                 .child(
                     v_flex()
                         .id("kafka-topic-list-content")
                         .debug_selector(|| "kafka-topic-list-content".into())
-                        .h_full()
+                        .when(!compact, |content| content.h_full())
                         .flex_1()
                         .min_w_0()
                         .min_h_0()
@@ -187,8 +189,12 @@ impl KafkaView {
             div()
                 .debug_selector(|| "kafka-topic-list-viewport".into())
                 .relative()
-                .h_full()
-                .flex_1()
+                .when(compact, |viewport| {
+                    viewport
+                        .max_h(px(compact_list_max_height))
+                        .overflow_hidden()
+                })
+                .when(!compact, |viewport| viewport.h_full().flex_1())
                 .min_h_0()
                 .child(table)
                 .into_any_element()
@@ -199,13 +205,7 @@ impl KafkaView {
             v_flex()
                 .id("kafka-topic-detail-loading")
                 .debug_selector(|| "kafka-topic-detail-loading".into())
-                .when(compact, |panel| {
-                    panel
-                        .w_full()
-                        .h(px(compact_detail_height))
-                        .flex_none()
-                        .min_w_0()
-                })
+                .when(compact, |panel| panel.w_full().flex_none().min_w_0())
                 .when(!compact, |panel| panel.w(px(390.0)).flex_none())
                 .min_h_0()
                 .child(loading_transition(
@@ -216,18 +216,12 @@ impl KafkaView {
         } else {
             selected_topic
                 .map(|topic| {
-                    self.render_topic_detail(topic, compact, compact_detail_height, window, cx)
+                    self.render_topic_detail(topic, compact, compact_partition_height, window, cx)
                         .into_any_element()
                 })
                 .unwrap_or_else(|| {
                     v_flex()
-                        .when(compact, |panel| {
-                            panel
-                                .w_full()
-                                .h(px(compact_detail_height))
-                                .flex_none()
-                                .min_w_0()
-                        })
+                        .when(compact, |panel| panel.w_full().flex_none())
                         .when(!compact, |panel| panel.w(px(390.0)).flex_none())
                         .min_h_0()
                         .min_w_0()
@@ -323,9 +317,7 @@ impl KafkaView {
                     .debug_selector(|| "kafka-topic-split".into())
                     .w_full()
                     .min_h_0()
-                    .when(compact, |layout| {
-                        layout.flex_col().flex_none().h(px(compact_split_height))
-                    })
+                    .when(compact, |layout| layout.flex_col().flex_none())
                     .when(!compact, |layout| {
                         layout
                             .flex_1()
@@ -338,8 +330,9 @@ impl KafkaView {
                         operlith_ui::workbench_panel(cx)
                             .debug_selector(|| "kafka-topic-list-panel".into())
                             .p_0()
-                            .when(compact, |panel| {
-                                panel.h(px(compact_list_height)).flex_none()
+                            .when(compact, |panel| panel.flex_none())
+                            .when(compact && self.loading_runtime, |panel| {
+                                panel.h(px(compact_list_max_height))
                             })
                             .when(!compact, |panel| panel.w_auto().h_full().flex_1())
                             .when(selection_filtered, |panel| {

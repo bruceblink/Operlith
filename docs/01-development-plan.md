@@ -9,11 +9,11 @@
 | 阶段 | 已有进展 | 待办与验收 |
 |---|---|---|
 | P0 数据隔离与基线 | Mac ARM64 Debug 数据隔离和五轮基线已验收。 | 后续使用相同负载和测量范围复测。屏幕可见时延、40 分钟长稳及正式 Release 用户库启动仍待验证。 |
-| P1 桌面工作台 | 首页布局、导航、主题及键盘搜索、打开和返回已有 Mac 实窗证据。 | 补无提示用户试用及完整辅助技术验收，涵盖 VoiceOver 和输入法。 |
+| P1 桌面工作台 | 首页布局及键盘导航已有 Mac 实窗证据。Linux 已核对共享窗口布局、弹窗与提示，以及数据库、API、Kafka 的已配置界面。 | 继续逐工具核对已配置资源、长数据和异常状态。补无提示用户试用及完整辅助技术验收，涵盖 VoiceOver 和输入法。 |
 | P2 系统诊断 | 进程详情与返回、采样时间显示、退出和权限拒绝已有测试。Mac 已核对 10k 合成进程的筛选、排序和末行到达。 | 补长稳资源回收和可见反馈 P95，Windows 原生验证另行记录。 |
 | P3 Git 与 SSH/SFTP | Mac 已核对 Git 指定片段暂存、撤回及索引回读，以及 SFTP 不确定写入后的冲突处理与再次保存。 | 最新 SFTP 菜单权限复检仍需按变更复验，Git 单路径性能尚无达标结论。 |
 | P4 数据库 | PostgreSQL 外键 JOIN 补全、执行计划反馈及查询标签上下文已在 Linux 正式入口定向复验。实库查询、只读会话、连接恢复、取消、事务回读和 DDL 预览已有证据。Linux 正式入口已核对 PostgreSQL、MySQL、SQLite 的表结构迁移及关系图。 | 补 Mac ARM64 正式入口实窗后再扩展 MySQL JOIN 补全。继续补齐[数据库验收矩阵](#数据库工作区)。 |
-| P5 推广与长期运行 | API、MQTT、Kafka、Docker、S3 兼容存储和插件已有部分隔离实服或离屏证据。 | 分工具补实窗和长稳。COS/OSS、生产证书信任链及发布验收仍待验证。 |
+| P5 推广与长期运行 | API 请求结果和 Kafka 消费组分页已有 Linux 实窗证据。MQTT、Docker、S3 兼容存储和插件已有部分隔离实服或离屏证据。 | 分工具补失败恢复与长稳。COS/OSS、生产证书信任链及发布验收仍待验证。 |
 
 近期先完善整个工作台的布局。先验收主窗口、导航、标题、工具栏、设置、弹窗和提示，再逐一验收工具总览、数据库、API、Kafka、MQTT、Git、SSH、云存储、容器管理、系统监控及已注册的剪贴板和插件入口。每个工具验证明暗主题、三个基准尺寸，以及放大字号、长名称和空状态等适用场景。完成布局切片后再推进对应的功能改进。
 
@@ -145,6 +145,12 @@ Linux x86_64 正式 Debug 入口在 1008×672 浅色窗口核对 20 条记录的
 Linux x86_64 正式 Debug 入口在 1440×900 浅色窗口确认，复制提示出现时可保存 API 请求并打开导入菜单。1008×672 深色窗口的 SQLite 结果使用 140 行隔离数据，分页区换成两行时，Toast 仍在其上方，提示显示期间可以翻页。1024×768 深色窗口从数据库切到设置后，提示随页面调整位置，大字号设置可保存。640 像素宽的离屏测试同时核对提示与底部导航之间的空间。截图和日志位于 `target/p1-acceptance/toast-position/`。
 
 格式、源码大小、编译检查、严格 Clippy 和正式入口构建通过。全工作区测试通过 3372 项，忽略 125 项。隔离应用数据、测试数据库、HTTP 服务和桌面容器已清理。
+
+**Kafka 已配置界面复验。** 窄窗下，Topic 列表按可见条数收起，长列表在限定高度内滚动。详情为分区清单单独保留空间，浏览消息和查看 Topic 配置的入口放在清单上方。消费组 Offset 行独立显示分区号，长 Topic 名截断时仍能辨认目标分区。
+
+Linux x86_64 正式 Debug 入口连接隔离的 Kafka 4.0.0。1008×672 浅色窗口中，同一长 Topic 的分区可视区从约 12 像素增至约 200 像素，可以拖动滚动条找到分区 50。1008×672 深色大字号核对长名称、筛选和 9 条主题滚到末项，1024×768 深色核对消息详情，1440×900 浅色核对 51 条已提交 Offset 翻页。分区详情和消费组均能打开分区 50 的消息浏览，起始 Offset 为 0，读回两条消息与 Kafka CLI 一致。截图和日志位于 `target/p1-acceptance/kafka-workspace-layout/`。
+
+格式、源码大小、编译检查、严格 Clippy 和正式入口构建通过。全工作区通过 3372 项，忽略 125 项。隔离应用数据、Broker、桌面容器和网络已清理。
 
 **待验收**　无提示用户试用和完整辅助技术验收仍未完成。现有实窗检查不构成易用性通过结论。
 
@@ -415,7 +421,7 @@ Linux 全仓格式、源码大小、编译检查、严格 Clippy 和正式入口
 
 **已验证**　`9a8ef580` 修复 gRPC 导入迟到结果覆盖当前请求的问题。API 测试 72 项通过，忽略 3 项。隔离 Docker HTTP 和 gRPC 服务上的 3 项集成测试通过，服务已清理。日志位于 `target/p5-acceptance/grpc-guard-checked.log` 和 `grpc-current.log`。
 
-Docker Mosquitto 2.0.20 在端口 18883 通过 MQTT 3.1.1、5.0 连接及消息收发、背压重试和取消测试，共 4 项。`0a5af919` 覆盖 Kafka 分页与端点移除。Kafka 4.0.0 和 Connect 4.0.0 在端口 61105、61106 通过 51 个分区的消费组 Offset 回读和 Connect REST 测试，各 1 项。GPUI 离屏测试使用该快照核对翻页、返回和可选端点移除，共 2 项。Kafka 操作尚未取得实窗结论。日志位于 `target/p5-acceptance/mqtt-live.log`、`kafka-pagination-checked.log`、`kafka-connect-real.log` 和 `kafka-gpui-checked.log`。
+Docker Mosquitto 2.0.20 在端口 18883 通过 MQTT 3.1.1、5.0 连接及消息收发、背压重试和取消测试，共 4 项。`0a5af919` 覆盖 Kafka 分页与端点移除。Kafka 4.0.0 和 Connect 4.0.0 在端口 61105、61106 通过 51 个分区的消费组 Offset 回读和 Connect REST 测试，各 1 项。GPUI 离屏测试使用该快照核对翻页、返回和可选端点移除，共 2 项。Kafka 消费组分页和历史消息读取的 Linux 实窗证据见 P1。可选端点移除、连接失败恢复和长时间运行仍待实窗验收。日志位于 `target/p5-acceptance/mqtt-live.log`、`kafka-pagination-checked.log`、`kafka-connect-real.log` 和 `kafka-gpui-checked.log`。
 
 Mac 本机 Docker 29.10.1 通过原生 socket 只读查询。隔离 Registry 端口 63346 通过摘要和读取测试各 1 项。RustFS 的 S3 兼容服务在端口 62832 通过上传、下载、拒绝覆盖、只读和清理测试。COS、OSS 尚未通过这些测试。插件在端口 61834、61843 的隔离 HTTPS 服务上通过目录和下载测试，生产证书信任链仍待核验。工作区测试包含真实测试插件进程的启动、调用和退出。上述测试服务已清理。日志位于 `target/p5-acceptance/docker-readonly.log`、`registry-live.log`、`s3-live.log`、`plugin-https.log` 和 `target/p1-acceptance/workspace-all-current.log`。
 

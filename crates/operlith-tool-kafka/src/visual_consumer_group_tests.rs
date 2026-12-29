@@ -381,6 +381,17 @@ fn kafka_consumer_group_offset_browse_preserves_message_context(cx: &mut TestApp
             }),
         "committed-offset action must be visible before clicking"
     );
+    let partition = visual_cx.debug_bounds("kafka-consumer-offset-partition-2");
+    assert!(
+        partition.is_some_and(|bounds| {
+            bounds.size.width >= px(12.0)
+                && bounds.origin.x >= viewport.origin.x
+                && bounds.right() <= viewport.right()
+                && bounds.origin.y >= viewport.origin.y
+                && bounds.bottom() <= viewport.bottom()
+        }),
+        "Partition number must be visible alongside the browse action: {partition:?}, {viewport:?}"
+    );
     click(visual_cx, "kafka-consumer-group-browse-events-2-18");
     visual_cx.run_until_parked();
 
