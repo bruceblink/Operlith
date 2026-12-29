@@ -214,6 +214,15 @@ where
         );
         return Err(DomainError::Forbidden(READ_ONLY_MESSAGE.into()));
     }
+    if b.driver_kind() == DriverKind::Mysql
+        && let Some(keyword) = statements
+            .iter()
+            .find_map(|statement| mysql_transaction_ddl_keyword(statement))
+    {
+        return Err(DomainError::Forbidden(format!(
+            "MySQL 手动事务中无法执行 {keyword}：这类语句可能隐式提交或无法回滚。请先提交或回滚当前事务，再单独执行。"
+        )));
+    }
     if let Some(schema) = query
         .default_schema
         .as_deref()
@@ -247,6 +256,38 @@ where
         warnings: batch.warnings,
         ..batch.last_result
     })
+}
+
+fn mysql_transaction_ddl_keyword(mut sql: &str) -> Option<String> {
+    let keyword = loop {
+        sql = sql.trim_start();
+        if sql.starts_with('#')
+            || sql
+                .strip_prefix("--")
+                .is_some_and(|rest| rest.starts_with(|ch: char| ch.is_ascii_whitespace()))
+        {
+            sql = sql.split_once('\n')?.1;
+        } else if let Some(comment) = sql.strip_prefix("/*") {
+            let (body, rest) = comment.split_once("*/")?;
+            // MySQL can execute the body of /*! ... */, optionally after a version number.
+            if let Some(body) = body.strip_prefix('!')
+                && let Some(keyword) =
+                    first_keyword(body.trim_start_matches(|ch: char| {
+                        ch.is_ascii_whitespace() || ch.is_ascii_digit()
+                    }))
+            {
+                break keyword;
+            }
+            sql = rest;
+        } else {
+            break first_keyword(sql)?;
+        }
+    };
+    matches!(
+        keyword.as_str(),
+        "ALTER" | "CREATE" | "DROP" | "RENAME" | "TRUNCATE"
+    )
+    .then_some(keyword)
 }
 
 /// Commits a transaction and releases its leased connection.
