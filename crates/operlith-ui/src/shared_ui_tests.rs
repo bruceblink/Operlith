@@ -194,31 +194,47 @@ fn confirm_dialog_stays_inside_compact_window(cx: &mut TestAppContext) {
         gpui_kit::component::Root::new(host, window, cx)
     });
     let cx: &mut VisualTestContext = cx;
-    cx.simulate_resize(size(px(360.0), px(640.0)));
-    cx.update(|window, app| {
-        super::open_confirm(
-            "放弃编辑？",
-            "当前内容尚未保存，确认后将丢失这些修改。",
-            "放弃",
-            true,
-            |_, _| {},
-            window,
-            app,
-        );
-    });
-    cx.run_until_parked();
+    for height in [640., 240.] {
+        cx.simulate_resize(size(px(360.), px(height)));
+        let confirmed = std::rc::Rc::new(std::cell::Cell::new(0));
+        let cancelled = std::rc::Rc::new(std::cell::Cell::new(0));
+        cx.update(|window, app| {
+            super::open_confirm_with_cancel(
+                "放弃编辑？",
+                "当前内容尚未保存，确认后将丢失这些修改。\n".repeat(18),
+                "放弃",
+                true,
+                (
+                    {
+                        let count = confirmed.clone();
+                        move |_, _| count.set(count.get() + 1)
+                    },
+                    {
+                        let count = cancelled.clone();
+                        move |_, _| count.set(count.get() + 1)
+                    },
+                ),
+                window,
+                app,
+            );
+        });
+        cx.run_until_parked();
 
-    let cancel = cx
-        .debug_bounds("operlith-confirm-cancel")
-        .expect("确认弹窗取消按钮应渲染");
-    let confirm = cx
-        .debug_bounds("operlith-confirm-ok")
-        .expect("确认弹窗主要按钮应渲染");
-    for bounds in [cancel, confirm] {
-        assert!(bounds.origin.x >= px(0.0));
-        assert!(bounds.right() <= px(360.0));
-        assert!(bounds.origin.y >= px(0.0));
-        assert!(bounds.bottom() <= px(640.0));
+        let cancel = cx
+            .debug_bounds("operlith-confirm-cancel")
+            .expect("取消按钮");
+        let confirm = cx.debug_bounds("operlith-confirm-ok").expect("确认按钮");
+        for bounds in [cancel, confirm] {
+            assert!(bounds.left() >= px(0.0));
+            assert!(bounds.right() <= px(360.0));
+            assert!(bounds.top() >= px(0.0));
+            assert!(bounds.bottom() <= px(height));
+        }
+        let action = if height == 240. { confirm } else { cancel };
+        cx.simulate_click(action.center(), gpui_kit::Modifiers::none());
+        cx.run_until_parked();
+        assert_eq!(confirmed.get(), if height == 240. { 1 } else { 0 });
+        assert_eq!(cancelled.get(), if height == 240. { 0 } else { 1 });
     }
 }
 

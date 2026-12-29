@@ -54,15 +54,21 @@ pub(super) fn strip_leading_comments(
     }
 }
 
-/// 高危语句检测：DELETE / UPDATE 无顶层 WHERE、DROP、TRUNCATE，以及会执行目标查询的 EXPLAIN ANALYZE。
-/// 返回命中语句的风险描述（供执行前确认弹框展示）；普通写操作（带 WHERE 的
-/// UPDATE/DELETE、INSERT、ALTER 等）不拦，避免每次写操作都要确认。
+/// 执行确认框显示的风险原因和多语句查询中的对应语句摘要。
+pub(super) struct SqlRisk {
+    pub(super) reason: &'static str,
+    pub(super) statement: Option<String>,
+}
+
+/// 检测无顶层 WHERE 的 DELETE / UPDATE、DROP、TRUNCATE 和会执行目标查询的 EXPLAIN ANALYZE。
 pub(super) fn detect_dangerous_statements(
     sql: &str,
     driver: operlith_domain::entities::DriverKind,
-) -> Vec<String> {
+) -> Vec<SqlRisk> {
     let mut risks = Vec::new();
-    for stmt in split_sql_statements(sql, driver) {
+    let statements = split_sql_statements(sql, driver);
+    let show_statement = statements.len() > 1;
+    for stmt in statements {
         let body = strip_leading_comments(&stmt, driver);
         if body.is_empty() {
             continue;
@@ -87,13 +93,14 @@ pub(super) fn detect_dangerous_statements(
                 _ => None,
             }
         };
-        if let Some(r) = risk {
-            risks.push(format!("{r}：{}", make_short_title(body)));
-        } else if explain_analyze {
-            risks.push(format!(
-                "EXPLAIN ANALYZE 会执行目标查询（可能产生副作用或消耗资源）：{}",
-                make_short_title(body)
-            ));
+        if let Some(reason) = risk
+            .or(explain_analyze
+                .then_some("EXPLAIN ANALYZE 会执行目标查询，可能产生副作用或消耗资源"))
+        {
+            risks.push(SqlRisk {
+                reason,
+                statement: show_statement.then(|| make_short_title(body)),
+            });
         }
     }
     risks

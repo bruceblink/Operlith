@@ -38,6 +38,8 @@ pub fn copy_text_with_notification(text: impl Into<String>, window: &mut Window,
 /// 创建紧凑的复制成功通知。
 pub fn copy_success_notification() -> Notification {
     crate::responsive_notification(Notification::success("复制成功").autohide(true))
+        .w(gpui_kit::px(168.0))
+        .ml_auto()
 }
 
 /// 可拖拽选中的只读文本。

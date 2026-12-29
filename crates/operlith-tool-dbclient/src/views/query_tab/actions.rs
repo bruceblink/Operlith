@@ -1,5 +1,6 @@
 mod cancellation;
 mod completion;
+mod confirmation;
 mod execution;
 mod metadata;
 mod prefetch;
@@ -9,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use gpui_kit::component::notification::Notification;
 use gpui_kit::{AppContext as _, Context, Entity, Window};
-use operlith_domain::entities::{DriverKind, MAX_SQL_QUERY_BYTES, Query, QueryResult, Value};
+use operlith_domain::entities::{MAX_SQL_QUERY_BYTES, Query, QueryResult, Value};
 use operlith_domain::error::DomainError;
 use tracing::{error, info, warn};
 
@@ -226,13 +227,17 @@ impl QueryTab {
             let confirmed_schema = self.active_schema.clone();
             let confirmed_editor = self.current_sql(cx);
             let result_handle_for_confirm = result_handle.clone();
-            let message =
-                build_danger_prompt(&conn, self.active_schema.as_deref(), &risks, &sql_to_run);
-            operlith_ui::open_confirm(
-                "执行高危 SQL？",
-                message,
+            let details = confirmation::SqlConfirmation::new(
+                &conn,
+                self.active_schema.as_deref(),
+                risks,
+                &sql_to_run,
+            );
+            operlith_ui::open_confirm_with_content(
+                "确认执行 SQL",
                 "仍要执行",
                 true,
+                move |_, cx| details.render(cx),
                 move |_, app| {
                     entity.update(app, |this, cx| {
                         let context_changed = this
@@ -534,44 +539,4 @@ fn parse_count_result(result: &QueryResult) -> Option<u64> {
         Value::Text(text) => text.trim().parse::<u64>().ok(),
         _ => None,
     }
-}
-
-pub(super) fn build_danger_prompt(
-    conn: &operlith_domain::entities::ConnectionConfig,
-    active_schema: Option<&str>,
-    risks: &[String],
-    sql: &str,
-) -> String {
-    const SQL_PREVIEW_MAX: usize = 600;
-    let configured_database = conn.database.as_deref().filter(|name| !name.is_empty());
-    let active_schema = active_schema.filter(|name| !name.is_empty());
-    let target = if conn.driver == DriverKind::Postgres {
-        let database = configured_database.unwrap_or("连接默认数据库");
-        let schema = active_schema.unwrap_or("沿用连接搜索路径");
-        format!("数据库：{database}\n默认 Schema：{schema}")
-    } else {
-        let database = active_schema
-            .or(configured_database)
-            .unwrap_or("（未指定）");
-        format!("数据库：{database}")
-    };
-    let risk_lines = risks
-        .iter()
-        .map(|r| format!("• {r}"))
-        .collect::<Vec<_>>()
-        .join("\n");
-    let sql_trimmed = sql.trim();
-    let sql_shown = sql_trimmed.char_indices().nth(SQL_PREVIEW_MAX).map_or_else(
-        || sql_trimmed.to_string(),
-        |(end, _)| {
-            format!(
-                "{}\n…（SQL 过长已截断展示，执行的是完整语句）",
-                &sql_trimmed[..end]
-            )
-        },
-    );
-    format!(
-        "连接：{}（{}:{}）\n{target}\n\n{risk_lines}\n\n完整 SQL：\n{sql_shown}",
-        conn.name, conn.host, conn.port
-    )
 }

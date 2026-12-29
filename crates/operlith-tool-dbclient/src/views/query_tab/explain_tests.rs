@@ -8,30 +8,7 @@ use operlith_domain::entities::{DriverKind, Query};
 use operlith_domain::traits::Driver;
 use operlith_infra_sqlite::SqliteDriver;
 
-use super::super::actions::build_danger_prompt;
 use super::*;
-
-#[test]
-fn postgres_explain_confirmation_identifies_database_and_default_schema() {
-    let mut connection = ConnectionConfig::new_mysql("计划测试", "localhost", 5432, "reader");
-    connection.driver = DriverKind::Postgres;
-    connection.database = Some("plan_fixture".into());
-    let sql = "EXPLAIN ANALYZE SELECT * FROM probe";
-    let risks = vec!["EXPLAIN ANALYZE 会实际执行查询".into()];
-    let message = build_danger_prompt(&connection, Some("alternate"), &risks, sql);
-    assert!(message.contains("数据库：plan_fixture\n默认 Schema：alternate"));
-    assert!(message.ends_with(sql));
-    assert!(message.contains(&risks[0]));
-
-    connection.database = None;
-    let defaults = build_danger_prompt(&connection, None, &risks, sql);
-    assert!(defaults.contains("数据库：连接默认数据库\n默认 Schema：沿用连接搜索路径"));
-
-    connection.driver = DriverKind::Mysql;
-    connection.database = Some("configured_db".into());
-    let mysql = build_danger_prompt(&connection, Some("selected_db"), &risks, sql);
-    assert!(mysql.contains("数据库：selected_db\n\n"));
-}
 
 fn wait_for_query(tab: &Entity<QueryTab>, visual: &mut gpui_kit::VisualTestContext) {
     let deadline = Instant::now() + Duration::from_secs(10);

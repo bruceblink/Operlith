@@ -48,7 +48,7 @@ pub const PLUGIN_CATALOG_SOURCE_URL_PREF_KEY: &str = "plugin_catalog_source_url"
 
 pub use actions::{CloseTab, OpenRecentItems};
 pub use assets::OperlithAssets;
-pub use confirm_dialog::{open_confirm, open_confirm_with_cancel};
+pub use confirm_dialog::{open_confirm, open_confirm_with_cancel, open_confirm_with_content};
 pub use copy_support::{
     SelectableText, copy_success_notification, copy_text, copy_text_with_notification,
     has_primary_modifier, is_primary_modifier_double_click,
@@ -172,7 +172,7 @@ pub fn responsive_notification(
     notification.w_full().min_w_0().max_w(gpui_kit::px(320.0))
 }
 
-/// 推送统一宽度的通知，确保各工具的长状态和错误文案服从相同的窗口边界。
+/// 按工作台样式推送通知，并把通知宽度限制在当前视口内。
 pub fn push_responsive_notification(
     window: &mut gpui_kit::Window,
     notification: gpui_kit::component::notification::Notification,
@@ -188,11 +188,15 @@ pub fn push_responsive_notification(
     theme.notification.margins.top = if short_window {
         gpui_kit::px(64.0)
     } else {
-        gpui_kit::px(50.0)
+        gpui_kit::px(crate::shell::SHELL_HEADER_HEIGHT + 10.0)
     };
-    let notification = responsive_notification(notification)
-        .w(gpui_kit::px(available_width))
-        .max_w(gpui_kit::px(available_width));
+    let notification = notification
+        .min_w_0()
+        .max_w(gpui_kit::px(available_width))
+        .rounded(gpui_kit::px(8.0))
+        .px(gpui_kit::px(12.0))
+        .py(gpui_kit::px(9.0))
+        .gap(gpui_kit::px(8.0));
     window.push_notification(notification, cx);
 }
 

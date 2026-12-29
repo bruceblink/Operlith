@@ -1,13 +1,13 @@
 //! 根据桌面可用区域计算首次启动时的窗口内容尺寸。
 
 use gpui_kit::{App, Bounds, Pixels, Point, WindowBounds, point, px, size};
-use operlith_ui::WindowBoundsPref;
+use operlith_ui::{GOLDEN_RATIO, WindowBoundsPref};
 
 // 最小尺寸保留工具栏、侧栏和主要操作所需的空间。
 pub(super) const MAIN_WINDOW_MIN_WIDTH: f32 = 1008.0;
 pub(super) const MAIN_WINDOW_MIN_HEIGHT: f32 = 672.0;
 const MAIN_WINDOW_DEFAULT_WIDTH: f32 = 1440.0;
-const MAIN_WINDOW_DEFAULT_HEIGHT: f32 = 810.0;
+const MAIN_WINDOW_DEFAULT_HEIGHT: f32 = MAIN_WINDOW_DEFAULT_WIDTH / GOLDEN_RATIO;
 const WINDOW_EDGE_MARGIN: f32 = 24.0;
 // 首次创建前预留系统标题栏空间。实际内容尺寸由窗口系统决定。
 const WINDOW_CHROME_ALLOWANCE: f32 = 48.0;
@@ -94,10 +94,10 @@ mod tests {
     }
 
     #[test]
-    fn main_window_default_uses_widescreen_when_space_is_available() {
+    fn main_window_default_uses_golden_ratio_when_space_is_available() {
         let (width, height) = default_window_dimensions(1920.0, 1080.0);
-        assert_eq!((width, height), (1440.0, 810.0));
-        assert!((width / height - 16.0 / 9.0).abs() < 0.001);
+        assert_eq!((width, height.round()), (1440.0, 890.0));
+        assert!((width / height - GOLDEN_RATIO).abs() < 0.001);
     }
 
     #[test]
@@ -105,16 +105,15 @@ mod tests {
         let (width, height) = default_window_dimensions(1280.0, 800.0);
         assert!(width <= 1280.0 - 2.0 * WINDOW_EDGE_MARGIN);
         assert!(height <= 800.0 - 2.0 * WINDOW_EDGE_MARGIN - WINDOW_CHROME_ALLOWANCE);
-        assert!((width / height - 16.0 / 9.0).abs() < 0.001);
+        assert!((width / height - GOLDEN_RATIO).abs() < 0.001);
         assert_eq!(default_window_dimensions(800.0, 600.0), (1008.0, 672.0));
     }
 
     #[test]
     fn main_window_default_respects_minimum_on_narrow_displays() {
         let (width, height) = default_window_dimensions(1100.0, 900.0);
-        assert!(width >= MAIN_WINDOW_MIN_WIDTH);
-        assert!(height >= MAIN_WINDOW_MIN_HEIGHT);
-        assert!(width <= 1100.0 - 2.0 * WINDOW_EDGE_MARGIN);
+        assert_eq!(height, MAIN_WINDOW_MIN_HEIGHT);
+        assert!((width - (1100.0 - 2.0 * WINDOW_EDGE_MARGIN)).abs() < 0.01);
     }
 
     #[test]
@@ -148,7 +147,13 @@ mod tests {
             h: 900.0,
             maximized: true,
         };
-        let fallback = Bounds::new(point(px(30.0), px(40.0)), size(px(1440.0), px(810.0)));
+        let fallback = Bounds::new(
+            point(px(30.0), px(40.0)),
+            size(
+                px(MAIN_WINDOW_DEFAULT_WIDTH),
+                px(MAIN_WINDOW_DEFAULT_HEIGHT),
+            ),
+        );
         assert_eq!(
             restore_window_bounds(Some(&saved), fallback, |_| false),
             WindowBounds::Windowed(fallback)
