@@ -2,7 +2,9 @@ use gpui_kit::component::{
     ActiveTheme, Disableable as _, Selectable as _, Sizable as _, WindowExt as _,
     button::ButtonVariants as _, clipboard::Clipboard, h_flex, input::Editor, v_flex,
 };
-use gpui_kit::{ClickEvent, Context, ParentElement, Render, Styled, Window, div, prelude::*, px};
+use gpui_kit::{
+    ClickEvent, Context, ParentElement, Render, SharedString, Styled, Window, div, prelude::*, px,
+};
 use operlith_domain::entities::{RemoteFileChunkPosition, format_bytes};
 
 use super::super::file_preview_layout::remote_file_dialog_layout;
@@ -56,31 +58,62 @@ impl Render for RemoteFileEditor {
                 read_only_metadata,
             )
         };
-        let editor_background = cx
-            .theme()
-            .highlight_theme
-            .style
-            .editor_background
-            .unwrap_or_else(|| cx.theme().input_background());
+        let path = SharedString::from(self.entry.path.clone());
+        let path_for_tooltip = path.clone();
+        let path_for_copy = path.clone();
         let input_for_copy = self.input.clone();
         v_flex()
             .id("ssh-file-editor")
             .debug_selector(|| "ssh-file-editor".into())
             .w_full()
+            .min_w_0()
             .gap(px(8.0))
             .child(
                 h_flex()
                     .w_full()
+                    .min_w_0()
                     .items_center()
+                    .gap(px(6.0))
+                    .child(
+                        div()
+                            .id("ssh-file-editor-path")
+                            .debug_selector(|| "ssh-file-editor-path".into())
+                            .flex_1()
+                            .min_w_0()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .truncate()
+                            .tooltip(move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(path_for_tooltip.clone())
+                                    .build(window, cx)
+                            })
+                            .child(path),
+                    )
+                    .child(
+                        Clipboard::new("ssh-file-copy-path")
+                            .tooltip("复制远程路径")
+                            .value_fn(move |_, _| path_for_copy.clone()),
+                    ),
+            )
+            .child(
+                operlith_ui::responsive_toolbar()
+                    .debug_selector(|| "ssh-file-editor-toolbar".into())
                     .justify_between()
                     .child(
                         div()
+                            .flex_1()
+                            .min_w(px(128.0))
                             .text_xs()
                             .text_color(cx.theme().muted_foreground)
+                            .whitespace_normal()
                             .child(metadata),
                     )
                     .child(
                         h_flex()
+                            .min_w_0()
+                            .max_w_full()
+                            .flex_none()
+                            .flex_wrap()
                             .items_center()
                             .gap(px(6.0))
                             .when(auto_refresh_available, |actions| {
@@ -258,34 +291,17 @@ impl Render for RemoteFileEditor {
             })
             .child(
                 div()
-                    .relative()
+                    .debug_selector(|| "ssh-file-editor-content".into())
                     .w_full()
+                    .min_w_0()
                     .h(editor_height)
                     .overflow_hidden()
                     .child(
                         Editor::new(&self.input)
                             .h_full()
-                            .opacity(1.0)
+                            .aria_label("远程文件内容")
+                            .readonly(read_only)
                             .disabled(self.saving || chunk_loading),
-                    )
-                    // 遮罩内收 1px，隐藏滚动条但保留完整边框。
-                    .child(
-                        div()
-                            .absolute()
-                            .right(px(1.0))
-                            .top(px(1.0))
-                            .bottom(px(1.0))
-                            .w(px(18.0))
-                            .bg(editor_background),
-                    )
-                    .child(
-                        div()
-                            .absolute()
-                            .left(px(1.0))
-                            .right(px(1.0))
-                            .bottom(px(1.0))
-                            .h(px(18.0))
-                            .bg(editor_background),
                     ),
             )
     }
@@ -293,7 +309,75 @@ impl Render for RemoteFileEditor {
 
 #[cfg(test)]
 mod tests {
-    use super::super::remote_file_read_only_reason;
+    use super::super::{
+        RemoteFileEditorInput, dialog::open_remote_file_editor, remote_file_read_only_reason,
+    };
+    use crate::views::file_chunk::RemoteFileText;
+    use crate::views::render_test::support::{add_ssh_window, profile, service};
+    use gpui_kit::{TestAppContext, px, size};
+    use operlith_domain::entities::{RemoteEntry, RemoteEntryKind};
+
+    #[gpui_kit::test]
+    fn sftp_file_preview_keeps_path_and_chunk_actions_inside_dialog(cx: &mut TestAppContext) {
+        let connection = profile();
+        let service = service(vec![connection.clone()], None);
+        let (owner, cx) = add_ssh_window(cx, service.clone());
+        cx.simulate_resize(size(px(1008.0), px(672.0)));
+        cx.run_until_parked();
+        cx.update(|window, app| {
+            owner.update(app, |_, cx| {
+                let name = "warehouse-reconciliation-historical-shipment-verification.txt";
+                let text = "preview line\n".repeat(60);
+                open_remote_file_editor(
+                    service,
+                    owner.clone(),
+                    connection,
+                    RemoteFileEditorInput {
+                        entry: RemoteEntry {
+                            name: name.into(),
+                            path: format!(
+                                "/home/operlith/warehouse-reconciliation-historical-export/{name}"
+                            ),
+                            kind: RemoteEntryKind::File,
+                            size: 20_000,
+                            permissions: None,
+                            modified_at: None,
+                        },
+                        preview: RemoteFileText {
+                            end_offset: text.len() as u64,
+                            text,
+                            offset: 0,
+                            total_bytes: 20_000,
+                        },
+                    },
+                    window,
+                    cx,
+                );
+            });
+        });
+        cx.run_until_parked();
+
+        for (width, height) in [(360.0, 640.0), (1008.0, 672.0), (1440.0, 900.0)] {
+            cx.simulate_resize(size(px(width), px(height)));
+            cx.run_until_parked();
+            let dialog = cx
+                .debug_bounds("ssh-file-editor")
+                .expect("远程文件内容应渲染");
+            for selector in [
+                "ssh-file-editor-path",
+                "ssh-file-editor-toolbar",
+                "ssh-file-editor-content",
+            ] {
+                let bounds = cx.debug_bounds(selector).expect(selector);
+                assert!(
+                    bounds.origin.x >= dialog.origin.x
+                        && bounds.right() <= dialog.right()
+                        && bounds.bottom() <= px(height),
+                    "{selector} 不能被裁到窗口外: {bounds:?}, {dialog:?}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn file_preview_is_editable_without_an_independent_read_only_reason() {

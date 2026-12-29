@@ -90,6 +90,7 @@ fn connection_manager_renders_without_openssh_side_effects(cx: &mut TestAppConte
 #[gpui_kit::test]
 fn connection_manager_rows_stay_inside_supported_window_widths(cx: &mut TestAppContext) {
     let mut imported = profile();
+    imported.production = true;
     imported.origin = SshProfileOrigin::JumpServer;
     imported.remote_platform = RemotePlatformPreference::Windows;
     imported.rdp_web_enabled = Some(true);

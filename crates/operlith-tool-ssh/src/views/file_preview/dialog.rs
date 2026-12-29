@@ -18,7 +18,7 @@ pub(super) fn open_remote_file_editor(
     window: &mut Window,
     cx: &mut Context<SshView>,
 ) {
-    let title = bounded_preview_title(&editor_input.entry.path);
+    let title = bounded_preview_title(&editor_input.entry.name);
     let editor =
         cx.new(|cx| RemoteFileEditor::new(service, owner, profile, editor_input, window, cx));
     if editor.read(cx).auto_refresh {
@@ -41,6 +41,7 @@ pub(super) fn open_remote_file_editor(
                     .gap(px(8.0))
                     .child(
                         div()
+                            .debug_selector(|| "ssh-file-editor-name".into())
                             .flex_1()
                             .min_w_0()
                             .overflow_hidden()
@@ -67,15 +68,16 @@ pub(super) fn open_remote_file_editor(
             .overlay_closable(false)
             .keyboard(false)
             .margin_top(px(layout.margin_top))
+            .max_h(operlith_ui::responsive_dialog_max_height(window))
             .w(px(layout.width))
             .p(px(14.0))
             .content(move |content, _, _| content.child(content_editor.clone()))
     });
 }
 
-fn bounded_preview_title(path: &str) -> SharedString {
+fn bounded_preview_title(name: &str) -> SharedString {
     const MAX_TITLE_CHARS: usize = 120;
-    let mut chars = path.chars();
+    let mut chars = name.chars();
     let mut title = chars.by_ref().take(MAX_TITLE_CHARS).collect::<String>();
     if chars.next().is_some() {
         title.push('…');

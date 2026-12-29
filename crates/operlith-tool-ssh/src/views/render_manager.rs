@@ -26,6 +26,13 @@ enum RowDensity {
     Narrow,
 }
 
+#[derive(Clone, Copy)]
+struct ProfileColumns {
+    density: RowDensity,
+    rdp: bool,
+    production: bool,
+}
+
 impl SshView {
     pub(super) fn render_manager(
         &mut self,
@@ -195,9 +202,16 @@ impl SshView {
                 .child(div().text_sm().child("暂无匹配"))
                 .into_any_element()
         } else {
+            let columns = ProfileColumns {
+                density,
+                rdp: visible
+                    .iter()
+                    .any(|profile| profile.jumpserver_rdp_session.is_some()),
+                production: visible.iter().any(|profile| profile.production),
+            };
             let mut rows = v_flex().w_full();
             for (index, profile) in visible.into_iter().enumerate() {
-                rows = rows.child(self.profile_row(index, profile, density, cx));
+                rows = rows.child(self.profile_row(index, profile, columns, cx));
             }
             div()
                 .id("ssh-profile-list-scroll")
@@ -229,7 +243,7 @@ impl SshView {
         &self,
         index: usize,
         profile: SshProfile,
-        density: RowDensity,
+        columns: ProfileColumns,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
         let id = profile.id.clone();
@@ -249,7 +263,8 @@ impl SshView {
         let production = profile.production;
         let remote_platform = profile.remote_platform;
         let rdp_session = profile.jumpserver_rdp_session.clone();
-        let name = profile.name.clone();
+        let name = SharedString::from(profile.name.clone());
+        let name_for_tooltip = name.clone();
         let jumpserver = is_jumpserver_profile(&profile);
         let selected = self.active_workspace_id.as_ref() == Some(&id);
         let session_state = self
@@ -319,12 +334,17 @@ impl SshView {
             )
             .child(
                 div()
+                    .id(("ssh-profile-name", index))
+                    .debug_selector(move || format!("ssh-profile-name-{index}"))
                     .flex_1()
-                    .min_w_0()
+                    .min_w(px(132.0))
                     .text_sm()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .overflow_hidden()
-                    .text_ellipsis()
+                    .truncate()
+                    .tooltip(move |window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new(name_for_tooltip.clone())
+                            .build(window, cx)
+                    })
                     .child(name),
             )
             .child(
@@ -339,48 +359,48 @@ impl SshView {
             )
             .child(environment_badge(index, environment, environment_palette))
             .child(platform_badge(index, remote_platform, accent))
-            .child({
-                let slot = div()
-                    .debug_selector(move || format!("ssh-profile-rdp-slot-{index}"))
-                    .flex_none()
-                    .w(px(40.0))
-                    .flex()
-                    .justify_center();
-                if let Some(session) = rdp_session {
-                    slot.child(
-                        div()
-                            .id(SharedString::from(format!("ssh-profile-rdp-{index}")))
-                            .debug_selector(move || format!("ssh-profile-rdp-{index}"))
-                            .child(
-                                operlith_ui::clickable_button(SharedString::from(format!(
-                                    "open-ssh-profile-rdp-{id_for_rdp}"
-                                )))
-                                .ghost()
-                                .small()
-                                .icon(operlith_ui::icons::remote_desktop())
-                                .tooltip("远程桌面")
-                                .disabled(rdp_busy)
-                                .on_click(cx.listener(
-                                    move |this, _: &ClickEvent, _, cx| {
+            .when(columns.rdp, |row| {
+                row.child({
+                    let slot = div()
+                        .debug_selector(move || format!("ssh-profile-rdp-slot-{index}"))
+                        .flex_none()
+                        .w(px(40.0))
+                        .flex()
+                        .justify_center();
+                    if let Some(session) = rdp_session {
+                        slot.child(
+                            div()
+                                .id(SharedString::from(format!("ssh-profile-rdp-{index}")))
+                                .debug_selector(move || format!("ssh-profile-rdp-{index}"))
+                                .child(
+                                    operlith_ui::clickable_button(SharedString::from(format!(
+                                        "open-ssh-profile-rdp-{id_for_rdp}"
+                                    )))
+                                    .ghost()
+                                    .small()
+                                    .icon(operlith_ui::icons::remote_desktop())
+                                    .tooltip("远程桌面")
+                                    .disabled(rdp_busy)
+                                    .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                         cx.stop_propagation();
                                         this.open_profile_rdp(
                                             id_for_rdp.clone(),
                                             session.clone(),
                                             cx,
                                         );
-                                    },
-                                )),
-                            ),
-                    )
-                } else {
-                    slot
-                }
+                                    })),
+                                ),
+                        )
+                    } else {
+                        slot
+                    }
+                })
             })
             .child(
                 div()
                     .debug_selector(move || format!("ssh-profile-auth-{index}"))
                     .flex_none()
-                    .w(px(92.0))
+                    .w(px(54.0))
                     .flex()
                     .justify_center()
                     .child(
@@ -397,31 +417,38 @@ impl SshView {
                             .child(auth_label),
                     ),
             )
-            .child(
-                div()
-                    .debug_selector(move || format!("ssh-profile-production-{index}"))
-                    .flex_none()
-                    .w(px(44.0))
-                    .flex()
-                    .justify_center()
-                    .when(production, |slot| {
-                        slot.child(
-                            div()
-                                .px(px(6.0))
-                                .py(px(1.0))
-                                .rounded(px(4.0))
-                                .text_xs()
-                                .text_color(danger)
-                                .bg(production_bg)
-                                .child(operlith_ui::PRODUCTION_BADGE_LABEL),
-                        )
-                    }),
-            )
-            .when(density != RowDensity::Narrow, |row| {
-                row.child(secondary_column(220.0, endpoint, muted))
+            .when(columns.production, |row| {
+                row.child(
+                    div()
+                        .debug_selector(move || format!("ssh-profile-production-{index}"))
+                        .flex_none()
+                        .w(px(44.0))
+                        .flex()
+                        .justify_center()
+                        .when(production, |slot| {
+                            slot.child(
+                                div()
+                                    .px(px(6.0))
+                                    .py(px(1.0))
+                                    .rounded(px(4.0))
+                                    .text_xs()
+                                    .text_color(danger)
+                                    .bg(production_bg)
+                                    .child(operlith_ui::PRODUCTION_BADGE_LABEL),
+                            )
+                        }),
+                )
             })
-            .when(density == RowDensity::Full, |row| {
-                row.child(secondary_column(150.0, username, muted))
+            .when(columns.density != RowDensity::Narrow, |row| {
+                let width = if columns.density == RowDensity::Full {
+                    200.0
+                } else {
+                    136.0
+                };
+                row.child(secondary_column(width, endpoint, muted))
+            })
+            .when(columns.density == RowDensity::Full, |row| {
+                row.child(secondary_column(116.0, username, muted))
             })
             .child(
                 h_flex()

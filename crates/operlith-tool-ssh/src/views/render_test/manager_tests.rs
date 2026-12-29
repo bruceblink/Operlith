@@ -40,7 +40,8 @@ fn manager_tabs_follow_open_workspaces(cx: &mut TestAppContext) {
 
 #[gpui_kit::test]
 fn manager_rows_show_connection_status_inside_supported_widths(cx: &mut TestAppContext) {
-    let profile = profile();
+    let mut profile = profile();
+    profile.name = "SFTP Layout Fixture - Warehouse Reconciliation and Historical Snapshot".into();
     let profile_id = profile.id.clone();
     let preference = SshWorkspacePreference {
         workspaces: vec![SshWorkspaceState {
@@ -76,5 +77,17 @@ fn manager_rows_show_connection_status_inside_supported_widths(cx: &mut TestAppC
                 && status.bottom() <= row.bottom(),
             "SSH 连接状态不能越出连接行：row={row:?}, status={status:?}, width={width}"
         );
+        let name = cx
+            .debug_bounds("ssh-profile-name-0")
+            .expect("连接行应显示名称");
+        assert!(name.origin.x >= row.origin.x && name.right() <= row.right());
+        if width >= 1024.0 {
+            assert!(
+                name.size.width >= px(280.0),
+                "连接名称需要足够空间: {name:?}"
+            );
+        }
+        assert!(cx.debug_bounds("ssh-profile-rdp-slot-0").is_none());
+        assert!(cx.debug_bounds("ssh-profile-production-0").is_none());
     }
 }
