@@ -6,7 +6,9 @@
 
 ## 1. 开始之前
 
-Operlith 是一个 Rust 2024 Cargo workspace，桌面界面使用 GPUI。仓库通过 [`rust-toolchain.toml`](../rust-toolchain.toml) 固定使用 Rust stable channel，进入仓库后 rustup 会自动选择对应工具链。
+Operlith 是一个 Rust 2024 Cargo workspace，桌面界面使用 GPUI。仓库通过 [`rust-toolchain.toml`](../rust-toolchain.toml) 选择 Rust stable 通道。进入仓库后，rustup 会自动选择该通道，但不会保证已安装的版本是最新版本。
+
+构建前运行 `rustup check` 检查更新。若 stable 已落后，等正在执行的构建结束后运行 `rustup update stable`。再用 `rustup run stable rustc -Vv` 核对实际编译器。`Cargo.toml` 中的 `rust-version` 表示最低支持版本。
 
 ### 1.1 通用依赖
 
