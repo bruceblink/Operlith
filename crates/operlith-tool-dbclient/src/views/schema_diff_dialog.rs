@@ -509,7 +509,10 @@ async fn load_table_metadata(
     );
     let mut warnings = Vec::new();
     let columns = match columns_result {
-        Ok(columns) if connection.driver == DriverKind::Mysql && columns.is_empty() => {
+        Ok(columns)
+            if matches!(connection.driver, DriverKind::Mysql | DriverKind::Sqlite)
+                && columns.is_empty() =>
+        {
             warnings.push("未读取到任何列，请检查表是否存在及当前账号的访问权限".into());
             columns
         }

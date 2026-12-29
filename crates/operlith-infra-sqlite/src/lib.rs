@@ -79,9 +79,15 @@ impl SqlBackend for SqliteDriver {
     }
 
     fn map_database_error(&self, error: &sqlx::Error) -> Option<DomainError> {
+        let error = error.as_database_error()?;
+        if error.is_unique_violation() {
+            return Some(DomainError::QueryFailed(format!(
+                "唯一键冲突（{}）",
+                error.message()
+            )));
+        }
         error
-            .as_database_error()
-            .and_then(|error| error.code())
+            .code()
             .and_then(|code| code.parse::<u32>().ok())
             .filter(|code| code & 0xff == 9)
             .map(|_| DomainError::Cancelled("SQLite 查询已取消".into()))

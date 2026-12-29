@@ -3,7 +3,8 @@
 use std::collections::BTreeMap;
 
 use operlith_domain::entities::{
-    Column, DriverKind, ForeignKey, ForeignKeyAction, Index, Schema, Table, Trigger,
+    Column, DriverKind, ForeignKey, ForeignKeyAction, GeneratedColumnStorage, Index, Schema, Table,
+    Trigger,
 };
 use operlith_domain::error::{DomainError, Result};
 use operlith_infra_sql_shared::{
@@ -137,6 +138,13 @@ pub async fn list_columns(pool: &SqlitePool, schema: &str, table: &str) -> Resul
             let primary_key = row.try_get::<i64, _>(5).map_err(|error| {
                 DomainError::QueryFailed(format!("读取 SQLite 主键标记失败：{error}"))
             })?;
+            let generated_storage = match row.try_get::<i64, _>(6).map_err(|error| {
+                DomainError::QueryFailed(format!("读取 SQLite 隐藏列标记失败：{error}"))
+            })? {
+                2 => Some(GeneratedColumnStorage::Virtual),
+                3 => Some(GeneratedColumnStorage::Stored),
+                _ => None,
+            };
             let ordinal_position = u32::try_from(cid.saturating_add(1))
                 .map_err(|_| DomainError::QueryFailed(format!("SQLite 列 {name} 的序号无效")))?;
             Ok(Column {
@@ -149,7 +157,7 @@ pub async fn list_columns(pool: &SqlitePool, schema: &str, table: &str) -> Resul
                 ordinal_position: Some(ordinal_position),
                 is_auto_increment: primary_key > 0 && raw_type.eq_ignore_ascii_case("INTEGER"),
                 generation_expression: None,
-                generated_storage: None,
+                generated_storage,
                 identity_generation: None,
             })
         })

@@ -13,6 +13,9 @@ pub(crate) fn append_column_changes(
     statements: &mut Vec<MigrationStatement>,
 ) -> Result<(), String> {
     let renames = unique_column_renames(source, target);
+    if driver == DriverKind::Sqlite {
+        super::super::sqlite::validate_column_order(source, target, &renames)?;
+    }
     for (old, new) in &renames {
         for sql in column_change_sql(driver, target_name, source, old, new)? {
             statements.push(MigrationStatement {

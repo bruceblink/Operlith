@@ -5,6 +5,7 @@ use operlith_domain::entities::DriverKind;
 use super::schema_diff::TableMetadata;
 
 mod generator;
+mod sqlite;
 use self::generator::MigrationTarget;
 pub(crate) use generator::MigrationStage;
 
@@ -38,6 +39,9 @@ pub(crate) fn build_migration_script(
     }
     let source_name = generator::qualified_name(driver, source_schema, source_table)?;
     let target_name = generator::qualified_name(driver, target_schema, target_table)?;
+    if driver == DriverKind::Sqlite {
+        sqlite::validate_generated_columns(&source.columns, &target.columns)?;
+    }
     let mut statements = Vec::new();
     let mut warnings = Vec::new();
 
