@@ -2,6 +2,7 @@ use super::pagination::render_pagination_controls;
 use super::states::{render_affected_result, render_row_search_blocker};
 use super::*;
 use crate::views::result_value::display_cell_value;
+use gpui_kit::base::ElementExt as _;
 use gpui_kit::component::IconName;
 use operlith_ui::RestrictUniformListToAxisExt as _;
 
@@ -470,6 +471,7 @@ pub(in crate::views) fn render_table(
     let status_bar = h_flex()
         .id("result-status-bar")
         .debug_selector(|| "result-status-bar".into())
+        .on_prepaint(operlith_ui::reserve_notification_footer)
         .w_full()
         .min_w_0()
         .flex_none()

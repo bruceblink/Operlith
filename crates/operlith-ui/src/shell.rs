@@ -20,6 +20,8 @@ use crate::tool_layout::ToolLayoutGlobal;
 pub const SHELL_NARROW_BREAKPOINT: f32 = 760.0;
 /// 共享顶栏为 32px 操作按钮在上下各留 8px。
 pub(crate) const SHELL_HEADER_HEIGHT: f32 = 48.0;
+/// 窄窗口底部快捷导航占用的高度。
+pub(crate) const SHELL_COMPACT_NAVIGATION_HEIGHT: f32 = 56.0;
 
 /// 窄屏导航对话框保留窗口边距，并限制最大宽度。
 pub(crate) fn navigation_drawer_width(window_width: f32) -> f32 {
@@ -407,6 +409,7 @@ impl Shell {
         let page_changed =
             self.selected != new_selected || self.settings_selected != settings_selected;
         if page_changed {
+            crate::notifications::clear_notification_footer(window, cx);
             // 首页控件会随导航移除；先把焦点交给工作区，供新工具接管或接收快捷键。
             if self.selected.is_none() && !self.settings_selected && new_selected.is_some() {
                 self.shell_focus.focus(window, cx);

@@ -1,17 +1,23 @@
 //! Workbench toasts share the toolkit's lifecycle and sit below modal dialogs.
 
+use std::any::TypeId;
+
 use gpui_kit::base::RootPlugin;
 use gpui_kit::component::{
     Root, WindowExt as _,
     notification::{Notification, NotificationList},
 };
 use gpui_kit::{
-    App, AppContext as _, Context, Entity, IntoElement, ParentElement, Render, Styled as _,
-    WeakEntity, Window, deferred, div, px,
+    Anchor, App, AppContext as _, Bounds, Context, Entity, IntoElement, ParentElement, Pixels,
+    Render, Styled as _, WeakEntity, Window, deferred, div, prelude::FluentBuilder as _, px,
 };
+
+use crate::shell::{SHELL_COMPACT_NAVIGATION_HEIGHT, SHELL_HEADER_HEIGHT, SHELL_NARROW_BREAKPOINT};
+use crate::workbench::WORKBENCH_STATUS_HEIGHT;
 
 struct WorkbenchNotifications {
     list: Entity<NotificationList>,
+    footer_inset: Pixels,
 }
 
 /// Workbench-owned blocking surfaces sit between toasts and GPUI dialogs.
@@ -21,6 +27,7 @@ pub(crate) const WORKBENCH_MODAL_PRIORITY: usize = 9;
 pub fn init_workbench_notifications(cx: &mut App) {
     Root::register_plugin(cx, |window, cx| WorkbenchNotifications {
         list: cx.new(|cx| NotificationList::new(window, cx)),
+        footer_inset: px(0.0),
     });
 }
 
@@ -34,6 +41,19 @@ impl Render for WorkbenchNotifications {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let visible = window.fully_visible_bounds();
         div().children(self.has_open_layers(cx).then(|| {
+            let workbench = window_root(window, cx).is_some_and(has_workbench_shell);
+            let bottom_controls = if workbench {
+                let compact = window.viewport_size().width <= px(SHELL_NARROW_BREAKPOINT);
+                let navigation = if compact {
+                    SHELL_COMPACT_NAVIGATION_HEIGHT
+                } else {
+                    0.0
+                };
+                self.footer_inset
+                    .max(px(WORKBENCH_STATUS_HEIGHT + navigation))
+            } else {
+                px(0.0)
+            };
             // Both the workbench backdrop and GPUI dialogs (priority 10+) must
             // paint and receive input ahead of a toast.
             deferred(
@@ -42,11 +62,43 @@ impl Render for WorkbenchNotifications {
                     .top(visible.top())
                     .left(visible.left())
                     .w(visible.size.width)
-                    .h(visible.size.height)
+                    .h((visible.size.height - bottom_controls).max(px(0.0)))
+                    // Clip the entrance and exit motion at the fixed bottom controls.
+                    .when(workbench, |layer| layer.overflow_hidden())
                     .child(self.list.clone()),
             )
             .with_priority(WORKBENCH_MODAL_PRIORITY - 1)
         }))
+    }
+}
+
+fn window_root<'a>(window: &Window, cx: &'a App) -> Option<&'a Root> {
+    window.root::<Root>().flatten().map(|root| root.read(cx))
+}
+
+fn has_workbench_shell(root: &Root) -> bool {
+    root.view().entity_type() == TypeId::of::<crate::Shell>()
+}
+
+/// Keep toasts above a fixed workbench footer, including rows that wrap after layout.
+pub fn reserve_notification_footer(bounds: Bounds<Pixels>, window: &mut Window, cx: &mut App) {
+    let inset = (window.fully_visible_bounds().bottom() - bounds.top()).max(px(0.0));
+    set_notification_footer_inset(inset, window, cx);
+}
+
+pub(crate) fn clear_notification_footer(window: &mut Window, cx: &mut App) {
+    set_notification_footer_inset(px(0.0), window, cx);
+}
+
+fn set_notification_footer_inset(inset: Pixels, window: &mut Window, cx: &mut App) {
+    let Some(layer) = window_root(window, cx).and_then(Root::plugin::<WorkbenchNotifications>)
+    else {
+        return;
+    };
+    if layer.read(cx).footer_inset != inset {
+        layer.update(cx, |layer, _| layer.footer_inset = inset);
+        // Layout for the toast layer has already been requested in this frame.
+        window.on_next_frame(move |_, cx| cx.notify(layer.entity_id()));
     }
 }
 
@@ -68,13 +120,18 @@ pub fn push_tracked_notification(
 ) -> Option<WeakEntity<Notification>> {
     let visible = window.fully_visible_bounds();
     let width = px((f32::from(visible.size.width) - 32.0).clamp(0.0, 320.0));
+    let root = window_root(window, cx);
+    let workbench = root.is_some_and(has_workbench_shell);
+    let layer = root.and_then(Root::plugin::<WorkbenchNotifications>);
     let theme = gpui_kit::component::Theme::global_mut(cx);
     theme.notification.width = width;
-    theme.notification.margins.top = if visible.size.height < px(160.0) {
-        px(64.0)
-    } else {
-        px(crate::shell::SHELL_HEADER_HEIGHT + 10.0)
-    };
+    if !workbench {
+        theme.notification.margins.top = if visible.size.height < px(160.0) {
+            px(64.0)
+        } else {
+            px(SHELL_HEADER_HEIGHT + 10.0)
+        };
+    }
     let notification = notification
         .min_w_0()
         .max_w(width)
@@ -83,12 +140,12 @@ pub fn push_tracked_notification(
         .py(px(9.0))
         .gap(px(8.0));
 
-    // Component-only previews can still use the toolkit's standard root.
-    let layer = window
-        .root::<Root>()
-        .flatten()
-        .and_then(|root| root.read(cx).plugin::<WorkbenchNotifications>());
     if let Some(layer) = layer {
+        let notification = if workbench {
+            notification.placement(Anchor::BottomRight)
+        } else {
+            notification
+        };
         let list = layer.read(cx).list.clone();
         list.update(cx, |list, cx| {
             let previous = list.notifications().last().map(Entity::entity_id);
@@ -96,6 +153,7 @@ pub fn push_tracked_notification(
             new_toast(previous, &list.notifications())
         })
     } else {
+        // Component-only previews can still use the toolkit's standard root.
         let previous = window.notifications(cx).last().map(Entity::entity_id);
         window.push_notification(notification, cx);
         new_toast(previous, &window.notifications(cx))

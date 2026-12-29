@@ -66,7 +66,7 @@ pub use database_search::{
 };
 pub use notifications::{
     init_workbench_notifications, push_responsive_notification, push_tracked_notification,
-    responsive_notification,
+    reserve_notification_footer, responsive_notification,
 };
 pub use prompt_dialog::{
     open_bounded_masked_prompt, open_bounded_prompt, open_masked_prompt,

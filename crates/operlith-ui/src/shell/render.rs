@@ -14,7 +14,7 @@ use crate::activity_bar::{ActivityBar, NavTarget};
 use crate::notifications::WORKBENCH_MODAL_PRIORITY;
 
 use super::modal_element::ModalElement;
-use super::{SHELL_HEADER_HEIGHT, SHELL_NARROW_BREAKPOINT, Shell};
+use super::{SHELL_COMPACT_NAVIGATION_HEIGHT, SHELL_HEADER_HEIGHT, SHELL_NARROW_BREAKPOINT, Shell};
 
 impl Render for Shell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -475,7 +475,7 @@ fn render_compact_navigation(
         .role(Role::Navigation)
         .aria_label("快捷导航")
         .w_full()
-        .h(px(56.0))
+        .h(px(SHELL_COMPACT_NAVIGATION_HEIGHT))
         .flex_none()
         .items_center()
         .gap(px(4.0))
