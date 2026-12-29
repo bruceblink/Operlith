@@ -1,11 +1,8 @@
 //! 查询标签渲染。
 
 use gpui_kit::component::{
-    ActiveTheme, Disableable as _, IconName, Sizable as _,
-    button::ButtonVariants as _,
-    h_flex,
-    input::{Editor, Input},
-    v_flex,
+    ActiveTheme, Disableable as _, IconName, Sizable as _, button::ButtonVariants as _, h_flex,
+    input::Input, v_flex,
 };
 use gpui_kit::{
     ClickEvent, Context, Focusable as _, IntoElement, ParentElement, Render, Styled, Window, div,
@@ -26,6 +23,18 @@ use super::transaction::MAX_TRANSACTION_SAVEPOINTS;
 use crate::actions::{ExplainQuery, FormatSql, RunQuery, RunStatementAtCursor};
 use crate::views::is_compact_session_width;
 use crate::views::result_panel::ResultState;
+
+impl QueryTab {
+    pub fn set_show_editor(&mut self, show: bool, cx: &mut Context<Self>) {
+        if self.show_editor != show {
+            self.show_editor = show;
+            if !show {
+                self.dismiss_sql_completions(cx);
+            }
+            cx.notify();
+        }
+    }
+}
 
 impl Render for QueryTab {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
@@ -283,14 +292,7 @@ impl Render for QueryTab {
                 this.handle_explain(window, cx);
             }))
             .when(self.show_editor, |this| {
-                this.child(
-                    div()
-                        .h(px(220.0))
-                        .flex_none()
-                        .border_b_1()
-                        .border_color(border)
-                        .child(Editor::new(&self.editor).h_full().bordered(false)),
-                )
+                this.child(self.render_sql_editor(cx))
             })
             .child(
                 operlith_ui::responsive_toolbar()

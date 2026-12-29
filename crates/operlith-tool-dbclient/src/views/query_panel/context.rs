@@ -7,10 +7,7 @@ use super::QueryPanel;
 impl QueryPanel {
     pub(in crate::views) fn dismiss_sql_completions(&mut self, cx: &mut Context<Self>) {
         for tab in &self.tabs {
-            tab.read(cx)
-                .editor
-                .clone()
-                .update(cx, |editor, cx| editor.dismiss_lsp_overlays(cx));
+            tab.update(cx, |tab, cx| tab.dismiss_sql_completions(cx));
         }
     }
 

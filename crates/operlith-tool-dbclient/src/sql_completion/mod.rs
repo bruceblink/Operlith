@@ -13,7 +13,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use gpui_kit::component::RopeExt;
-use gpui_kit::component::input::{CompletionMenuOptions, CompletionProvider, EditorState};
+use gpui_kit::component::input::CompletionProvider;
 use gpui_kit::{App, Task, Window};
 use lsp_types::{
     CompletionContext, CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit,
@@ -241,16 +241,6 @@ impl SqlCompletionProvider {
         if let Some(join) = &self.postgres_join {
             join.set_context(connection, schema);
         }
-    }
-
-    pub(crate) fn configure_menu(&self, editor: &mut EditorState) {
-        editor.lsp_mut().completion_menu = if self.join_enabled() {
-            CompletionMenuOptions {
-                max_width: gpui_kit::px(560.),
-            }
-        } else {
-            CompletionMenuOptions::default()
-        };
     }
 
     fn join_enabled(&self) -> bool {

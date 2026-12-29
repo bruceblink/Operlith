@@ -4,6 +4,7 @@ mod comparison;
 mod comparison_toolbar;
 mod examples;
 mod explain;
+mod join_menu;
 mod navigation;
 mod paging;
 mod render;
@@ -84,6 +85,7 @@ pub struct QueryTab {
     pub(super) cross_compare_running: bool,
     pub(super) schema_cache: Arc<RwLock<SchemaCache>>,
     sql_completion: Rc<SqlCompletionProvider>,
+    join_menu: Option<join_menu::JoinMenu>,
     pub(super) title: String,
     pub(super) short_title: Option<String>,
     pub(super) pending_notification: Option<Notification>,
@@ -98,6 +100,7 @@ pub struct QueryTab {
     /// 上次自动注入的 SQL；不同即视为用户草稿。
     pub(super) last_injected_sql: Option<String>,
     pub(super) _editor_sub: gpui_kit::Subscription,
+    _join_menu_sub: gpui_kit::Subscription,
     pub(super) _result_sub: gpui_kit::Subscription,
     pub(super) _plan_result_sub: gpui_kit::Subscription,
 }
@@ -197,7 +200,6 @@ impl QueryTab {
                     primary_shortcut("Enter")
                 ));
             state.lsp_mut().completion_provider = Some(sql_completion.clone());
-            sql_completion.configure_menu(&mut state);
             state
         });
         let cache_for_result = schema_cache.clone();
@@ -233,6 +235,7 @@ impl QueryTab {
 
         let (editor_sub, result_sub, plan_result_sub) =
             subscriptions::subscribe(&editor, &result, &plan_result, window, cx);
+        let join_menu_sub = cx.observe_in(&editor, window, Self::sync_join_menu);
 
         Self {
             service,
@@ -264,6 +267,7 @@ impl QueryTab {
             cross_compare_running: false,
             schema_cache,
             sql_completion,
+            join_menu: None,
             title: title.into(),
             short_title: None,
             pending_notification: None,
@@ -274,6 +278,7 @@ impl QueryTab {
             page_size: operlith_ui::DEFAULT_RESULT_PAGE_SIZE,
             last_injected_sql: None,
             _editor_sub: editor_sub,
+            _join_menu_sub: join_menu_sub,
             _result_sub: result_sub,
             _plan_result_sub: plan_result_sub,
         }
@@ -357,18 +362,12 @@ impl QueryTab {
             return;
         }
         self.active_schema = schema.filter(|s| !s.is_empty());
+        self.update_completion_context(cx);
         self.last_injected_sql = None;
     }
 
     pub fn mark_injected(&mut self, sql: String) {
         self.last_injected_sql = Some(sql);
-    }
-
-    pub fn set_show_editor(&mut self, v: bool, cx: &mut Context<Self>) {
-        if self.show_editor != v {
-            self.show_editor = v;
-            cx.notify();
-        }
     }
 
     pub fn clear_result_column_filter(&mut self, window: &mut Window, cx: &mut Context<Self>) {

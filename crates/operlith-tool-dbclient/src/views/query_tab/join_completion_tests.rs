@@ -2,7 +2,7 @@ use std::time::Duration;
 
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext as _, Entity, VisualTestContext};
-use lsp_types::Position;
+use lsp_types::{CompletionItem, CompletionItemKind, CompletionItemLabelDetails, Position};
 use operlith_domain::entities::{DriverKind, Query};
 use operlith_domain::traits::Driver;
 use operlith_infra_postgres::PostgresDriver;
@@ -131,6 +131,89 @@ fn condition(item: &lsp_types::CompletionItem) -> &str {
 }
 
 #[gpui_kit::test]
+fn join_menu_stays_inside_window_and_wraps_long_conditions(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let service = Arc::new(ConnectionService::new(
+        HashMap::new(),
+        Arc::new(NoopStorage),
+    ));
+    let mut tab = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let query = cx.new(|cx| {
+            QueryTab::new(
+                service,
+                "外键候选布局",
+                None,
+                SchemaCache::new_shared(),
+                operlith_ui::ResultMemoryBudget::default(),
+                window,
+                cx,
+            )
+        });
+        tab = Some(query.clone());
+        Root::new(query, window, cx)
+    });
+    let tab = tab.expect("查询标签");
+    let sql = "SELECT c.id AS child, p.id AS parent, c.y AS revision, c.x AS category FROM parents p JOIN children c ON ";
+    let choice = |label: &str| CompletionItem {
+        label: label.into(),
+        kind: Some(CompletionItemKind::REFERENCE),
+        label_details: Some(CompletionItemLabelDetails {
+            detail: None,
+            description: Some("children → parents  ·  fk_comparison".into()),
+        }),
+        ..Default::default()
+    };
+    let short = r#"c."y" = p."b""#;
+    let long = r#"c."column_with_a_long_identifier" = p."referenced_column_with_a_long_identifier" AND c."category_identifier" = p."other_referenced_column""#;
+    visual.simulate_resize(size(px(900.), px(640.)));
+    tab.update_in(visual, |tab, window, cx| {
+        tab.editor.update(cx, |editor, cx| {
+            editor.set_value(sql, window, cx);
+            editor.set_cursor_position(Position::new(0, sql.len() as u32), window, cx);
+            editor.focus(window, cx);
+            editor.present_completion_items(sql.len(), "", vec![choice(short), choice(long)], cx);
+        });
+    });
+    visual.run_until_parked();
+    let popup = visual
+        .debug_bounds("postgres-join-menu")
+        .expect("JOIN 菜单");
+    let caret_x = tab.read_with(visual, |tab, cx| {
+        tab.editor
+            .read(cx)
+            .prepaint_caret_geometry()
+            .unwrap()
+            .cursor_bounds()
+            .left()
+    });
+    assert!(caret_x > popup.left() + px(100.), "菜单应向光标左侧展开");
+    assert!(popup.right() <= px(900.));
+    assert_eq!(popup.size.width, px(560.));
+
+    visual.simulate_resize(size(px(420.), px(640.)));
+    visual.run_until_parked();
+    let popup = visual
+        .debug_bounds("postgres-join-menu")
+        .expect("窄窗 JOIN 菜单");
+    let first = visual.debug_bounds("postgres-join-choice-0").unwrap();
+    let second = visual.debug_bounds("postgres-join-choice-1").unwrap();
+    assert!(popup.left() > px(0.) && popup.right() < px(420.));
+    assert!(
+        second.size.height > first.size.height,
+        "复合条件应在窄窗内换行"
+    );
+    assert!(second.bottom() <= popup.bottom());
+
+    visual.simulate_click(second.center(), Modifiers::none());
+    visual.run_until_parked();
+    assert!(visual.debug_bounds("postgres-join-menu").is_none());
+    tab.read_with(visual, |tab, cx| {
+        assert_eq!(tab.current_sql(cx).as_ref(), format!("{sql}{long}"));
+    });
+}
+
+#[gpui_kit::test]
 #[ignore = "需要显式提供可创建隔离 Schema 的 PostgreSQL 测试账号"]
 fn postgres_join_completion_uses_real_foreign_keys_and_editor_actions(cx: &mut TestAppContext) {
     cx.executor().allow_parking();
@@ -161,9 +244,8 @@ fn postgres_join_completion_uses_real_foreign_keys_and_editor_actions(cx: &mut T
 
     let prefix = EMPTY_JOIN.trim_end();
     tab.update_in(visual, |tab, window, cx| {
-        tab.set_active_schema(Some(fixture.first.clone()), cx);
+        tab.restore_draft(prefix.into(), Some(fixture.first.clone()), window, cx);
         tab.editor.update(cx, |editor, cx| {
-            editor.set_value(prefix.to_owned(), window, cx);
             editor.set_cursor_position(Position::new(0, prefix.len() as u32), window, cx);
             editor.focus(window, cx);
         });
@@ -179,10 +261,14 @@ fn postgres_join_completion_uses_real_foreign_keys_and_editor_actions(cx: &mut T
             r#"c."y" = p."b" AND c."x" = p."a""#
         ],
     );
-    assert!(
+    assert_eq!(
         choices[1]
-            .label
-            .contains("children → parents  ·  fk2_backup")
+            .label_details
+            .as_ref()
+            .unwrap()
+            .description
+            .as_deref(),
+        Some("children → parents  ·  fk2_backup")
     );
 
     visual.simulate_keystrokes("down enter");
@@ -211,6 +297,7 @@ fn postgres_join_completion_uses_real_foreign_keys_and_editor_actions(cx: &mut T
     tab.read_with(visual, |tab, cx| {
         let editor = tab.editor.read(cx);
         assert!(!editor.completion_menu_state().open);
+        assert!(tab.join_menu.is_none());
         assert_eq!(
             editor.cursor_position(),
             Position::new(0, EMPTY_JOIN.len() as u32)
@@ -226,7 +313,8 @@ fn postgres_join_completion_uses_real_foreign_keys_and_editor_actions(cx: &mut T
         tab.set_active_schema(Some(fixture.second.clone()), cx)
     });
     tab.read_with(visual, |tab, cx| {
-        assert!(!tab.editor.read(cx).completion_menu_state().open)
+        assert!(tab.join_menu.is_none());
+        assert!(!tab.editor.read(cx).completion_menu_state().open);
     });
     let choices = request_choices(&tab, visual, EMPTY_JOIN, EMPTY_JOIN.len());
     assert_eq!(choices.len(), 1);

@@ -7,7 +7,8 @@ use futures::{StreamExt, TryStreamExt, stream};
 use gpui_kit::component::RopeExt;
 use gpui_kit::{App, Task};
 use lsp_types::{
-    CompletionItem, CompletionItemKind, CompletionResponse, CompletionTextEdit, Range, TextEdit,
+    CompletionItem, CompletionItemKind, CompletionItemLabelDetails, CompletionResponse,
+    CompletionTextEdit, Range, TextEdit,
 };
 use operlith_app::usecases::ConnectionService;
 use operlith_domain::entities::{ConnectionConfig, DriverKind, ForeignKey};
@@ -188,10 +189,14 @@ fn join_item(
         new_text.push(' ');
     }
     Some(CompletionItem {
-        label: format!(
-            "{condition}  ·  {} → {}  ·  {}",
-            source.name.table, target.name.table, key.name,
-        ),
+        label: condition,
+        label_details: Some(CompletionItemLabelDetails {
+            detail: None,
+            description: Some(format!(
+                "{} → {}  ·  {}",
+                source.name.table, target.name.table, key.name,
+            )),
+        }),
         kind: Some(CompletionItemKind::REFERENCE),
         text_edit: Some(CompletionTextEdit::Edit(TextEdit { range, new_text })),
         ..Default::default()
