@@ -214,8 +214,7 @@ impl TableTreePanel {
     pub(super) fn render_tree_row(&self, row: &TreeRow, cx: &mut Context<Self>) -> AnyElement {
         let muted_fg = cx.theme().muted_foreground;
         let muted_bg = cx.theme().muted;
-        let accent_bg = cx.theme().accent;
-        let accent_fg = cx.theme().accent_foreground;
+        let selected_bg = cx.theme().list_active;
         let fg = cx.theme().foreground;
         let warning = cx.theme().warning;
         let danger = cx.theme().danger;
@@ -225,67 +224,7 @@ impl TableTreePanel {
                 name,
                 is_expanded,
                 is_system,
-            } => {
-                let chevron = if *is_expanded {
-                    IconName::ChevronDown
-                } else {
-                    IconName::ChevronRight
-                };
-                let id_str = SharedString::from(format!("schema-{name}"));
-                let name_for_click = name.clone();
-                let name_for_copy = name.clone();
-                let name_color = if *is_system { muted_fg } else { fg };
-                let name_for_menu = name.clone();
-                let entity_for_menu = cx.entity().clone();
-                let driver = self.connection.as_ref().map(|c| c.driver);
-
-                h_flex()
-                    .id(id_str)
-                    .h(px(row_height))
-                    .flex_none()
-                    .items_center()
-                    .gap_1p5()
-                    .px_2()
-                    .rounded_md()
-                    .cursor_pointer()
-                    .hover(move |this| this.bg(muted_bg))
-                    .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
-                        if operlith_ui::has_primary_modifier(event) {
-                            if operlith_ui::is_primary_modifier_double_click(event) {
-                                operlith_ui::copy_text_with_notification(
-                                    name_for_copy.clone(),
-                                    window,
-                                    cx,
-                                );
-                            }
-                            return;
-                        }
-                        this.toggle_schema(name_for_click.clone(), cx);
-                    }))
-                    .child(
-                        div()
-                            .w(px(14.0))
-                            .child(Icon::new(chevron).xsmall().text_color(muted_fg)),
-                    )
-                    .child(Icon::new(IconName::HardDrive).small().text_color(muted_fg))
-                    .child(
-                        div()
-                            .text_sm()
-                            .text_color(name_color)
-                            .whitespace_nowrap()
-                            .child(name.clone()),
-                    )
-                    .context_menu(move |menu: PopupMenu, _, _| match driver {
-                        Some(d) => super::ops::schema_context_menu(
-                            menu,
-                            entity_for_menu.clone(),
-                            name_for_menu.clone(),
-                            d,
-                        ),
-                        None => menu,
-                    })
-                    .into_any_element()
-            }
+            } => super::group_row::render_schema(self, name, *is_expanded, *is_system, cx),
             TreeRow::SchemaPlaceholder { text, is_error } => div()
                 .w_full()
                 .h(px(row_height))
@@ -365,7 +304,7 @@ impl TableTreePanel {
                 let entity_for_menu = cx.entity().clone();
                 let driver = self.connection.as_ref().map(|c| c.driver);
 
-                let mut row = h_flex()
+                let row = h_flex()
                     .id(row_id.clone())
                     .debug_selector(move || row_id.to_string())
                     .w_full()
@@ -377,7 +316,11 @@ impl TableTreePanel {
                     .pr_2()
                     .rounded_md()
                     .cursor_pointer()
-                    .hover(move |this| this.bg(muted_bg))
+                    .when_else(
+                        is_selected,
+                        |this| this.bg(selected_bg),
+                        |this| this.hover(move |this| this.bg(muted_bg)),
+                    )
                     .on_click(cx.listener(move |this, event: &ClickEvent, window, cx| {
                         if operlith_ui::has_primary_modifier(event) {
                             if operlith_ui::is_primary_modifier_double_click(event) {
@@ -427,7 +370,7 @@ impl TableTreePanel {
                     .child(
                         div()
                             .text_xs()
-                            .text_color(if is_selected { accent_fg } else { fg })
+                            .text_color(fg)
                             .flex_1()
                             .min_w_0()
                             .overflow_hidden()
@@ -436,11 +379,7 @@ impl TableTreePanel {
                             .child(name.clone()),
                     )
                     .when(is_favorite, |row| {
-                        row.child(
-                            Icon::new(IconName::StarFill)
-                                .xsmall()
-                                .text_color(if is_selected { accent_fg } else { muted_fg }),
-                        )
+                        row.child(Icon::new(IconName::StarFill).xsmall().text_color(muted_fg))
                     })
                     .when_some(size_badge, |row, size| {
                         row.child(
@@ -461,9 +400,6 @@ impl TableTreePanel {
                                 .child(size),
                         )
                     });
-                if is_selected {
-                    row = row.bg(accent_bg);
-                }
                 let row = row.context_menu(move |menu: PopupMenu, _, _| {
                     super::ops::table_context_menu(
                         menu,

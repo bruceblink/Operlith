@@ -159,9 +159,9 @@ impl Render for TableTreePanel {
             .unwrap_or_else(|| "未选库".to_string());
         let picker_label = match (driver, pg_database.as_deref()) {
             (Some(DriverKind::Postgres), Some(db)) => {
-                format!("DB {db} / {active_label} ▾")
+                format!("DB {db} / {active_label}")
             }
-            _ => format!("DB {active_label} ▾"),
+            _ => format!("DB {active_label}"),
         };
         let entity_for_picker = cx.entity().clone();
         let picker_schemas: Vec<String> = self
@@ -174,6 +174,7 @@ impl Render for TableTreePanel {
 
         let db_row = h_flex()
             .w_full()
+            .min_w_0()
             .px(px(10.0))
             .py(px(6.0))
             .border_b_1()
@@ -182,9 +183,14 @@ impl Render for TableTreePanel {
             .items_center()
             .child(
                 operlith_ui::clickable_button("schema-picker")
+                    .debug_selector(|| "tree-schema-picker".into())
                     .ghost()
                     .small()
-                    .label(picker_label)
+                    .min_w_0()
+                    .max_w_full()
+                    .label(picker_label.clone())
+                    .tooltip(picker_label)
+                    .dropdown_caret(true)
                     .pointer_dropdown_menu_with_anchor(
                         gpui_kit::Anchor::BottomLeft,
                         move |menu, _, _| {

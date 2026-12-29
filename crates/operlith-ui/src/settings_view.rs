@@ -505,8 +505,8 @@ impl Render for SettingsView {
                             .w_full()
                             .h_auto()
                             .flex_none()
-                            .px_3()
-                            .py_2()
+                            .px(gpui_kit::px(crate::workbench::WORKBENCH_PAGE_INSET))
+                            .py(gpui_kit::px(5.0))
                             .max_h(gpui_kit::px(160.0))
                             .overflow_y_scrollbar()
                             .child(status),

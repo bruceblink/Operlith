@@ -195,13 +195,14 @@ fn editor_toolbar_keeps_actions_visible_in_three_window_widths(cx: &mut TestAppC
 /// displacing the scrollable query-tab strip at the supported workbench widths.
 #[gpui_kit::test]
 fn query_context_bar_keeps_schema_inside_supported_widths(cx: &mut TestAppContext) {
+    const LONG_SCHEMA: &str = "regional_reporting_warehouse_with_a_long_database_schema_name";
     cx.update(gpui_kit::component::init);
     let service = Arc::new(ConnectionService::new(
         HashMap::new(),
         Arc::new(NoopStorage::default()),
     ));
     let schema_cache = SchemaCache::new_shared();
-    schema_cache.write().all_schemas = vec!["analytics".into(), "public".into()];
+    schema_cache.write().all_schemas = vec![LONG_SCHEMA.into(), "public".into()];
     let connection = ConnectionConfig::new_mysql(
         "非常长的分析数据库连接名称，用于上下文条省略测试",
         "db.internal.example",
@@ -227,7 +228,7 @@ fn query_context_bar_keeps_schema_inside_supported_widths(cx: &mut TestAppContex
     cx.update(|window, app| {
         panel.update(app, |panel, cx| {
             panel.set_connection(Some(connection), window, cx);
-            panel.set_active_schema(Some("analytics".into()), window, cx);
+            panel.set_active_schema(Some(LONG_SCHEMA.into()), window, cx);
             panel.toggle_editor(cx);
         });
     });
@@ -262,6 +263,10 @@ fn query_context_bar_keeps_schema_inside_supported_widths(cx: &mut TestAppContex
         assert!(
             schema_group.right() <= bar.right(),
             "Schema 组不能越出父容器"
+        );
+        assert!(
+            title.right() <= schema_group.origin.x,
+            "长 Schema 名不能盖住查询标题"
         );
         assert!(schema.right() <= bar.right(), "Schema 入口不能越出父容器");
         assert!(

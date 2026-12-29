@@ -44,4 +44,10 @@ pub(super) fn assert_heading_geometry(cx: &mut VisualTestContext) {
             <= root.bottom() - px(operlith_ui::workbench::WORKBENCH_PAGE_BOTTOM) + px(1.0),
         "正文不能越过页面底部: root={root:?}, content={content:?}, heading={heading:?}"
     );
+    let workspace = bounds(cx, "api-workspace-heading");
+    let name = bounds(cx, "api-workspace-name");
+    let counts = bounds(cx, "api-workspace-counts");
+    assert_eq!(name.left(), counts.left());
+    assert!(name.bottom() <= counts.top());
+    assert!(name.right() <= workspace.right() && counts.right() <= workspace.right());
 }

@@ -89,6 +89,10 @@ fn result_actions_stay_together_across_widths_and_query_states(cx: &mut TestAppC
                     assert!(group.origin.x >= toolbar.origin.x - px(1.0));
                     assert!(group.origin.y >= toolbar.origin.y - px(1.0));
                     assert!(group.right() <= toolbar.right() + px(1.0));
+                    assert!(
+                        toolbar.right() - group.right() <= px(20.0),
+                        "执行区换行后应保留在工具栏右侧"
+                    );
                     assert!(group.bottom() <= toolbar.bottom() + px(1.0));
                     let execution_selectors = if state == 3 {
                         vec!["sql-cancel-query"]
@@ -129,5 +133,40 @@ fn result_actions_stay_together_across_widths_and_query_states(cx: &mut TestAppC
                 }
             }
         }
+    }
+}
+
+#[gpui_kit::test]
+fn editor_and_results_share_the_height_left_by_the_toolbars(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let service = Arc::new(ConnectionService::new(
+        HashMap::new(),
+        Arc::new(NoopStorage),
+    ));
+    let (tab, cx) = cx.add_window_view(|window, cx| {
+        QueryTab::new(
+            service,
+            "查询",
+            None,
+            SchemaCache::new_shared(),
+            operlith_ui::ResultMemoryBudget::default(),
+            window,
+            cx,
+        )
+    });
+    tab.update(cx, |tab, cx| tab.set_show_editor(true, cx));
+    let mut previous_editor_height = px(0.0);
+    for (width, height) in [(706.0, 438.0), (722.0, 534.0), (944.0, 666.0)] {
+        cx.simulate_resize(size(px(width), px(height)));
+        tab.update(cx, |_, cx| cx.notify());
+        cx.run_until_parked();
+
+        let editor = cx.debug_bounds("sql-editor-pane").expect("SQL 编辑区");
+        let results = cx.debug_bounds("sql-result-pane").expect("查询结果区");
+        assert!(editor.size.height > previous_editor_height);
+        assert!(editor.size.height <= px(220.0));
+        assert!(results.size.height > editor.size.height);
+        assert!(results.bottom() <= px(height) + px(1.0));
+        previous_editor_height = editor.size.height;
     }
 }

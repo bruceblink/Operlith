@@ -42,11 +42,14 @@ impl Render for QueryPanel {
                 .id("query-context-schema-group")
                 .debug_selector(|| "query-context-schema-group".into())
                 .flex_none()
+                .min_w_0()
+                .max_w(gpui_kit::relative(0.62))
                 .items_center()
                 .gap_1()
                 .child(
                     gpui_kit::component::Icon::new(IconName::FolderClosed)
                         .xsmall()
+                        .flex_none()
                         .text_color(muted_fg),
                 )
                 .child({
@@ -55,13 +58,15 @@ impl Render for QueryPanel {
                         .debug_selector(|| "query-context-schema".into())
                         .ghost()
                         .small()
-                        .label(schema_label)
+                        .min_w_0()
+                        .label(schema_label.clone())
+                        .accessibility_label(format!("切换当前查询 Schema，当前为 {schema_label}"))
                         .dropdown_caret(true)
                         .disabled(disabled)
                         .tooltip(if disabled {
-                            "当前连接尚未提供可用 Schema"
+                            "当前连接尚未提供可用 Schema".to_string()
                         } else {
-                            "切换当前查询 Schema"
+                            format!("切换当前查询 Schema · {schema_label}")
                         })
                         .pointer_dropdown_menu(move |mut menu, _, _| {
                             for candidate in schemas.clone() {

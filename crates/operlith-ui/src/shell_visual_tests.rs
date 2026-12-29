@@ -45,6 +45,7 @@ fn workbench_shell_header_stays_inside_supported_window_sizes(cx: &mut TestAppCo
         (759.0, 640.0),
         (760.0, 640.0),
         (761.0, 640.0),
+        (1008.0, 672.0),
         (1024.0, 768.0),
         (1440.0, 900.0),
     ] {
@@ -91,11 +92,13 @@ fn workbench_shell_header_stays_inside_supported_window_sizes(cx: &mut TestAppCo
             );
             let sidebar = bounds(visual_cx, "activity-bar");
             let header = bounds(visual_cx, "workbench-shell-header");
+            let brand = bounds(visual_cx, "activity-brand");
             assert_eq!(sidebar.top(), px(0.0));
             assert_eq!(sidebar.bottom(), px(height));
             assert_eq!(header.top(), sidebar.top());
             assert_eq!(header.left(), sidebar.right());
             assert_eq!(header.right(), px(width));
+            assert_eq!(brand.center().y, header.center().y);
         }
     }
 }
@@ -217,7 +220,7 @@ fn pulse_shell_keeps_titles_actions_and_navigation_reachable(cx: &mut TestAppCon
                 "工具导航应同步高亮当前 SSH 页面"
             );
             assert!(visual.debug_bounds("shell-tool-settings").is_none());
-            assert_eq!(theme.size, size(px(28.0), px(28.0)));
+            assert_eq!(theme.size, size(px(32.0), px(32.0)));
             assert!(content.top() >= header.bottom() && content.bottom() <= px(height));
 
             click_sidebar(visual, width, "activity-tool-dbclient");

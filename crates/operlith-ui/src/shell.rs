@@ -18,8 +18,8 @@ use crate::tool_layout::ToolLayoutGlobal;
 /// 窄窗口隐藏侧栏，并通过顶部菜单按钮打开导航抽屉。
 /// 此宽度及以下使用抽屉式导航。
 pub const SHELL_NARROW_BREAKPOINT: f32 = 760.0;
-/// 工作区面包屑使用 59px 顶栏高度。
-pub(crate) const SHELL_HEADER_HEIGHT: f32 = 59.0;
+/// 共享顶栏为 32px 操作按钮在上下各留 8px。
+pub(crate) const SHELL_HEADER_HEIGHT: f32 = 48.0;
 
 /// 窄屏导航对话框保留窗口边距，并限制最大宽度。
 pub(crate) fn navigation_drawer_width(window_width: f32) -> f32 {

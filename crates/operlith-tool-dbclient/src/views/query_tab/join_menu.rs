@@ -128,8 +128,11 @@ impl QueryTab {
 
     pub(super) fn render_sql_editor(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
-            .h(px(220.))
-            .flex_none()
+            .debug_selector(|| "sql-editor-pane".into())
+            .flex_1()
+            .flex_grow(2.0)
+            .min_h_0()
+            .max_h(px(220.0))
             .border_b_1()
             .border_color(cx.theme().border)
             .capture_action(cx.listener(|this, _: &MoveDown, window, cx| {

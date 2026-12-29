@@ -214,38 +214,34 @@ fn render_sidebar(
                 .w_full()
                 .min_w_0()
                 .gap(px(3.0))
-                .when(!dialog, |heading| {
-                    heading.child(
-                        div()
-                            .text_xs()
-                            .text_color(theme.muted_foreground)
-                            .child("请求集合"),
-                    )
-                })
                 .child(
-                    h_flex()
+                    div()
+                        .id("api-workspace-name")
+                        .debug_selector(|| "api-workspace-name".into())
+                        .w_full()
                         .min_w_0()
-                        .items_center()
-                        .justify_between()
-                        .gap(px(8.0))
-                        .child(
-                            div()
-                                .min_w_0()
-                                .truncate()
-                                .text_sm()
-                                .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                .child(workspace_name),
-                        )
-                        .child(
-                            div()
-                                .flex_none()
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .child(format!(
-                                    "{} 个集合 · {request_count} 个请求",
-                                    view.workspace.collections.len()
-                                )),
-                        ),
+                        .truncate()
+                        .text_sm()
+                        .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                        .tooltip({
+                            let full_name = workspace_name.clone();
+                            move |window, cx| {
+                                gpui_kit::component::tooltip::Tooltip::new(full_name.clone())
+                                    .build(window, cx)
+                            }
+                        })
+                        .child(workspace_name),
+                )
+                .child(
+                    div()
+                        .debug_selector(|| "api-workspace-counts".into())
+                        .min_w_0()
+                        .text_xs()
+                        .text_color(theme.muted_foreground)
+                        .child(format!(
+                            "{} 个集合 · {request_count} 个请求",
+                            view.workspace.collections.len()
+                        )),
                 ),
         )
         .children(render_workspace_load_status(view, cx, theme))

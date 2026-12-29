@@ -326,8 +326,10 @@ fn table_tree_toolbar_keeps_search_text_visible_inside_sidebar_widths(cx: &mut T
                 "root",
             ));
             panel.loading_schemas = false;
+            let schema = "regional_reporting_warehouse_with_a_long_database_schema_name";
+            panel.active_schema = Some(schema.to_string());
             panel.schemas = vec![Schema {
-                name: "application_database".to_string(),
+                name: schema.to_string(),
                 charset: None,
                 collation: None,
             }];
@@ -358,6 +360,12 @@ fn table_tree_toolbar_keeps_search_text_visible_inside_sidebar_widths(cx: &mut T
         let status_badge = cx
             .debug_bounds("pulse-status-badge")
             .expect("数据库连接状态应复用 Pulse 状态标签");
+        let picker = cx.debug_bounds("tree-schema-picker").expect("库选择入口");
+        let schema_name = cx.debug_bounds("tree-schema-name").expect("库名称");
+        assert!(
+            picker.right() <= px(width) && schema_name.right() <= px(width),
+            "长数据库名不能挤出选择入口或对象树"
+        );
         assert!(
             connection_context.right() <= px(width) && connection_context.bottom() <= px(480.0),
             "数据库连接上下文不能越出窗口：{connection_context:?}"

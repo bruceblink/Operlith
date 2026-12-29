@@ -46,7 +46,7 @@ impl Render for Shell {
         let theme_toggle = crate::clickable_button("shell-theme-toggle")
             .debug_selector(|| "shell-theme-toggle".into())
             .ghost()
-            .size(px(28.0))
+            .size(px(32.0))
             .p_0()
             .flex_none()
             .icon(Icon::new(theme_icon))
@@ -58,7 +58,7 @@ impl Render for Shell {
             .debug_selector(|| "shell-navigation-toggle".into())
             .track_focus(&self.navigation_toggle_focus)
             .ghost()
-            .size(px(28.0))
+            .size(px(32.0))
             .p_0()
             .flex_none()
             .icon(Icon::new(if self.navigation_open {
@@ -116,7 +116,7 @@ impl Render for Shell {
                             .id("workbench-shell-workspace")
                             .debug_selector(|| "workbench-shell-workspace".into())
                             .flex_none()
-                            .text_size(px(13.0))
+                            .text_sm()
                             .text_color(muted_foreground)
                             .child("本地工作区"),
                     )
@@ -139,9 +139,8 @@ impl Render for Shell {
                     .debug_selector(|| "workbench-shell-page".into())
                     .flex_1()
                     .min_w_0()
-                    .overflow_hidden()
-                    .text_ellipsis()
-                    .text_size(px(13.0))
+                    .truncate()
+                    .text_sm()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(fg_color)
                     .tooltip(move |window, cx| {

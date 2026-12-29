@@ -196,6 +196,10 @@ pub(super) fn command_section(short_viewport: bool, inline_compact: bool) -> gpu
     }
 }
 
+const BRAND_ROW_HEIGHT: f32 = 32.0;
+pub(super) const BRAND_TOP_INSET: f32 =
+    (crate::shell::SHELL_HEADER_HEIGHT - BRAND_ROW_HEIGHT) / 2.0;
+
 /// 窄屏抽屉显示导航标题，桌面与图标栏继续使用产品品牌行。
 pub(super) fn activity_brand_row(
     narrow_drawer: bool,
@@ -207,7 +211,7 @@ pub(super) fn activity_brand_row(
         .id("activity-brand")
         .debug_selector(|| "activity-brand".into())
         .w_full()
-        .h(px(32.0))
+        .h(px(BRAND_ROW_HEIGHT))
         .items_center()
         .gap(px(10.0))
         .px(px(if inline_compact { 0.0 } else { 8.0 }))

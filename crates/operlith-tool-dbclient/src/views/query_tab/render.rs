@@ -298,9 +298,9 @@ impl Render for QueryTab {
                 operlith_ui::responsive_toolbar()
                     .debug_selector(|| "sql-result-toolbar".into())
                     .flex_none()
-                    .gap_3()
+                    .gap_2()
                     .px_3()
-                    .py(px(6.0))
+                    .py(px(5.0))
                     .border_b_1()
                     .border_color(border)
                     .bg(secondary_bg)
@@ -463,6 +463,7 @@ impl Render for QueryTab {
                         h_flex()
                             .debug_selector(|| "sql-result-action-group".into())
                             .flex_none()
+                            .ml_auto()
                             .items_center()
                             .gap_1()
                             .child(render_insert_button(
@@ -515,6 +516,7 @@ impl Render for QueryTab {
                                             .danger()
                                             .small()
                                             .icon(IconName::Close)
+                                            .label("取消")
                                             .tooltip(if running && count_cancelable {
                                                 "取消当前查询和分页统计"
                                             } else if count_cancelable {
@@ -537,6 +539,7 @@ impl Render for QueryTab {
                                         .primary()
                                         .small()
                                         .icon(IconName::Play)
+                                        .label("运行")
                                         .tooltip(if pending_cell_edit_count > 0 {
                                             "请先提交或撤销未提交单元格修改"
                                         } else if dml_busy {
@@ -566,7 +569,15 @@ impl Render for QueryTab {
                 border,
                 secondary_bg,
             ))
-            .child(div().flex_1().min_h_0().min_w_0().child(result_entity))
+            .child(
+                div()
+                    .debug_selector(|| "sql-result-pane".into())
+                    .flex_1()
+                    .flex_grow(3.0)
+                    .min_h_0()
+                    .min_w_0()
+                    .child(result_entity),
+            )
             .into_any_element()
     }
 }

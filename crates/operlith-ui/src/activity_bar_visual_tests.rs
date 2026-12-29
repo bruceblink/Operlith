@@ -261,7 +261,11 @@ fn activity_bar_compact_workbench_layout_obeys_width_boundaries(cx: &mut TestApp
         let brand = visual
             .debug_bounds("activity-brand")
             .expect("品牌或标题行应渲染");
-        assert_eq!(brand.origin.y, px(18.0), "brand top at width {width}");
+        assert_eq!(
+            brand.center().y,
+            px(crate::shell::SHELL_HEADER_HEIGHT / 2.0),
+            "brand row aligns with the shell header at width {width}"
+        );
         assert_eq!(brand.size.height, px(32.0), "brand row at width {width}");
         let narrow_drawer = width <= crate::shell::SHELL_NARROW_BREAKPOINT;
         assert_eq!(

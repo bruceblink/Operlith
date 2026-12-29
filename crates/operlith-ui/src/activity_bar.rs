@@ -212,7 +212,8 @@ impl Render for ActivityBar {
         let tools = self.registry.sidebar_list();
         let selected = self.selected.clone();
         let viewport_width = f32::from(window.viewport_size().width);
-        let navigation_label = if viewport_width <= crate::shell::SHELL_NARROW_BREAKPOINT {
+        let narrow_drawer = viewport_width <= crate::shell::SHELL_NARROW_BREAKPOINT;
+        let navigation_label = if narrow_drawer {
             "移动端工具导航"
         } else {
             "主导航"
@@ -411,7 +412,7 @@ impl Render for ActivityBar {
             .bg(sidebar_bg)
             .border_r_1()
             .border_color(border)
-            .pt(px(if short_viewport { 8.0 } else { 18.0 }))
+            .pt(px(item::BRAND_TOP_INSET))
             .pb(px(if short_viewport { 8.0 } else { 12.0 }))
             .px(px(if inline_compact { 4.0 } else { 10.0 }))
             .track_focus(&self.focus_handle)
@@ -428,7 +429,7 @@ impl Render for ActivityBar {
             .on_mouse_up(MouseButton::Left, |_, _, cx| clear_tool_drag(cx));
 
         let brand_row = item::activity_brand_row(
-            viewport_width <= crate::shell::SHELL_NARROW_BREAKPOINT,
+            narrow_drawer,
             inline_compact,
             foreground,
             crate::theme::current_mode(cx),
