@@ -21,3 +21,5 @@ rfd = { workspace = true }
 [dev-dependencies]
 async-trait = { workspace = true }
 gpui-kit = { workspace = true, features = ["test-support"] }
+operlith-infra-container-docker = { workspace = true }
+operlith-infra-container-registry = { workspace = true }

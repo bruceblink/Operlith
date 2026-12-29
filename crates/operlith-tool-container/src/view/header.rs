@@ -106,7 +106,6 @@ impl ContainerView {
     }
 
     fn render_header(&self, compact: bool, cx: &mut Context<Self>) -> impl IntoElement + use<> {
-        let theme = cx.theme().clone();
         let palette = operlith_ui::pulse_ui::pulse_palette(cx);
         let docker = self.platform.is_docker();
         let (status, connection_status) = self.connection_badge();
@@ -176,44 +175,8 @@ impl ContainerView {
                         cx,
                     )),
             );
-        let endpoint = self
-            .docker_endpoint_input
-            .as_ref()
-            .map(|input| {
-                Input::new(input)
-                    .small()
-                    .min_w(px(220.0))
-                    .flex_1()
-                    .into_any_element()
-            })
-            .unwrap_or_else(|| {
-                div()
-                    .text_sm()
-                    .text_color(theme.muted_foreground)
-                    .child(self.docker_endpoint.clone())
-                    .into_any_element()
-            });
-        let endpoint_toolbar = operlith_ui::responsive_toolbar()
-            .id("container-connection-config")
-            .debug_selector(|| "container-connection-config".into())
-            .items_center()
-            .child(
-                div()
-                    .flex_none()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child("Docker Engine 地址"),
-            )
-            .child(endpoint)
-            .child(
-                operlith_ui::clickable_button("container-connect")
-                    .ghost()
-                    .small()
-                    .icon(operlith_ui::icons::refresh_cw())
-                    .label("连接")
-                    .disabled(self.loading || self.service.is_none())
-                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx))),
-            );
-        header.when(docker, |header| header.child(endpoint_toolbar))
+        header.when(docker, |header| {
+            header.child(self.render_engine_config(compact, cx))
+        })
     }
 }

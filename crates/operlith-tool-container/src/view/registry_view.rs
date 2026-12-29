@@ -40,8 +40,14 @@ impl ContainerView {
                     "正在读取镜像仓库..."
                 } else if self.registry_service.is_none() {
                     "镜像仓库模块不可用"
+                } else if self.registry_repositories.is_some() {
+                    "暂无仓库"
+                } else if self.registry_profile.is_none() {
+                    "请测试并采用 Registry 连接"
+                } else if self.registry_error.is_some() {
+                    "仓库读取失败，请重试"
                 } else {
-                    "输入 Registry 端点后查询"
+                    "尚未查询仓库"
                 },
                 cx,
             )
@@ -101,7 +107,9 @@ impl ContainerView {
                 div()
                     .text_sm()
                     .text_color(theme.muted_foreground)
-                    .child(self.registry_endpoint.clone())
+                    .child(connection_drafts::display_endpoint(
+                        &self.registry_draft_endpoint,
+                    ))
                     .into_any_element()
             });
         operlith_ui::pulse_ui::pulse_panel(cx)
@@ -123,36 +131,56 @@ impl ContainerView {
                                 div()
                                     .text_xs()
                                     .text_color(theme.muted_foreground)
-                                    .child("Registry 端点"),
+                                    .child("Registry 草稿"),
                             )
                             .child(endpoint),
                     )
+                    .child(self.registry_http_switch(theme, cx))
                     .child(
-                        h_flex()
-                            .flex_none()
-                            .items_center()
-                            .gap(px(6.0))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(theme.muted_foreground)
-                                    .child("允许 HTTP"),
+                        operlith_ui::clickable_button("container-registry-test")
+                            .debug_selector(|| "container-registry-test".into())
+                            .ghost()
+                            .small()
+                            .label("测试 Registry")
+                            .disabled(
+                                self.registry_draft_check.pending
+                                    || self.registry_service.is_none(),
                             )
-                            .child(
-                                operlith_ui::clickable_switch("container-registry-insecure-http")
-                                    .checked(self.registry_allow_insecure_http)
-                                    .disabled(self.platform != ContainerPlatform::Docker)
-                                    .on_click(cx.listener(|this, _: &bool, _, cx| {
-                                        this.apply_registry_configuration(
-                                            this.registry_endpoint.clone(),
-                                            !this.registry_allow_insecure_http,
-                                        );
-                                        cx.notify();
-                                    })),
-                            ),
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.test_registry_draft(cx)
+                            })),
                     )
                     .child(
+                        operlith_ui::clickable_button("container-registry-apply")
+                            .debug_selector(|| "container-registry-apply".into())
+                            .ghost()
+                            .small()
+                            .label("采用 Registry")
+                            .disabled(
+                                self.registry_draft_check.verified.is_none()
+                                    || self.registry_draft_in_use(),
+                            )
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.adopt_registry_draft(cx)
+                            })),
+                    )
+                    .when(self.registry_draft_check.pending, |toolbar| {
+                        toolbar.child(
+                            operlith_ui::clickable_button("container-registry-stop")
+                                .debug_selector(|| "container-registry-stop".into())
+                                .ghost()
+                                .small()
+                                .label("停止等待 Registry")
+                                .disabled(!self.registry_draft_check.pending)
+                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                    this.registry_draft_check.stop_waiting();
+                                    cx.notify();
+                                })),
+                        )
+                    })
+                    .child(
                         operlith_ui::clickable_button("container-registry-refresh")
+                            .debug_selector(|| "container-registry-refresh".into())
                             .ghost()
                             .small()
                             .icon(operlith_ui::icons::refresh_cw())
@@ -160,10 +188,54 @@ impl ContainerView {
                             .disabled(
                                 self.registry_loading
                                     || self.registry_service.is_none()
+                                    || self.registry_profile.is_none()
                                     || self.platform != ContainerPlatform::Docker,
                             )
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.refresh_registry(cx);
+                            })),
+                    ),
+            )
+            .child(connection_drafts::draft_summary(
+                "Registry",
+                self.registry_profile.as_ref().map_or_else(
+                    || "未采用".into(),
+                    |profile| connection_drafts::display_endpoint(&profile.endpoint),
+                ),
+                &self.registry_draft_check,
+                self.registry_draft_in_use(),
+                theme,
+            ))
+    }
+    fn registry_http_switch(
+        &self,
+        theme: &gpui_kit::component::theme::Theme,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        h_flex()
+            .flex_none()
+            .items_center()
+            .gap(px(6.0))
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child("允许 HTTP"),
+            )
+            .child(
+                div()
+                    .id("container-registry-insecure-http-control")
+                    .debug_selector(|| "container-registry-insecure-http".into())
+                    .child(
+                        operlith_ui::clickable_switch("container-registry-insecure-http")
+                            .checked(self.registry_draft_allow_insecure_http)
+                            .disabled(self.platform != ContainerPlatform::Docker)
+                            .on_click(cx.listener(|this, _: &bool, _, cx| {
+                                this.update_registry_draft(
+                                    this.registry_draft_endpoint.clone(),
+                                    !this.registry_draft_allow_insecure_http,
+                                );
+                                cx.notify();
                             })),
                     ),
             )

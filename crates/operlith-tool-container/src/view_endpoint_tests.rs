@@ -75,7 +75,7 @@ fn endpoint_change_cancels_owned_reads_and_ends_every_obsolete_loading_state() {
     }
     assert!(!view.loading);
     assert!(!view.detail_loading);
-    assert!(!view.registry_loading);
+    assert!(view.registry_loading, "Engine 切换不结束 Registry 请求");
     assert!(!view.logs_loading);
     assert!(!view.logs_following);
     assert!(!view.stats_loading);
@@ -87,15 +87,26 @@ fn endpoint_change_cancels_owned_reads_and_ends_every_obsolete_loading_state() {
 #[test]
 fn registry_configuration_observer_keeps_current_request_for_an_unchanged_endpoint() {
     let mut view = ContainerView::without_service();
+    let endpoint = view.registry_draft_endpoint.clone();
+    assert!(view.apply_registry_profile(view.registry_candidate(&endpoint, false)));
     view.request_id = 17;
+    view.registry_request_id = 17;
     view.registry_loading = true;
-    let endpoint = view.registry_endpoint.clone();
-    assert!(!view.apply_registry_configuration(format!(" {endpoint} "), false));
+    let active = view.registry_profile.clone();
+    assert!(view.update_registry_draft(format!(" {endpoint} "), false));
+    assert!(
+        view.registry_draft_in_use(),
+        "空格不改变已采用的 Registry 目标"
+    );
+    assert_eq!(view.registry_profile, active);
+    assert!(!view.apply_registry_profile(view.registry_candidate(&endpoint, false)));
     assert_eq!(view.request_id, 17);
+    assert_eq!(view.registry_request_id, 17);
     assert!(view.registry_loading);
 
-    assert!(view.apply_registry_configuration(endpoint, true));
-    assert_eq!(view.request_id, 18);
+    assert!(view.apply_registry_profile(view.registry_candidate(&endpoint, true)));
+    assert_eq!(view.request_id, 17, "Registry 切换不结束 Engine 请求");
+    assert_eq!(view.registry_request_id, 18);
     assert!(!view.registry_loading);
 }
 

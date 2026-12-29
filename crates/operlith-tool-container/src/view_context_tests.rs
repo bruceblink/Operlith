@@ -8,6 +8,9 @@ use operlith_domain::entities::ContainerPlatform;
 mod support;
 use support::*;
 
+#[path = "view_connection_tests.rs"]
+mod connection_tests;
+
 fn verify_overview_switch(cx: &mut TestAppContext, fail: bool) {
     let mut h = setup(cx);
     let release = h.driver.delay(Operation::Overview, fail);
@@ -104,13 +107,18 @@ fn registry_endpoint_change_rejects_old_repositories_and_preserves_validation_er
     cx: &mut TestAppContext,
 ) {
     let mut h = setup(cx);
+    h.view.update(h.visual, |view, _| {
+        view.apply_registry_profile(
+            view.registry_candidate("https://registry.example.test", false),
+        );
+    });
     let release = h.driver.delay(Operation::Repositories, false);
     click(h.visual, "container-resource-registry");
-    let old = h.generation();
+    let old = h.registry_generation();
     h.view.update(h.visual, |view, cx| {
         // Remove only the test input binding so refresh uses the changed value.
         view.registry_endpoint_input = None;
-        assert!(view.apply_registry_configuration("not-a-registry".into(), false));
+        assert!(view.apply_registry_profile(view.registry_candidate("not-a-registry", false)));
         view.refresh_registry(cx);
     });
     h.release_and_wait(release, old);
@@ -126,15 +134,24 @@ fn registry_endpoint_change_rejects_old_repositories_and_preserves_validation_er
 #[gpui_kit::test]
 fn registry_policy_change_and_page_navigation_reject_old_tags(cx: &mut TestAppContext) {
     let mut h = setup(cx);
+    h.view.update(h.visual, |view, _| {
+        view.apply_registry_profile(
+            view.registry_candidate("https://registry.example.test", false),
+        );
+    });
     click(h.visual, "container-resource-registry");
     let release = h.driver.delay(Operation::Tags, false);
     h.view.update(h.visual, |view, cx| {
         view.load_registry_tags("test/app".into(), cx)
     });
     h.visual.run_until_parked();
-    let old = h.generation();
+    let old = h.registry_generation();
     h.view.update(h.visual, |view, _| {
-        assert!(view.apply_registry_configuration(view.registry_endpoint.clone(), true));
+        assert!(
+            view.apply_registry_profile(
+                view.registry_candidate(&view.registry_draft_endpoint, true)
+            )
+        );
         assert!(!view.registry_loading);
         assert!(view.selected_registry_repository.is_none());
     });

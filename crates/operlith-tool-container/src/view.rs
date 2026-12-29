@@ -301,6 +301,9 @@ pub struct ContainerView {
     docker_endpoint_input: Option<Entity<InputState>>,
     docker_input_subscription: Option<Subscription>,
     docker_endpoint: String,
+    engine_config_open: bool,
+    engine_config_revision: u64,
+    engine_draft_check: DraftCheck<ContainerEndpointProfile>,
     resource_search_input: Option<Entity<InputState>>,
     resource_search_subscription: Option<Subscription>,
     resource_search: String,
@@ -312,8 +315,12 @@ pub struct ContainerView {
     detail_scroll: ScrollHandle,
     registry_endpoint_input: Option<Entity<InputState>>,
     registry_input_subscription: Option<Subscription>,
-    registry_endpoint: String,
-    registry_allow_insecure_http: bool,
+    registry_draft_endpoint: String,
+    registry_draft_allow_insecure_http: bool,
+    registry_profile: Option<ContainerRegistryProfile>,
+    registry_draft_check: DraftCheck<ContainerRegistryProfile>,
+    registry_request_id: u64,
+    registry_config_revision: u64,
     registry_repositories: Option<Vec<ContainerRegistryRepository>>,
     registry_tags: Option<Vec<ContainerRegistryTag>>,
     selected_registry_repository: Option<String>,
@@ -357,6 +364,45 @@ pub struct ContainerView {
     request_completions: Option<async_channel::Sender<(u64, bool)>>,
 }
 
+/// 编辑和停止等待都会更新编号，旧连接测试不能覆盖新草稿。
+struct DraftCheck<T> {
+    generation: u64,
+    pending: bool,
+    stopped: bool,
+    verified: Option<T>,
+    error: Option<String>,
+}
+
+impl<T> Default for DraftCheck<T> {
+    fn default() -> Self {
+        Self {
+            generation: 0,
+            pending: false,
+            stopped: false,
+            verified: None,
+            error: None,
+        }
+    }
+}
+
+impl<T> DraftCheck<T> {
+    fn reset(&mut self) {
+        self.generation = self.generation.wrapping_add(1);
+        self.pending = false;
+        self.stopped = false;
+        self.verified = None;
+        self.error = None;
+    }
+
+    fn stop_waiting(&mut self) {
+        self.reset();
+        self.stopped = true;
+    }
+}
+
+#[path = "view/connection_drafts.rs"]
+mod connection_drafts;
+
 #[path = "view/content.rs"]
 mod content;
 #[path = "view/detail_view.rs"]
@@ -367,6 +413,9 @@ mod details;
 mod display_helpers;
 #[path = "view/header.rs"]
 mod header;
+#[cfg(all(test, unix))]
+#[path = "view_live_connection_tests.rs"]
+mod live_connection_tests;
 #[path = "view/logs.rs"]
 mod logs;
 #[path = "view/logs_view.rs"]

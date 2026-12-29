@@ -16,7 +16,6 @@ impl ContainerView {
         let Some(service) = self.service.clone() else {
             return;
         };
-        self.sync_docker_endpoint(cx);
         self.sync_resource_search(cx);
         self.invalidate_requests();
         let request_id = self.request_id;
@@ -126,31 +125,22 @@ impl ContainerView {
         let Some(service) = self.registry_service.clone() else {
             return;
         };
-        self.invalidate_requests();
-        let endpoint = self
-            .registry_endpoint_input
-            .as_ref()
-            .map(|input| input.read(cx).value().to_string())
-            .unwrap_or_else(|| self.registry_endpoint.clone());
-        self.apply_registry_configuration(endpoint.clone(), self.registry_allow_insecure_http);
+        self.invalidate_registry_requests();
         self.clear_registry_data();
-        let profile = ContainerRegistryProfile::new("当前 Registry", endpoint)
-            .with_insecure_http(self.registry_allow_insecure_http);
-        if let Err(error) = profile.validate() {
-            self.registry_error = Some(error);
-            self.registry_repositories = None;
-            self.registry_tags = None;
+        let Some(profile) = self.registry_profile.clone() else {
+            self.registry_loading = false;
+            self.registry_error = Some("请先测试并采用 Registry 连接".into());
             cx.notify();
             return;
-        }
+        };
         self.registry_loading = true;
         self.registry_error = None;
-        let request_id = self.request_id;
+        let request_id = self.registry_request_id;
         cx.notify();
         cx.spawn(async move |this, async_cx| {
             let result = service.list_repositories(&profile, None).await;
             let _ = this.update(async_cx, |view, cx| {
-                if !view.is_current_request(request_id) {
+                if !view.is_current_registry_request(request_id) {
                     return;
                 }
                 view.registry_loading = false;
@@ -169,20 +159,20 @@ impl ContainerView {
         let Some(service) = self.registry_service.clone() else {
             return;
         };
-        self.invalidate_requests();
-        let endpoint = self.registry_endpoint.clone();
-        let profile = ContainerRegistryProfile::new("当前 Registry", endpoint)
-            .with_insecure_http(self.registry_allow_insecure_http);
+        let Some(profile) = self.registry_profile.clone() else {
+            return;
+        };
+        self.invalidate_registry_requests();
         self.selected_registry_repository = Some(repository.clone());
         self.registry_loading = true;
         self.registry_error = None;
         self.registry_tags = None;
-        let request_id = self.request_id;
+        let request_id = self.registry_request_id;
         cx.notify();
         cx.spawn(async move |this, async_cx| {
             let result = service.list_tags(&profile, None, &repository).await;
             let _ = this.update(async_cx, |view, cx| {
-                if !view.is_current_request(request_id) {
+                if !view.is_current_registry_request(request_id) {
                     return;
                 }
                 view.registry_loading = false;
@@ -222,6 +212,9 @@ impl ContainerView {
             return;
         }
         self.invalidate_requests();
+        self.invalidate_registry_requests();
+        self.engine_draft_check.reset();
+        self.registry_draft_check.reset();
         self.platform = platform;
         self.section = ContainerSection::Overview;
         self.clear_resource_state();
@@ -238,6 +231,7 @@ impl ContainerView {
             return;
         }
         self.invalidate_requests();
+        self.invalidate_registry_requests();
         self.section = section;
         self.clear_resource_data();
         self.clear_registry_data();

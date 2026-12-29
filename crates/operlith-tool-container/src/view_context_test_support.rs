@@ -12,7 +12,7 @@ use gpui_kit::{
 use operlith_app::{ContainerRegistryService, ContainerService};
 use operlith_domain::entities::{
     ContainerEndpointProfile, ContainerListQuery, ContainerLogQuery, ContainerNetworkSort,
-    ContainerPage, ContainerRegistryCredential, ContainerRegistryProfile,
+    ContainerPage, ContainerRegistryCredential, ContainerRegistryInfo, ContainerRegistryProfile,
     ContainerRegistryRepository, ContainerRegistryTag, DockerConnectionInfo, DockerContainerDetail,
     DockerContainerLogs, DockerContainerStats, DockerContainerSummary, DockerEngineVersion,
     DockerOverview, DockerResourceCounts,
@@ -26,6 +26,8 @@ use super::super::ContainerView;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Operation {
+    EngineTest,
+    RegistryTest,
     Overview,
     List,
     NetworkSort,
@@ -100,6 +102,22 @@ pub(super) fn detail(id: &str) -> DockerContainerDetail {
 
 #[async_trait]
 impl ContainerDriver for ControlledDriver {
+    async fn test_connection(
+        &self,
+        profile: &ContainerEndpointProfile,
+    ) -> Result<DockerConnectionInfo> {
+        self.complete(Operation::EngineTest).await?;
+        Ok(DockerConnectionInfo {
+            endpoint_id: profile.id.clone(),
+            api_version: None,
+            server_version: Some("controlled-engine".into()),
+            server_name: None,
+            operating_system: None,
+            architecture: None,
+            read_only: profile.read_only,
+        })
+    }
+
     async fn overview(&self, profile: &ContainerEndpointProfile) -> Result<DockerOverview> {
         self.complete(Operation::Overview).await?;
         Ok(DockerOverview {
@@ -232,6 +250,19 @@ impl ContainerDriver for ControlledDriver {
 
 #[async_trait]
 impl ContainerRegistryDriver for ControlledDriver {
+    async fn test_connection(
+        &self,
+        profile: &ContainerRegistryProfile,
+        _credential: Option<&ContainerRegistryCredential>,
+    ) -> Result<ContainerRegistryInfo> {
+        self.complete(Operation::RegistryTest).await?;
+        Ok(ContainerRegistryInfo {
+            registry_id: profile.id.clone(),
+            api_version: None,
+            server_version: None,
+            authenticated: false,
+        })
+    }
     async fn list_repositories(
         &self,
         _profile: &ContainerRegistryProfile,
@@ -305,6 +336,11 @@ pub(super) fn click(visual: &mut VisualTestContext, selector: &'static str) {
 impl Harness<'_> {
     pub fn generation(&mut self) -> u64 {
         self.visual.update(|_, app| self.view.read(app).request_id)
+    }
+
+    pub fn registry_generation(&mut self) -> u64 {
+        self.visual
+            .update(|_, app| self.view.read(app).registry_request_id | (1 << 63))
     }
 
     pub fn release_and_wait(&mut self, release: async_channel::Sender<()>, id: u64) {

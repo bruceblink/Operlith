@@ -42,6 +42,69 @@ OPERLITH_TEST_DOCKER_SOCKET="$RUN_DIR/docker.sock" \
 
 验证脚本、红绿记录与实窗证据位于本地 `target/c1-acceptance/5372d56d.O0Jalc/network/`、`network-verified/` 和 `network-red.log`。这些目录不随文档发布。最终复跑通过。其他平台和 CI 尚未验收。
 
+### 连接草稿与已采用目标（任务 02）
+
+基线为 `b778c1f3` 加任务 02 变更。本轮已通过本地验收。任务范围见[主计划节点表](../../01-development-plan.md#任务节点表)。C1 的其他任务和跨平台验收仍按各自证据记录。
+
+- Engine 与 Registry 分别编辑、测试和采用配置。测试成功前，资源请求继续使用各自已采用的目标。测试失败或修改草稿后，不得沿用旧的验证结果。
+- 采用 Engine 后重新读取该目标。采用 Registry 后重新读取对应仓库和标签。任一草稿失败时，保留另一服务和原目标的有效数据。
+- 核对生产只读设置不因改地址而放宽。Registry 地址或 HTTP 设置变化时，不将旧目标的凭据引用带到新目标。
+- 切换、关闭或退出时核对旧测试结果不再更新当前界面。底层客户端复用和任务退出时间由任务 05 单独验证。回退本项时保留已验收的连接状态、网络映射和只读限制。
+
+#### 隔离环境
+
+先阅读[隔离环境步骤](../2026-12-29-container-c0/lab/README.md)。核对 Docker Desktop 本机连接、镜像及固定 Compose 项目的归属。发现已有同名资源时停止。沿用该文档的 Compose 启动和合成 Registry 清单准备步骤。本次使用下列专用目录，替代文档中另建目录的步骤。
+
+```zsh
+RUN_DIR=$(mktemp -d "${TMPDIR:-/tmp}/operlith-c1.XXXXXX") || exit 1
+RUN_DIR=$(cd "$RUN_DIR" && pwd -P) || exit 1
+mkdir "$RUN_DIR/registry" || exit 1
+```
+
+将文档中的 `LAB_DIR` 指向仓库内的 C0 实验目录。启动 `api` 和 `registry` 后核对健康状态。按文档取得回环 `REGISTRY_ENDPOINT`，再准备合成清单。清单仅写入本次 Registry。
+
+在两个独立终端分别设置相同的 `LAB_DIR` 和 `RUN_DIR`，前台启动只读代理。
+
+```zsh
+python3 "$LAB_DIR/readonly_socket.py" "$RUN_DIR/engine.sock"
+```
+
+```zsh
+python3 "$LAB_DIR/readonly_socket.py" "$RUN_DIR/engine-b.sock"
+```
+
+核对两个 socket 位于本次私有目录，`missing.sock` 不存在。两个地址访问同一个受限测试引擎，只验证配置身份和采用流程，不代表多主机验收。
+
+在保存 `RUN_DIR` 和 `REGISTRY_ENDPOINT` 的终端进入仓库根目录，运行[显式启用的连接测试](../../../crates/operlith-tool-container/src/view_live_connection_tests.rs)。
+
+```zsh
+DOCKER_HOST="unix://$RUN_DIR/engine.sock" \
+  OPERLITH_TEST_REGISTRY_ENDPOINT="$REGISTRY_ENDPOINT" \
+  cargo test --locked -p operlith-tool-container --lib \
+  real_services_preserve_adopted_targets_after_draft_failure -- --ignored --test-threads=1
+```
+
+该测试在 1008×672、1024×768、1440×900 使用 GPUI 离屏窗口和真实隔离服务。离屏检查不证明物理输入、输入法、辅助技术或正式入口的原生窗口行为。原生验收须在隔离桌面按平台另行记录。
+
+完成后核对容器与 Registry 的项目归属。仅在确认属于本次测试后，在两个代理终端按 Ctrl+C 停止本次代理。按隔离环境文档核对并清理本次 Compose 项目。检查专用目录只剩本次创建的文件，再清理这些文件和目录。出现未知资源时停止清理并核对归属。
+
+#### 本轮验收
+
+macOS ARM64 的 Debug 原生窗口使用浅色主题，内容尺寸为 1440×890。通过辅助功能接口执行语义点击。将 Engine 草稿改为 `missing.sock` 后测试失败，采用按钮禁用。刷新仍从原 `engine.sock` 读取列表。
+
+测试 `engine-b.sock` 成功后，未采用时仍显示原列表。点击采用后，旧选择消失，界面返回概览。重新打开容器分区后加载一条记录。两个 socket 指向同一受限 Docker 服务，此结果只覆盖接入点切换。
+
+Registry 的真实服务接入、不可用草稿和恢复读取由 GPUI 离屏测试核对。该结果不代表原生 Registry 窗口验收。
+
+| 验证 | 实际结果 |
+| --- | --- |
+| 工具链和全仓检查 | Rust 1.100.1。运行 `cargo fmt-check`、`make size-check log-check`、`cargo check-all`、`cargo clippy-all` 和 `cargo build --workspace --locked`，均通过。 |
+| 全工作区测试 | `cargo test-all` 通过 3,286 项，0 项失败，47 项忽略。 |
+| 容器工具与驱动 | 容器工具 81 项通过、1 项忽略。驱动 22 项通过、4 项忽略。领域与应用层容器相关测试 22 项通过。 |
+| 显式隔离测试 | 网络映射 1 项、Registry 2 项、真实服务草稿 GPUI 离屏 1 项通过。定向测试与全工作区测试有重叠。 |
+
+构建出现 `block v0.1.6` 的 Rust 未来兼容警告及 Debug 链接器的 `__eh_frame` 压缩展开表大小提示。构建退出码为 0。验收日志位于本地 `target/c1-acceptance/5372d56d.O0Jalc/drafts-final/`，不随文档发布。Windows、Linux 原生窗口及 CI 结果未由本轮 macOS 证据覆盖。
+
 ### 后续范围
 
 C1 剩余工作及其他阶段的直接前置和验收条件见[主计划任务节点表](../../01-development-plan.md#任务节点表)。本记录保留候选和实际验收证据。

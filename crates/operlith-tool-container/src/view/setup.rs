@@ -46,12 +46,12 @@ impl ContainerView {
         let endpoint = cx.new(|cx| {
             InputState::new(window, cx)
                 .placeholder("https://registry.example.com")
-                .default_value(view.registry_endpoint.clone())
+                .default_value(view.registry_draft_endpoint.clone())
         });
         let endpoint_for_observer = endpoint.clone();
         view.registry_input_subscription = Some(cx.observe(&endpoint, move |view, _, cx| {
             let endpoint = endpoint_for_observer.read(cx).value().to_string();
-            if view.apply_registry_configuration(endpoint, view.registry_allow_insecure_http) {
+            if view.update_registry_draft(endpoint, view.registry_draft_allow_insecure_http) {
                 cx.notify();
             }
         }));
@@ -68,6 +68,9 @@ impl ContainerView {
             docker_endpoint_input: None,
             docker_input_subscription: None,
             docker_endpoint: profile.address.clone(),
+            engine_config_open: false,
+            engine_config_revision: 0,
+            engine_draft_check: DraftCheck::default(),
             resource_search_input: None,
             resource_search_subscription: None,
             resource_search: String::new(),
@@ -79,8 +82,12 @@ impl ContainerView {
             detail_scroll: ScrollHandle::new(),
             registry_endpoint_input: None,
             registry_input_subscription: None,
-            registry_endpoint: "https://registry.example.com".into(),
-            registry_allow_insecure_http: false,
+            registry_draft_endpoint: "https://registry.example.com".into(),
+            registry_draft_allow_insecure_http: false,
+            registry_profile: None,
+            registry_draft_check: DraftCheck::default(),
+            registry_request_id: 0,
+            registry_config_revision: 0,
             registry_repositories: None,
             registry_tags: None,
             selected_registry_repository: None,
@@ -138,7 +145,7 @@ impl ContainerView {
         let endpoint_for_observer = endpoint.clone();
         self.docker_input_subscription = Some(cx.observe(&endpoint, move |view, _, cx| {
             let endpoint = endpoint_for_observer.read(cx).value().to_string();
-            if view.apply_docker_endpoint_change(endpoint) {
+            if view.update_engine_draft(endpoint) {
                 cx.notify();
             }
         }));

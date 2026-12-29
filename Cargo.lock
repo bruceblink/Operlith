@@ -8619,6 +8619,8 @@ dependencies = [
  "gpui-kit",
  "operlith-app",
  "operlith-domain",
+ "operlith-infra-container-docker",
+ "operlith-infra-container-registry",
  "operlith-ui",
  "rfd",
 ]

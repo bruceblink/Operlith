@@ -7,8 +7,10 @@ pub(super) fn registry_repository_row(
 ) -> AnyElement {
     let theme = cx.theme();
     let name = repository.name.clone();
+    let selector = format!("container-registry-repository-{name}");
     let selected = view.selected_registry_repository.as_deref() == Some(name.as_str());
     operlith_ui::clickable_button(format!("container-registry-repository-{name}"))
+        .debug_selector(move || selector.clone())
         .ghost()
         .w_full()
         .selected(selected)

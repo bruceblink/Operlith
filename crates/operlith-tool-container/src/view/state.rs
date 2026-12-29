@@ -19,15 +19,6 @@ impl ContainerView {
         }
     }
 
-    pub(super) fn sync_docker_endpoint(&mut self, cx: &mut Context<Self>) {
-        let endpoint = self
-            .docker_endpoint_input
-            .as_ref()
-            .map(|input| input.read(cx).value().trim().to_owned())
-            .unwrap_or_else(|| self.docker_endpoint.trim().to_owned());
-        self.apply_docker_endpoint_change(endpoint);
-    }
-
     // Ignore delayed observations for an endpoint already synchronized by a refresh.
     pub(super) fn apply_docker_endpoint_change(&mut self, endpoint: String) -> bool {
         let endpoint = endpoint.trim().to_owned();
@@ -39,6 +30,8 @@ impl ContainerView {
 
         self.docker_endpoint = endpoint.clone();
         self.profile.address = endpoint;
+        self.engine_config_revision = self.engine_config_revision.wrapping_add(1);
+        self.engine_draft_check.reset();
         self.invalidate_requests();
         self.clear_resource_state();
         self.clear_private_search();
@@ -68,7 +61,6 @@ impl ContainerView {
         self.request_id = self.request_id.wrapping_add(1);
         self.loading = false;
         self.detail_loading = false;
-        self.registry_loading = false;
         self.logs_loading = false;
         self.logs_following = false;
         self.stats_loading = false;
@@ -96,20 +88,30 @@ impl ContainerView {
         accepted
     }
 
-    pub(super) fn apply_registry_configuration(
-        &mut self,
-        endpoint: String,
-        allow_insecure_http: bool,
-    ) -> bool {
-        let endpoint = endpoint.trim().to_owned();
-        if self.registry_endpoint == endpoint
-            && self.registry_allow_insecure_http == allow_insecure_http
-        {
+    pub(super) fn is_current_registry_request(&self, request_id: u64) -> bool {
+        let accepted = self.registry_request_id == request_id;
+        #[cfg(test)]
+        if let Some(completions) = &self.request_completions {
+            let _ = completions.try_send((request_id | (1 << 63), accepted));
+        }
+        accepted
+    }
+
+    pub(super) fn invalidate_registry_requests(&mut self) {
+        self.registry_request_id = self.registry_request_id.wrapping_add(1);
+        self.registry_loading = false;
+    }
+
+    pub(super) fn apply_registry_profile(&mut self, profile: ContainerRegistryProfile) -> bool {
+        if self.registry_profile.as_ref() == Some(&profile) {
             return false;
         }
-        self.invalidate_requests();
-        self.registry_endpoint = endpoint;
-        self.registry_allow_insecure_http = allow_insecure_http;
+        self.invalidate_registry_requests();
+        self.registry_config_revision = self.registry_config_revision.wrapping_add(1);
+        self.registry_draft_endpoint = profile.endpoint.clone();
+        self.registry_draft_allow_insecure_http = profile.allow_insecure_http;
+        self.registry_profile = Some(profile);
+        self.registry_draft_check.reset();
         self.clear_registry_data();
         true
     }
