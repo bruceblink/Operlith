@@ -119,6 +119,7 @@ impl ContainerView {
             }
             ReadScope::Logs => {
                 self.logs = None;
+                self.log_warnings = ContainerLogWarnings::default();
                 self.pending_follow_lines.clear();
                 self.pending_follow_bytes = 0;
                 self.logs_search.clear();

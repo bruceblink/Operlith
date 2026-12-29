@@ -214,6 +214,7 @@ fn reads_dedicated_container_logs_and_cleans_resource() {
                 name.clone(),
                 ContainerLogQuery::default(),
                 std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                std::sync::Arc::new(|_| {}),
             )
             .await
             .map_err(|error| format!("读取日志失败: {error:?}"))?;

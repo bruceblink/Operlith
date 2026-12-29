@@ -1,5 +1,14 @@
 use super::*;
 
+/// 单次日志请求累计的解码和分行提示，不包含日志内容。
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct ContainerLogWarnings {
+    pub invalid_utf8_lines: usize,
+    pub possible_missing_prefix: bool,
+    pub unterminated_lines: usize,
+    pub oversized_lines: usize,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DockerContainerLogs {
     pub container_id: String,

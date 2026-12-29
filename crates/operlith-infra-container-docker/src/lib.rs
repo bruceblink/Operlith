@@ -27,20 +27,21 @@ use operlith_domain::{
     ContainerDriver, ContainerLogSink, ContainerLogSinkResult, ContainerOperationCancellation,
     entities::{
         ContainerEndpointProfile, ContainerImageOperationKind, ContainerImageOperationRequest,
-        ContainerImageOperationResult, ContainerListQuery, ContainerLogQuery, ContainerNetworkSort,
-        ContainerPage, ContainerPageReport, ContainerRegistryCredential, ContainerResourceSort,
-        ContainerScan, ContainerSortColumn, DockerConnectionInfo, DockerContainerDetail,
-        DockerContainerLogLine, DockerContainerLogs, DockerContainerPort, DockerContainerStats,
-        DockerContainerSummary, DockerEngineVersion, DockerImageDetail, DockerImageSummary,
-        DockerLabel, DockerLogStream, DockerMountSummary, DockerNetworkAttachment,
-        DockerNetworkDetail, DockerNetworkSubnet, DockerNetworkSummary, DockerOverview,
-        DockerResourceCounts, DockerVolumeDetail, DockerVolumeSummary, ImageSortColumn,
-        MAX_CONTAINER_LABELS, MAX_CONTAINER_LOG_BYTES, MAX_CONTAINER_LOG_LINES,
-        MAX_CONTAINER_MOUNTS, MAX_CONTAINER_NETWORKS, MAX_CONTAINER_PORTS,
+        ContainerImageOperationResult, ContainerListQuery, ContainerLogQuery, ContainerLogWarnings,
+        ContainerNetworkSort, ContainerPage, ContainerPageReport, ContainerRegistryCredential,
+        ContainerResourceSort, ContainerScan, ContainerSortColumn, DockerConnectionInfo,
+        DockerContainerDetail, DockerContainerLogLine, DockerContainerLogs, DockerContainerPort,
+        DockerContainerStats, DockerContainerSummary, DockerEngineVersion, DockerImageDetail,
+        DockerImageSummary, DockerLabel, DockerLogStream, DockerMountSummary,
+        DockerNetworkAttachment, DockerNetworkDetail, DockerNetworkSubnet, DockerNetworkSummary,
+        DockerOverview, DockerResourceCounts, DockerVolumeDetail, DockerVolumeSummary,
+        ImageSortColumn, MAX_CONTAINER_LABELS, MAX_CONTAINER_LOG_BYTES, MAX_CONTAINER_LOG_LINES,
+        MAX_CONTAINER_LOG_TAIL, MAX_CONTAINER_MOUNTS, MAX_CONTAINER_NETWORKS, MAX_CONTAINER_PORTS,
         MAX_CONTAINER_REPOSITORY_REFERENCES, MAX_CONTAINER_RESOURCE_ID_BYTES,
         MAX_CONTAINER_RESOURCE_ITEMS, NetworkSortColumn, VolumeSortColumn,
     },
     error::{ContainerError, ContainerErrorCategory, DomainError, READ_ONLY_MESSAGE, Result},
+    traits::ContainerLogWarningSink,
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -251,6 +252,18 @@ impl ContainerDriver for DockerDriver {
         query: &ContainerLogQuery,
         cancellation: ContainerOperationCancellation,
     ) -> Result<DockerContainerLogs> {
+        self.container_logs_with_warnings(profile, id, query, cancellation, Arc::new(|_| {}))
+            .await
+    }
+
+    async fn container_logs_with_warnings(
+        &self,
+        profile: &ContainerEndpointProfile,
+        id: &str,
+        query: &ContainerLogQuery,
+        cancellation: ContainerOperationCancellation,
+        warnings: ContainerLogWarningSink,
+    ) -> Result<DockerContainerLogs> {
         let id = validate_resource_id(id, "容器 ID")?;
         query.validate().map_err(DomainError::InvalidConfig)?;
         ensure_container_logs_active(&cancellation)?;
@@ -261,7 +274,13 @@ impl ContainerDriver for DockerDriver {
             ReadKind::Log,
             Some(cancellation.clone()),
             move |docker, _profile| {
-                Box::pin(Self::container_logs_async(docker, id, query, cancellation))
+                Box::pin(Self::container_logs_async(
+                    docker,
+                    id,
+                    query,
+                    cancellation,
+                    warnings,
+                ))
             },
         )
         .await
@@ -274,6 +293,26 @@ impl ContainerDriver for DockerDriver {
         query: &ContainerLogQuery,
         sink: ContainerLogSink,
         cancellation: ContainerOperationCancellation,
+    ) -> Result<()> {
+        self.follow_container_logs_with_warnings(
+            profile,
+            id,
+            query,
+            sink,
+            cancellation,
+            Arc::new(|_| {}),
+        )
+        .await
+    }
+
+    async fn follow_container_logs_with_warnings(
+        &self,
+        profile: &ContainerEndpointProfile,
+        id: &str,
+        query: &ContainerLogQuery,
+        sink: ContainerLogSink,
+        cancellation: ContainerOperationCancellation,
+        warnings: ContainerLogWarningSink,
     ) -> Result<()> {
         let id = validate_resource_id(id, "容器 ID")?;
         query
@@ -293,6 +332,7 @@ impl ContainerDriver for DockerDriver {
                     query,
                     sink,
                     cancellation,
+                    warnings,
                 ))
             },
         )
@@ -428,6 +468,10 @@ mod container_networks;
 mod driver_helpers;
 #[path = "driver_operations.rs"]
 mod driver_operations;
+#[path = "log_assembly.rs"]
+mod log_assembly;
+#[path = "log_operations.rs"]
+mod log_operations;
 #[path = "read_session.rs"]
 mod read_session;
 #[path = "resource_paging.rs"]
@@ -437,6 +481,7 @@ mod response_mapping;
 
 use container_networks::*;
 use driver_helpers::*;
+use log_assembly::{HistoryLogs, LogAssembler, LogReadOptions};
 use read_session::{ReadKind, ReadSession};
 use response_mapping::*;
 
@@ -450,6 +495,9 @@ mod resource_paging_tests;
 #[cfg(test)]
 #[path = "driver_engine_tests.rs"]
 mod engine_tests;
+#[cfg(test)]
+#[path = "log_assembly_tests.rs"]
+mod log_assembly_tests;
 #[cfg(test)]
 #[path = "driver_tests.rs"]
 mod tests;

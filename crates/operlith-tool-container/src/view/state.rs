@@ -87,6 +87,7 @@ impl ContainerView {
 
     /// 切换持续读取保留已加载历史及其导出。
     pub(super) fn stop_follow_request(&mut self) {
+        self.finish_log_follow_warnings();
         self.invalidate_request(RequestKind::Logs);
         self.logs_following = false;
         if let Some(cancellation) = self.log_follow_cancellation.take() {
@@ -163,6 +164,7 @@ impl ContainerView {
         self.networks = None;
         self.volumes = None;
         self.logs = None;
+        self.log_warnings = ContainerLogWarnings::default();
         self.logs_loading = false;
         self.logs_scroll = ScrollHandle::new();
         self.logs_following = false;

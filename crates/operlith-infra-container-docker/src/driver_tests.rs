@@ -168,61 +168,45 @@ fn cancelled_container_stats_are_rejected_before_connecting_engine() {
 
 #[test]
 fn maps_log_streams_and_marks_line_or_byte_truncation() {
-    let mut result = DockerContainerLogs {
-        container_id: "container-1".into(),
-        lines: Vec::new(),
-        bytes: 0,
-        dropped_lines: 0,
-        truncated: false,
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("日志测试运行时应创建");
+    let read = |frames: Vec<std::result::Result<LogOutput, BollardError>>| {
+        runtime
+            .block_on(DockerDriver::collect_container_log_stream(
+                "container-1".into(),
+                futures::stream::iter(frames),
+                std::sync::Arc::default(),
+                LogReadOptions::default(),
+                std::sync::Arc::new(|_| {}),
+            ))
+            .expect("读取合成日志")
     };
-    append_log_output(
-        LogOutput::StdOut {
+    let result = read(vec![
+        Ok(LogOutput::StdOut {
             message: "one\r\ntwo\n".into(),
-        },
-        &mut result,
-    );
-    append_log_output(
-        LogOutput::StdErr {
+        }),
+        Ok(LogOutput::StdErr {
             message: "error".into(),
-        },
-        &mut result,
-    );
+        }),
+    ]);
     assert_eq!(result.lines.len(), 3);
     assert_eq!(result.lines[0].message, "one");
     assert_eq!(result.lines[0].stream, DockerLogStream::Stdout);
     assert_eq!(result.lines[2].stream, DockerLogStream::Stderr);
 
-    result.lines.resize(
-        MAX_CONTAINER_LOG_LINES,
-        DockerContainerLogLine {
-            stream: DockerLogStream::Console,
-            message: "line".into(),
-        },
-    );
-    append_log_output(
-        LogOutput::Console {
-            message: "overflow".into(),
-        },
-        &mut result,
-    );
+    let result = read(vec![Ok(LogOutput::Console {
+        message: "line\n".repeat(MAX_CONTAINER_LOG_LINES + 1).into(),
+    })]);
     assert!(result.truncated);
     assert_eq!(result.dropped_lines, 1);
 
-    let mut byte_limited = DockerContainerLogs {
-        container_id: "container-1".into(),
-        lines: Vec::new(),
-        bytes: MAX_CONTAINER_LOG_BYTES,
-        dropped_lines: 0,
-        truncated: false,
-    };
-    append_log_output(
-        LogOutput::StdOut {
-            message: "overflow".into(),
-        },
-        &mut byte_limited,
-    );
-    assert!(byte_limited.truncated);
-    assert_eq!(byte_limited.dropped_lines, 1);
+    let result = read(vec![Ok(LogOutput::StdOut {
+        message: format!("{}\noverflow\n", "x".repeat(MAX_CONTAINER_LOG_BYTES)).into(),
+    })]);
+    assert!(result.truncated);
+    assert_eq!(result.dropped_lines, 1);
 }
 
 #[test]
@@ -259,6 +243,8 @@ fn cancellation_stops_a_pending_container_log_stream() {
             "container-1".into(),
             futures::stream::pending::<std::result::Result<LogOutput, BollardError>>(),
             cancellation,
+            LogReadOptions::default(),
+            std::sync::Arc::new(|_| {}),
         )
         .await;
         setter.await.expect("取消标记任务应完成");
@@ -293,6 +279,8 @@ fn follow_log_stream_retries_backpressured_lines_without_dropping_them() {
             })]),
             sink,
             std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            LogReadOptions::default(),
+            std::sync::Arc::new(|_| {}),
         )
         .await;
         assert!(result.is_ok());
@@ -333,6 +321,8 @@ fn follow_log_stream_assembles_split_lines_per_output_stream() {
             ]),
             sink,
             std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            LogReadOptions::default(),
+            std::sync::Arc::new(|_| {}),
         )
         .await;
         assert!(result.is_ok());
@@ -358,6 +348,8 @@ fn follow_log_stream_stops_when_sink_is_closed() {
             })]),
             sink,
             std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            LogReadOptions::default(),
+            std::sync::Arc::new(|_| {}),
         );
         let result = tokio::time::timeout(Duration::from_secs(1), result)
             .await
@@ -386,6 +378,8 @@ fn follow_log_stream_cancels_while_waiting_for_backpressure() {
             })]),
             sink,
             cancellation,
+            LogReadOptions::default(),
+            std::sync::Arc::new(|_| {}),
         )
         .await;
         setter.await.expect("持续日志取消任务应完成");

@@ -49,11 +49,18 @@ impl ContainerView {
         self.log_cancellation = Some(cancellation.clone());
         self.clear_read_error(read_state::ReadScope::Logs);
         let request = self.begin_request(RequestKind::Logs);
+        let (warnings, warning_state, _) = log_warnings::warning_channel();
         cx.notify();
         cx.spawn(async move |this, async_cx| {
             let query = ContainerLogQuery::default();
             let result = service
-                .container_logs_with_cancel(&profile, &container_id, &query, cancellation)
+                .container_logs_with_warnings(
+                    &profile,
+                    &container_id,
+                    &query,
+                    cancellation,
+                    warnings,
+                )
                 .await;
             let _ = this.update(async_cx, |view, cx| {
                 if !view.is_current_request(&request) {
@@ -65,6 +72,7 @@ impl ContainerView {
                     Ok(logs) => {
                         view.engine_read_succeeded();
                         view.logs = Some(logs);
+                        view.log_warnings = warning_state.snapshot();
                         view.logs_scroll.scroll_to_bottom();
                         view.clear_read_error(read_state::ReadScope::Logs);
                     }
@@ -99,6 +107,12 @@ impl ContainerView {
         self.stop_follow_request();
         let request = self.begin_request(RequestKind::Logs);
         let reader_request = request.clone();
+        let warning_request = request.clone();
+        let (warnings, warning_state, warning_receiver) = log_warnings::warning_channel();
+        self.log_follow_warnings = Some(log_warnings::FollowLogWarnings::new(
+            self.log_warnings,
+            warning_state,
+        ));
         self.logs_following = true;
         self.log_follow_cancellation = Some(cancellation.clone());
         self.log_follow_paused = false;
@@ -112,18 +126,20 @@ impl ContainerView {
         let cancellation_for_reader = cancellation.clone();
         cx.spawn(async move |this, async_cx| {
             let result = service_for_reader
-                .follow_container_logs(
+                .follow_container_logs_with_warnings(
                     &profile,
                     &container_id,
                     &query,
                     sink,
                     cancellation_for_reader,
+                    warnings,
                 )
                 .await;
             let _ = this.update(async_cx, |view, cx| {
                 if !view.is_current_request(&request) {
                     return;
                 }
+                view.finish_log_follow_warnings();
                 if view.log_follow_paused {
                     view.resume_container_log_follow();
                 }
@@ -136,6 +152,31 @@ impl ContainerView {
                 }
                 cx.notify();
             });
+        })
+        .detach();
+
+        // 合并短时间内的诊断通知。请求结束时另取最终快照。
+        cx.spawn(async move |this, async_cx| {
+            while warning_receiver.recv().await.is_ok() {
+                async_cx
+                    .background_executor()
+                    .timer(std::time::Duration::from_millis(100))
+                    .await;
+                let accepted = this
+                    .update(async_cx, |view, cx| {
+                        if !view.is_current_request(&warning_request) {
+                            return false;
+                        }
+                        if view.update_log_follow_warnings() {
+                            cx.notify();
+                        }
+                        true
+                    })
+                    .unwrap_or(false);
+                if !accepted {
+                    break;
+                }
+            }
         })
         .detach();
 

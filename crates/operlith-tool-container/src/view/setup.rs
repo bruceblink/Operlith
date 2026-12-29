@@ -118,6 +118,8 @@ impl ContainerView {
             networks: None,
             volumes: None,
             logs: None,
+            log_warnings: ContainerLogWarnings::default(),
+            log_follow_warnings: None,
             logs_loading: false,
             logs_exporting: false,
             logs_scroll: ScrollHandle::new(),

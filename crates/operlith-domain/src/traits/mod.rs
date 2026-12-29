@@ -24,7 +24,8 @@ pub mod update_driver;
 pub use api_driver::ApiDriver;
 pub use clipboard_driver::ClipboardDriver;
 pub use container_driver::{
-    ContainerDriver, ContainerLogSink, ContainerLogSinkResult, ContainerOperationCancellation,
+    ContainerDriver, ContainerLogSink, ContainerLogSinkResult, ContainerLogWarningSink,
+    ContainerOperationCancellation,
 };
 pub use container_registry_driver::ContainerRegistryDriver;
 pub use doc_driver::DocDriver;

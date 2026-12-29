@@ -83,6 +83,9 @@ impl ContainerView {
                     .whitespace_normal()
                     .child(summary),
             )
+            .when_some(self.render_log_warnings(theme), |panel, warnings| {
+                panel.child(warnings)
+            })
             .child(
                 v_flex()
                     .id("container-logs-output")

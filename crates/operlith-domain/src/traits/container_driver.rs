@@ -6,12 +6,13 @@ use async_trait::async_trait;
 
 use crate::entities::{
     ContainerEndpointProfile, ContainerImageOperationRequest, ContainerImageOperationResult,
-    ContainerListQuery, ContainerLogQuery, ContainerNetworkSort, ContainerPage,
-    ContainerPageReport, ContainerRegistryCredential, ContainerResourceSort, ContainerScan,
-    ContainerSortColumn, DockerConnectionInfo, DockerContainerDetail, DockerContainerLogLine,
-    DockerContainerLogs, DockerContainerStats, DockerContainerSummary, DockerImageDetail,
-    DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary, DockerOverview,
-    DockerVolumeDetail, DockerVolumeSummary, ImageSortColumn, NetworkSortColumn, VolumeSortColumn,
+    ContainerListQuery, ContainerLogQuery, ContainerLogWarnings, ContainerNetworkSort,
+    ContainerPage, ContainerPageReport, ContainerRegistryCredential, ContainerResourceSort,
+    ContainerScan, ContainerSortColumn, DockerConnectionInfo, DockerContainerDetail,
+    DockerContainerLogLine, DockerContainerLogs, DockerContainerStats, DockerContainerSummary,
+    DockerImageDetail, DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary,
+    DockerOverview, DockerVolumeDetail, DockerVolumeSummary, ImageSortColumn, NetworkSortColumn,
+    VolumeSortColumn,
 };
 use crate::error::Result;
 
@@ -28,6 +29,9 @@ pub enum ContainerLogSinkResult {
 /// Docker 持续日志的有界接收入口；返回 Backpressured 时，适配器必须保留当前行并稍后重试。
 pub type ContainerLogSink =
     Arc<dyn Fn(DockerContainerLogLine) -> ContainerLogSinkResult + Send + Sync>;
+
+/// 单次请求的累计日志诊断快照，不传递日志内容。
+pub type ContainerLogWarningSink = Arc<dyn Fn(ContainerLogWarnings) + Send + Sync>;
 
 /// 容器工具只通过该接口访问外部平台；具体 HTTP、socket 和 named pipe 代码留在基础设施层。
 #[async_trait]
@@ -131,6 +135,33 @@ pub trait ContainerDriver: Send + Sync {
         Err(crate::error::DomainError::NotImplemented(
             "container_follow_logs".into(),
         ))
+    }
+
+    /// 旧驱动继续读取历史日志，不提供解码诊断。
+    async fn container_logs_with_warnings(
+        &self,
+        profile: &ContainerEndpointProfile,
+        container_id: &str,
+        query: &ContainerLogQuery,
+        cancellation: ContainerOperationCancellation,
+        _warnings: ContainerLogWarningSink,
+    ) -> Result<DockerContainerLogs> {
+        self.container_logs(profile, container_id, query, cancellation)
+            .await
+    }
+
+    /// 旧驱动继续持续读取，不提供解码诊断。
+    async fn follow_container_logs_with_warnings(
+        &self,
+        profile: &ContainerEndpointProfile,
+        container_id: &str,
+        query: &ContainerLogQuery,
+        sink: ContainerLogSink,
+        cancellation: ContainerOperationCancellation,
+        _warnings: ContainerLogWarningSink,
+    ) -> Result<()> {
+        self.follow_container_logs(profile, container_id, query, sink, cancellation)
+            .await
     }
 
     async fn list_images(

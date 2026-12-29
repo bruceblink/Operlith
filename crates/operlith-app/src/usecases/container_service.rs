@@ -17,13 +17,18 @@ use operlith_domain::entities::{
 use operlith_domain::error::{
     ContainerError, ContainerErrorCategory, DomainError, READ_ONLY_MESSAGE, Result,
 };
-use operlith_domain::traits::{ContainerDriver, ContainerOperationCancellation};
+use operlith_domain::traits::{
+    ContainerDriver, ContainerLogWarningSink, ContainerOperationCancellation,
+};
 
 mod container_log_follow;
 mod container_session;
 
 #[cfg(test)]
 mod container_service_follow_tests;
+
+#[cfg(test)]
+mod container_log_warning_tests;
 
 #[cfg(test)]
 mod container_service_stats_tests;
@@ -185,6 +190,24 @@ impl ContainerService {
         query: &ContainerLogQuery,
         cancellation: ContainerOperationCancellation,
     ) -> Result<DockerContainerLogs> {
+        self.container_logs_with_warnings(
+            profile,
+            container_id,
+            query,
+            cancellation,
+            Arc::new(|_| {}),
+        )
+        .await
+    }
+
+    pub async fn container_logs_with_warnings(
+        &self,
+        profile: &ContainerEndpointProfile,
+        container_id: &str,
+        query: &ContainerLogQuery,
+        cancellation: ContainerOperationCancellation,
+        warnings: ContainerLogWarningSink,
+    ) -> Result<DockerContainerLogs> {
         Self::ensure_docker(profile)?;
         query.validate().map_err(DomainError::InvalidConfig)?;
         if cancellation.load(Ordering::Relaxed) {
@@ -196,7 +219,7 @@ impl ContainerService {
         }
         let logs = self
             .driver
-            .container_logs(profile, container_id, query, cancellation)
+            .container_logs_with_warnings(profile, container_id, query, cancellation, warnings)
             .await?;
         Ok(redact_container_logs(logs))
     }

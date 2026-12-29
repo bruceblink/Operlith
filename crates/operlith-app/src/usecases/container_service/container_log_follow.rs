@@ -5,7 +5,9 @@ use operlith_domain::entities::{
     ContainerEndpointProfile, ContainerLogQuery, DockerContainerLogLine,
 };
 use operlith_domain::error::{ContainerError, ContainerErrorCategory, DomainError, Result};
-use operlith_domain::traits::{ContainerLogSink, ContainerOperationCancellation};
+use operlith_domain::traits::{
+    ContainerLogSink, ContainerLogWarningSink, ContainerOperationCancellation,
+};
 
 use super::{ContainerService, contains_sensitive_log_marker};
 
@@ -17,6 +19,26 @@ impl ContainerService {
         query: &ContainerLogQuery,
         sink: ContainerLogSink,
         cancellation: ContainerOperationCancellation,
+    ) -> Result<()> {
+        self.follow_container_logs_with_warnings(
+            profile,
+            container_id,
+            query,
+            sink,
+            cancellation,
+            Arc::new(|_| {}),
+        )
+        .await
+    }
+
+    pub async fn follow_container_logs_with_warnings(
+        &self,
+        profile: &ContainerEndpointProfile,
+        container_id: &str,
+        query: &ContainerLogQuery,
+        sink: ContainerLogSink,
+        cancellation: ContainerOperationCancellation,
+        warnings: ContainerLogWarningSink,
     ) -> Result<()> {
         Self::ensure_docker(profile)?;
         query
@@ -36,7 +58,14 @@ impl ContainerService {
             sink(line)
         });
         self.driver
-            .follow_container_logs(profile, container_id, query, redacting_sink, cancellation)
+            .follow_container_logs_with_warnings(
+                profile,
+                container_id,
+                query,
+                redacting_sink,
+                cancellation,
+                warnings,
+            )
             .await
     }
 }

@@ -26,16 +26,16 @@ use operlith_app::{ContainerRegistryService, ContainerService};
 use operlith_domain::{
     entities::{
         ContainerEndpointProfile, ContainerImageOperationKind, ContainerImageOperationRequest,
-        ContainerListQuery, ContainerLogQuery, ContainerPage, ContainerPlatform,
-        ContainerRegistryProfile, ContainerRegistryRepository, ContainerRegistryTag, ContainerScan,
-        DockerConnectionInfo, DockerContainerDetail, DockerContainerLogLine, DockerContainerLogs,
-        DockerContainerPort, DockerContainerStats, DockerContainerSummary, DockerImageDetail,
-        DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary, DockerOverview,
-        DockerVolumeDetail, DockerVolumeSummary, MAX_CONTAINER_LOG_BYTES, MAX_CONTAINER_LOG_LINES,
-        MAX_CONTAINER_QUERY_BYTES,
+        ContainerListQuery, ContainerLogQuery, ContainerLogWarnings, ContainerPage,
+        ContainerPlatform, ContainerRegistryProfile, ContainerRegistryRepository,
+        ContainerRegistryTag, ContainerScan, DockerConnectionInfo, DockerContainerDetail,
+        DockerContainerLogLine, DockerContainerLogs, DockerContainerPort, DockerContainerStats,
+        DockerContainerSummary, DockerImageDetail, DockerImageSummary, DockerNetworkDetail,
+        DockerNetworkSummary, DockerOverview, DockerVolumeDetail, DockerVolumeSummary,
+        MAX_CONTAINER_LOG_BYTES, MAX_CONTAINER_LOG_LINES, MAX_CONTAINER_QUERY_BYTES,
     },
     error::Result,
-    traits::{ContainerLogSink, ContainerLogSinkResult},
+    traits::{ContainerLogSink, ContainerLogSinkResult, ContainerLogWarningSink},
 };
 
 #[path = "resource_navigation.rs"]
@@ -363,6 +363,8 @@ pub struct ContainerView {
     networks: Option<ContainerPage<DockerNetworkSummary>>,
     volumes: Option<ContainerPage<DockerVolumeSummary>>,
     logs: Option<DockerContainerLogs>,
+    log_warnings: ContainerLogWarnings,
+    log_follow_warnings: Option<log_warnings::FollowLogWarnings>,
     logs_loading: bool,
     logs_exporting: bool,
     logs_scroll: ScrollHandle,
@@ -442,6 +444,8 @@ mod header;
 #[cfg(all(test, unix))]
 #[path = "view_live_connection_tests.rs"]
 mod live_connection_tests;
+#[path = "view/log_warnings.rs"]
+mod log_warnings;
 #[path = "view/logs.rs"]
 mod logs;
 #[path = "view/logs_view.rs"]
@@ -501,6 +505,10 @@ mod paging_tests;
 #[cfg(test)]
 #[path = "view_session_tests.rs"]
 mod session_tests;
+
+#[cfg(test)]
+#[path = "view_log_warning_tests.rs"]
+mod log_warning_tests;
 
 #[cfg(test)]
 #[path = "copy_tests.rs"]
