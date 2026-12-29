@@ -14,7 +14,7 @@ python3 scripts/db-test/sqlite_workload.py verify --path "$workload_dir/10k.sqli
 python3 scripts/db-test/sqlite_workload.py verify --path "$workload_dir/100k.sqlite3"
 OPERLITH_SQLITE_WORKLOAD_10K="$workload_dir/10k.sqlite3" \
 OPERLITH_SQLITE_WORKLOAD_100K="$workload_dir/100k.sqlite3" \
-  cargo +1.100.1 test --locked -p operlith-infra-sqlite --test sqlite_workload -- --ignored --nocapture
+  cargo +stable test --locked -p operlith-infra-sqlite --test sqlite_workload -- --ignored --nocapture
 python3 scripts/db-test/sqlite_workload.py queries
 ```
 

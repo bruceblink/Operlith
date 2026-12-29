@@ -3,7 +3,7 @@ services:
     build:
       context: ./grpc
       dockerfile: Dockerfile
-    image: operlith-api-grpc-test:rust-1.100.0-bookworm
+    image: operlith-api-grpc-test:rust-1.101.0-bookworm
     container_name: operlith-api-grpc-test
     restart: unless-stopped
     ports:
