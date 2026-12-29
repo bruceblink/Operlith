@@ -1,6 +1,6 @@
 # Operlith 文档索引
 
-[主线设计与开发计划](01-development-plan.md)统一维护产品设计、开发顺序、UI 与性能验收要求。任务状态和后续安排也在该文件更新。
+[主线设计与开发计划](01-development-plan.md)维护唯一任务表、状态、产品设计、UI 与性能验收要求。[开发任务依赖总图](diagrams/01-development-plan.svg)展示任务的直接前置和汇合关系。任务编号、顺序与状态以主计划为准。
 
 ## 技术文档
 
@@ -13,11 +13,13 @@
 | [桌面端构建与发布](06-desktop-release.md) | 版本准备、打包、签名、发布与验收 |
 | [Kafka 工作台说明](07-kafka-workbench.md) | 工作台、传输、指标与测试 |
 | [本地能力安全规范](09-local-capability-security.md) | 资源授权、进程管理、回收与安全验收 |
-| [数据库工作台产品设计与开发路线](10-database-workbench-product-design.md) | SQLly 对照、工作流、功能取舍、界面设计及分阶段建议 |
-| [容器工作台设计](11-container-workbench-design.md) | 容器架构、风险、阶段计划和验收条件 |
+| [数据库工作台产品设计与开发路线](10-database-workbench-product-design.md) | SQLly 对照、工作流、功能取舍、界面设计及验收范围 |
+| [容器工作台设计](11-container-workbench-design.md) | 容器架构、风险、设计范围、验收条件和回退 |
 | [容器交互规格](12-container-interactions.md) | 布局、状态、操作和交互验收 |
 
 ## 测试记录
+
+[工作台历史验收证据](testing/2026-12-29-workbench/01-workbench-evidence.md)保存原 P0 至 P5 的候选、环境和历史结果。专项设计说明功能与边界，验收记录保存候选和实际证据。后续排期在主计划更新。
 
 [UI 集成测试报告](testing/2026-10-06-ui-integration-test-report.md)保留测试与数据恢复记录。
 

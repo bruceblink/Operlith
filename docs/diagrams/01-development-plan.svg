@@ -1,0 +1,333 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1131" viewBox="0 0 800 1131" role="img" aria-labelledby="title desc">
+  <title id="title">Operlith 开发计划依赖图</title>
+  <desc id="desc">38 个任务，58 条直接前置关系。箭头从前置指向后续，共用线表示分流或汇合。多项前置须全部完成。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 Z" fill="#52677b"/>
+    </marker>
+    <style>
+      text { font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif; fill: #23364a; }
+      .title { font-size: 25px; font-weight: 700; }
+      .sub, .note { font-size: 13px; fill: #52677b; }
+      .lane-title { font-size: 14px; font-weight: 700; fill: #405569; }
+      .wire { fill: none; stroke: #52677b; stroke-width: 1.65; stroke-linejoin: round; stroke-linecap: round; }
+      .arrow { marker-end: url(#arrow); }
+      .junction { fill: #52677b; }
+      .box { stroke-width: 1.35; }
+      .container { fill: #e2f3ed; stroke: #307d68; }
+      .branch { fill: #e5effa; stroke: #4978a6; }
+      .join { fill: #fff0d6; stroke: #a36b21; }
+      .base { fill: #e9eaf0; stroke: #626b81; }
+      .num { font-family: monospace; font-size: 14px; font-weight: 700; fill: #354b60; }
+      .name { font-size: 15px; font-weight: 600; }
+      .side-name { font-size: 13.5px; font-weight: 600; }
+      .small-name { font-size: 13px; font-weight: 600; }
+    </style>
+  </defs>
+  <rect x="0" y="0" width="800" height="1131" fill="#ffffff"/>
+  <text class="title" x="24" y="34">Operlith 开发计划依赖图</text>
+  <text class="sub" x="24" y="55">38 个任务 · 58 条直接前置关系 · 箭头指向后续任务</text>
+  <!-- 分区底色只用于阅读，不表示完成状态。 -->
+  <rect x="20" y="149" width="175" height="544" rx="8" fill="#f5f8fc"/>
+  <rect x="225" y="149" width="355" height="787" rx="8" fill="#f3f9f6"/>
+  <rect x="605" y="149" width="175" height="691" rx="8" fill="#f5f8fc"/>
+  <text class="lane-title" x="25" y="162">数据与 SFTP</text>
+  <text class="lane-title" x="232" y="162">容器专项</text>
+  <text class="lane-title" x="610" y="162">工作台与工具</text>
+  <!-- 00 分流至三个工作区。 -->
+  <path class="wire" d="M400 116 V144 H12 V501"/>
+  <path class="wire" d="M400 144 H596 V693"/>
+  <path class="wire arrow" d="M400 144 V170"/>
+  <rect class="junction" x="10" y="142" width="4" height="4" rx="1"/>
+  <rect class="junction" x="398" y="142" width="4" height="4" rx="1"/>
+  <rect class="junction" x="594" y="142" width="4" height="4" rx="1"/>
+  <path class="wire arrow" d="M12 189 H25"/>
+  <path class="wire arrow" d="M12 241 H25"/>
+  <path class="wire arrow" d="M12 345 H25"/>
+  <path class="wire arrow" d="M12 397 H25"/>
+  <path class="wire arrow" d="M12 449 H25"/>
+  <path class="wire arrow" d="M12 501 H25"/>
+  <path class="wire arrow" d="M596 189 H610"/>
+  <path class="wire arrow" d="M596 245 H610"/>
+  <path class="wire arrow" d="M596 301 H610"/>
+  <path class="wire arrow" d="M596 357 H610"/>
+  <path class="wire arrow" d="M596 413 H610"/>
+  <path class="wire arrow" d="M596 469 H610"/>
+  <path class="wire arrow" d="M596 525 H610"/>
+  <path class="wire arrow" d="M596 581 H610"/>
+  <path class="wire arrow" d="M596 637 H610"/>
+  <path class="wire arrow" d="M596 693 H610"/>
+  <!-- 11 指向 14，数据任务在 34 汇合。 -->
+  <path class="wire arrow" d="M107.5 260 V274"/>
+  <path class="wire" d="M203 189 V641"/>
+  <path class="wire" d="M190 189 H203"/>
+  <path class="wire" d="M190 345 H203"/>
+  <path class="wire" d="M190 397 H203"/>
+  <path class="wire" d="M190 293 H203"/>
+  <path class="wire" d="M190 449 H203"/>
+  <path class="wire" d="M190 501 H203"/>
+  <path class="wire arrow" d="M203 641 H190"/>
+  <!-- 01 至 05 为容器主链。 -->
+  <path class="wire arrow" d="M400 204 V216"/>
+  <path class="wire arrow" d="M400 250 V262"/>
+  <path class="wire arrow" d="M400 296 V308"/>
+  <path class="wire arrow" d="M400 342 V354"/>
+  <!-- 05 分流至 06、08、09、31。 -->
+  <path class="wire arrow" d="M400 388 V407 H284 V425"/>
+  <path class="wire arrow" d="M400 407 V425"/>
+  <rect class="junction" x="398" y="405" width="4" height="4" rx="1"/>
+  <path class="wire arrow" d="M290 371 H220 V671 H232"/>
+  <path class="wire arrow" d="M510 371 H585 V671 H572"/>
+  <!-- 06 经 07，08 分流至 15、16、30。 -->
+  <path class="wire arrow" d="M284 467 V495"/>
+  <path class="wire arrow" d="M400 467 V495"/>
+  <path class="wire arrow" d="M452 446 H460 V551 H400 V565"/>
+  <path class="wire arrow" d="M460 551 H520 V565"/>
+  <rect class="junction" x="458" y="549" width="4" height="4" rx="1"/>
+  <!-- 07 与 15 在 17 汇合。 -->
+  <path class="wire arrow" d="M284 537 V565"/>
+  <path class="wire arrow" d="M348 516 H342 V586 H336"/>
+  <!-- 09、16、17、30、31 在 32 汇合。 -->
+  <path class="wire" d="M284 607 V623 H340 V720"/>
+  <path class="wire" d="M400 607 V625 H460 V720"/>
+  <path class="wire" d="M520 607 V625 H460"/>
+  <path class="wire" d="M284 692 V720"/>
+  <path class="wire" d="M520 692 V720"/>
+  <path class="wire" d="M284 720 H520"/>
+  <path class="wire arrow" d="M400 720 V758"/>
+  <rect class="junction" x="282" y="718" width="4" height="4" rx="1"/>
+  <rect class="junction" x="338" y="718" width="4" height="4" rx="1"/>
+  <rect class="junction" x="398" y="718" width="4" height="4" rx="1"/>
+  <rect class="junction" x="458" y="718" width="4" height="4" rx="1"/>
+  <rect class="junction" x="518" y="718" width="4" height="4" rx="1"/>
+  <path class="wire arrow" d="M400 800 V870"/>
+  <!-- 工作台与工具任务在 35 汇合。 -->
+  <path class="wire" d="M790 189 V816"/>
+  <path class="wire" d="M775 189 H790"/>
+  <path class="wire" d="M775 245 H790"/>
+  <path class="wire" d="M775 301 H790"/>
+  <path class="wire" d="M775 357 H790"/>
+  <path class="wire" d="M775 413 H790"/>
+  <path class="wire" d="M775 469 H790"/>
+  <path class="wire" d="M775 525 H790"/>
+  <path class="wire" d="M775 581 H790"/>
+  <path class="wire" d="M775 637 H790"/>
+  <path class="wire" d="M775 693 H790"/>
+  <path class="wire arrow" d="M790 816 H775"/>
+  <!-- 33、34、35 汇合后进入 36，再进入 37。 -->
+  <path class="wire" d="M107.5 660 V684 H212 V950 H692.5"/>
+  <path class="wire" d="M400 912 V950"/>
+  <path class="wire" d="M692.5 835 V950"/>
+  <rect class="junction" x="210" y="948" width="4" height="4" rx="1"/>
+  <rect class="junction" x="398" y="948" width="4" height="4" rx="1"/>
+  <rect class="junction" x="690.5" y="948" width="4" height="4" rx="1"/>
+  <path class="wire arrow" d="M400 950 V980"/>
+  <path class="wire arrow" d="M400 1022 V1042"/>
+  <!-- 图例。 -->
+  <rect x="20" y="714" width="175" height="209" rx="8" fill="#fff" stroke="#cbd5df"/>
+  <text class="lane-title" x="30" y="738">读图</text>
+  <rect class="box container" x="31" y="750" width="15" height="15" rx="3"/>
+  <text class="note" x="53" y="762">容器专项</text>
+  <rect class="box branch" x="31" y="775" width="15" height="15" rx="3"/>
+  <text class="note" x="53" y="787">数据或工具任务</text>
+  <rect class="box join" x="31" y="800" width="15" height="15" rx="3"/>
+  <text class="note" x="53" y="812">汇合验收</text>
+  <path class="wire arrow" d="M31 835 H48"/>
+  <text class="note" x="55" y="839">直接前置方向</text>
+  <text class="note" x="30" y="865">共线分流可并行。</text>
+  <text class="note" x="30" y="886">汇合需满足全部前置</text>
+  <text class="note" x="30" y="907">图中不表示完成状态。</text>
+  <!-- data-deps 列出每个任务的全部直接前置。 -->
+  <g id="T00" data-deps="">
+    <rect class="box base" x="290" y="74" width="220" height="42" rx="6"/>
+    <text class="num" x="298" y="101">00</text>
+    <text class="name" x="329" y="101">固定候选与隔离</text>
+  </g>
+  <g id="T01" data-deps="00">
+    <rect class="box container" x="290" y="170" width="220" height="34" rx="6"/>
+    <text class="num" x="298" y="193">01</text>
+    <text class="name" x="329" y="193">列表网络映射</text>
+  </g>
+  <g id="T02" data-deps="01">
+    <rect class="box container" x="290" y="216" width="220" height="34" rx="6"/>
+    <text class="num" x="298" y="239">02</text>
+    <text class="name" x="329" y="239">连接草稿分离</text>
+  </g>
+  <g id="T03" data-deps="02">
+    <rect class="box container" x="290" y="262" width="220" height="34" rx="6"/>
+    <text class="num" x="298" y="285">03</text>
+    <text class="name" x="329" y="285">请求代次隔离</text>
+  </g>
+  <g id="T04" data-deps="03">
+    <rect class="box container" x="290" y="308" width="220" height="34" rx="6"/>
+    <text class="num" x="298" y="331">04</text>
+    <text class="name" x="329" y="331">分页与排序</text>
+  </g>
+  <g id="T05" data-deps="04">
+    <rect class="box container" x="290" y="354" width="220" height="34" rx="6"/>
+    <text class="num" x="298" y="377">05</text>
+    <text class="name" x="329" y="377">客户端与退出</text>
+  </g>
+  <g id="T06" data-deps="05">
+    <rect class="box container" x="232" y="425" width="104" height="42" rx="6"/>
+    <text class="num" x="240" y="441">06</text>
+    <text class="small-name" x="240" y="459">日志 UTF-8</text>
+  </g>
+  <g id="T07" data-deps="06">
+    <rect class="box container" x="232" y="495" width="104" height="42" rx="6"/>
+    <text class="num" x="240" y="511">07</text>
+    <text class="small-name" x="240" y="529">背压与退出</text>
+  </g>
+  <g id="T08" data-deps="05">
+    <rect class="box container" x="348" y="425" width="104" height="42" rx="6"/>
+    <text class="num" x="356" y="441">08</text>
+    <text class="small-name" x="356" y="459">事件断线恢复</text>
+  </g>
+  <g id="T09" data-deps="05">
+    <rect class="box container" x="232" y="650" width="104" height="42" rx="6"/>
+    <text class="num" x="240" y="666">09</text>
+    <text class="small-name" x="240" y="684">指标采样</text>
+  </g>
+  <g id="T10" data-deps="00">
+    <rect class="box branch" x="25" y="170" width="165" height="38" rx="6"/>
+    <text class="num" x="33" y="193">10</text>
+    <text class="side-name" x="60" y="193">SFTP 权限复验</text>
+  </g>
+  <g id="T11" data-deps="00">
+    <rect class="box branch" x="25" y="222" width="165" height="38" rx="6"/>
+    <text class="num" x="33" y="245">11</text>
+    <text class="side-name" x="60" y="245">PG JOIN 复验</text>
+  </g>
+  <g id="T12" data-deps="00">
+    <rect class="box branch" x="25" y="326" width="165" height="38" rx="6"/>
+    <text class="num" x="33" y="349">12</text>
+    <text class="side-name" x="60" y="349">查询与取消</text>
+  </g>
+  <g id="T13" data-deps="00">
+    <rect class="box branch" x="25" y="378" width="165" height="38" rx="6"/>
+    <text class="num" x="33" y="401">13</text>
+    <text class="side-name" x="60" y="401">事务与 DDL</text>
+  </g>
+  <g id="T14" data-deps="11">
+    <rect class="box branch" x="25" y="274" width="165" height="38" rx="6"/>
+    <text class="num" x="33" y="297">14</text>
+    <text class="side-name" x="60" y="297">MySQL JOIN 扩展</text>
+  </g>
+  <g id="T15" data-deps="08">
+    <rect class="box container" x="348" y="495" width="104" height="42" rx="6"/>
+    <text class="num" x="356" y="511">15</text>
+    <text class="small-name" x="356" y="529">容器生命周期</text>
+  </g>
+  <g id="T16" data-deps="08">
+    <rect class="box container" x="348" y="565" width="104" height="42" rx="6"/>
+    <text class="num" x="356" y="581">16</text>
+    <text class="small-name" x="356" y="599">镜像操作</text>
+  </g>
+  <g id="T17" data-deps="07 15">
+    <rect class="box container" x="232" y="565" width="104" height="42" rx="6"/>
+    <text class="num" x="240" y="581">17</text>
+    <text class="small-name" x="240" y="599">Compose</text>
+  </g>
+  <g id="T18" data-deps="00">
+    <rect class="box branch" x="610" y="170" width="165" height="38" rx="6"/>
+    <text class="num" x="618" y="193">18</text>
+    <text class="side-name" x="645" y="193">平台布局与输入</text>
+  </g>
+  <g id="T19" data-deps="00">
+    <rect class="box branch" x="610" y="226" width="165" height="38" rx="6"/>
+    <text class="num" x="618" y="249">19</text>
+    <text class="side-name" x="645" y="249">无提示用户试用</text>
+  </g>
+  <g id="T20" data-deps="00">
+    <rect class="box branch" x="610" y="282" width="165" height="38" rx="6"/>
+    <text class="num" x="618" y="305">20</text>
+    <text class="side-name" x="645" y="305">系统诊断</text>
+  </g>
+  <g id="T21" data-deps="00">
+    <rect class="box branch" x="610" y="338" width="165" height="38" rx="6"/>
+    <text class="num" x="618" y="361">21</text>
+    <text class="side-name" x="645" y="361">Git 性能与恢复</text>
+  </g>
+  <g id="T22" data-deps="00">
+    <rect class="box branch" x="25" y="430" width="165" height="38" rx="6"/>
+    <text class="num" x="33" y="453">22</text>
+    <text class="side-name" x="60" y="453">对象树与虚拟视图</text>
+  </g>
+  <g id="T23" data-deps="00">
+    <rect class="box branch" x="25" y="482" width="165" height="38" rx="6"/>
+    <text class="num" x="33" y="505">23</text>
+    <text class="side-name" x="60" y="505">结构化结果</text>
+  </g>
+  <g id="T24" data-deps="00">
+    <rect class="box branch" x="610" y="394" width="165" height="38" rx="6"/>
+    <text class="num" x="618" y="417">24</text>
+    <text class="side-name" x="645" y="417">API 失败恢复</text>
+  </g>
+  <g id="T25" data-deps="00">
+    <rect class="box branch" x="610" y="450" width="165" height="38" rx="6"/>
+    <text class="num" x="618" y="473">25</text>
+    <text class="side-name" x="645" y="473">Kafka</text>
+  </g>
+  <g id="T26" data-deps="00">
+    <rect class="box branch" x="610" y="506" width="165" height="38" rx="6"/>
+    <text class="num" x="618" y="529">26</text>
+    <text class="side-name" x="645" y="529">MQTT</text>
+  </g>
+  <g id="T27" data-deps="00">
+    <rect class="box branch" x="610" y="562" width="165" height="38" rx="6"/>
+    <text class="num" x="618" y="585">27</text>
+    <text class="side-name" x="645" y="585">对象存储</text>
+  </g>
+  <g id="T28" data-deps="00">
+    <rect class="box branch" x="610" y="618" width="165" height="38" rx="6"/>
+    <text class="num" x="618" y="641">28</text>
+    <text class="side-name" x="645" y="641">剪贴板</text>
+  </g>
+  <g id="T29" data-deps="00">
+    <rect class="box branch" x="610" y="674" width="165" height="38" rx="6"/>
+    <text class="num" x="618" y="697">29</text>
+    <text class="side-name" x="645" y="697">插件</text>
+  </g>
+  <g id="T30" data-deps="08">
+    <rect class="box container" x="468" y="565" width="104" height="42" rx="6"/>
+    <text class="num" x="476" y="581">30</text>
+    <text class="small-name" x="476" y="599">多端点接入</text>
+  </g>
+  <g id="T31" data-deps="05">
+    <rect class="box container" x="468" y="650" width="104" height="42" rx="6"/>
+    <text class="num" x="476" y="666">31</text>
+    <text class="small-name" x="476" y="684">工具协同草稿</text>
+  </g>
+  <g id="T32" data-deps="09 16 17 30 31">
+    <rect class="box container" x="348" y="758" width="104" height="42" rx="6"/>
+    <text class="num" x="356" y="774">32</text>
+    <text class="small-name" x="356" y="792">性能与长稳</text>
+  </g>
+  <g id="T33" data-deps="32">
+    <rect class="box join" x="348" y="870" width="104" height="42" rx="6"/>
+    <text class="num" x="356" y="886">33</text>
+    <text class="small-name" x="356" y="904">容器汇合验收</text>
+  </g>
+  <g id="T34" data-deps="10 12 13 14 22 23">
+    <rect class="box join" x="25" y="622" width="165" height="38" rx="6"/>
+    <text class="num" x="33" y="645">34</text>
+    <text class="side-name" x="60" y="645">数据路径验收</text>
+  </g>
+  <g id="T35" data-deps="18 19 20 21 24 25 26 27 28 29">
+    <rect class="box join" x="610" y="797" width="165" height="38" rx="6"/>
+    <text class="num" x="618" y="820">35</text>
+    <text class="side-name" x="645" y="820">工作台汇合</text>
+  </g>
+  <g id="T36" data-deps="33 34 35">
+    <rect class="box join" x="260" y="980" width="280" height="42" rx="6"/>
+    <text class="num" x="268" y="1007">36</text>
+    <text class="name" x="299" y="1007">全局验收</text>
+  </g>
+  <g id="T37" data-deps="36">
+    <rect class="box base" x="260" y="1042" width="280" height="42" rx="6"/>
+    <text class="num" x="268" y="1069">37</text>
+    <text class="name" x="299" y="1069">发布前检查</text>
+  </g>
+  <text class="sub" x="24" y="1110">依据主线开发顺序 · 多前置节点须全部完成 · 跨任务共享改动需协调合入</text>
+</svg>
