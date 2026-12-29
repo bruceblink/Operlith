@@ -371,7 +371,7 @@ fn open_engine_view(
     )
 }
 
-fn wait_engine_view(
+fn wait_live_view(
     visual: &mut VisualTestContext,
     view: &Entity<ContainerView>,
     ready: impl Fn(&ContainerView) -> bool,
@@ -382,7 +382,7 @@ fn wait_engine_view(
         if visual.update(|_, app| ready(view.read(app))) {
             return;
         }
-        assert!(Instant::now() < deadline, "等待专用 Engine 视图超时");
+        assert!(Instant::now() < deadline, "等待专用容器视图超时");
         std::thread::sleep(Duration::from_millis(10));
     }
 }
@@ -400,10 +400,10 @@ fn real_engine_sessions_close_independently(cx: &mut TestAppContext) {
     let root = Arc::new(ContainerService::new(Arc::new(DockerDriver::new())));
     let (view_a, mut visual_a) = open_engine_view(cx, root.clone());
     let (view_b, mut visual_b) = open_engine_view(cx, root);
-    wait_engine_view(&mut visual_a, &view_a, |view| {
+    wait_live_view(&mut visual_a, &view_a, |view| {
         view.connection.is_some() && !view.loading
     });
-    wait_engine_view(&mut visual_b, &view_b, |view| {
+    wait_live_view(&mut visual_b, &view_b, |view| {
         view.connection.is_some() && !view.loading
     });
     view_a.update(&mut visual_a, |view, cx| {
@@ -412,10 +412,10 @@ fn real_engine_sessions_close_independently(cx: &mut TestAppContext) {
     view_b.update(&mut visual_b, |view, cx| {
         view.select_section(ContainerSection::Containers, cx)
     });
-    wait_engine_view(&mut visual_a, &view_a, |view| {
+    wait_live_view(&mut visual_a, &view_a, |view| {
         view.containers.is_some() && !view.loading
     });
-    wait_engine_view(&mut visual_b, &view_b, |view| {
+    wait_live_view(&mut visual_b, &view_b, |view| {
         view.containers.is_some() && !view.loading
     });
     let (session_a, profile) = visual_a.update(|_, app| {
@@ -446,7 +446,7 @@ fn real_engine_sessions_close_independently(cx: &mut TestAppContext) {
     });
     let previous = visual_b.update(|_, app| view_b.read(app).request_id);
     view_b.update(&mut visual_b, |view, cx| view.refresh(cx));
-    wait_engine_view(&mut visual_b, &view_b, |view| {
+    wait_live_view(&mut visual_b, &view_b, |view| {
         view.request_id != previous
             && !view.loading
             && view.containers.is_some()
@@ -463,3 +463,6 @@ fn real_engine_sessions_close_independently(cx: &mut TestAppContext) {
     };
     assert_eq!(result, (true, 0), "A 关闭后拒绝新请求且无未退出读取");
 }
+
+#[path = "view_live_connection_tests/registry_session_tests.rs"]
+mod registry_session_tests;

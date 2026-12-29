@@ -312,6 +312,7 @@ pub struct ContainerView {
     service_root: Option<Arc<ContainerService>>,
     _quit_subscription: Option<Subscription>,
     registry_service: Option<Arc<ContainerRegistryService>>,
+    registry_service_root: Option<Arc<ContainerRegistryService>>,
     docker_endpoint_input: Option<Entity<InputState>>,
     docker_input_subscription: Option<Subscription>,
     docker_endpoint: String,

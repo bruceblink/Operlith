@@ -39,7 +39,7 @@ impl ContainerView {
     ) -> Self {
         let mut view = Self::without_service();
         view.attach_engine_service(service, cx);
-        view.registry_service = Some(registry_service);
+        view.attach_registry_service(registry_service);
         view.attach_logs_search_input(window, cx);
         view.attach_docker_endpoint_input(window, cx);
         view.attach_resource_search_input(window, cx);
@@ -67,6 +67,7 @@ impl ContainerView {
             service_root: None,
             _quit_subscription: None,
             registry_service: None,
+            registry_service_root: None,
             docker_endpoint_input: None,
             docker_input_subscription: None,
             docker_endpoint: profile.address.clone(),

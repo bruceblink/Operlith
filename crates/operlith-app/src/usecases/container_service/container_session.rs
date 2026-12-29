@@ -9,9 +9,7 @@ use std::{
 use operlith_domain::traits::ContainerDriver;
 
 use super::ContainerService;
-
-const BACKGROUND_CLOSE_TIMEOUT: Duration = Duration::from_secs(10);
-const POLL_INTERVAL: Duration = Duration::from_millis(10);
+use crate::usecases::container_session_wait::{BACKGROUND_CLOSE_TIMEOUT, wait_for_session_close};
 
 impl ContainerService {
     /// 为视图创建独立会话。旧驱动不支持会话时继续共享原服务。
@@ -39,7 +37,12 @@ impl ContainerService {
     ) -> impl Future<Output = usize> + Send + 'static + use<> {
         let start = Instant::now();
         let driver = self.signal_close();
-        wait_for_close(driver, timeout, start)
+        wait_for_session_close(
+            move || driver.as_ref().map_or(0, |driver| driver.pending_reads()),
+            timeout,
+            start,
+            "container_session_close",
+        )
     }
 
     /// 同步发出关闭信号，在后台等待至多 10 秒。没有待退出读取时不创建任务。
@@ -56,30 +59,5 @@ impl ContainerService {
         }
         self.driver.close_session();
         Some(Arc::clone(&self.driver))
-    }
-}
-
-async fn wait_for_close(
-    driver: Option<Arc<dyn ContainerDriver>>,
-    timeout: Duration,
-    start: Instant,
-) -> usize {
-    let Some(driver) = driver else { return 0 };
-    loop {
-        let pending = driver.pending_reads();
-        if pending == 0 {
-            return 0;
-        }
-        let remaining = timeout.saturating_sub(start.elapsed());
-        if remaining.is_zero() {
-            tracing::warn!(
-                operation = "container_session_close",
-                elapsed_ms = start.elapsed().as_millis() as u64,
-                pending,
-                "容器读取任务退出超时"
-            );
-            return pending;
-        }
-        smol::Timer::after(POLL_INTERVAL.min(remaining)).await;
     }
 }

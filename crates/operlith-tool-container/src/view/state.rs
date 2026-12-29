@@ -106,6 +106,9 @@ impl ContainerView {
     }
 
     pub(super) fn invalidate_registry_requests(&mut self) {
+        if let Some(service) = &self.registry_service {
+            service.cancel_pending_reads();
+        }
         self.registry_request_id = self.registry_request_id.wrapping_add(1);
         self.advance_registry_session();
         self.registry_loading = false;
@@ -118,6 +121,7 @@ impl ContainerView {
             return false;
         }
         self.invalidate_registry_requests();
+        self.replace_registry_session();
         self.registry_config_revision = self.registry_config_revision.wrapping_add(1);
         self.registry_draft_endpoint = profile.endpoint.clone();
         self.registry_draft_allow_insecure_http = profile.allow_insecure_http;

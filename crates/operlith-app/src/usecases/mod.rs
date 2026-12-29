@@ -43,6 +43,7 @@ pub mod clipboard_service;
 pub mod connection_service;
 pub mod container_registry_service;
 pub mod container_service;
+mod container_session_wait;
 pub mod data_sync;
 pub mod export;
 pub mod id_conversion;

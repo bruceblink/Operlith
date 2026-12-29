@@ -9,13 +9,22 @@ use operlith_domain::entities::{
 use operlith_domain::error::{DomainError, Result};
 use operlith_domain::traits::ContainerRegistryDriver;
 
+mod container_registry_session;
+
+#[cfg(test)]
+mod container_registry_session_tests;
+
 pub struct ContainerRegistryService {
     driver: Arc<dyn ContainerRegistryDriver>,
+    owns_session: bool,
 }
 
 impl ContainerRegistryService {
     pub fn new(driver: Arc<dyn ContainerRegistryDriver>) -> Self {
-        Self { driver }
+        Self {
+            driver,
+            owns_session: false,
+        }
     }
 
     pub async fn test_connection(

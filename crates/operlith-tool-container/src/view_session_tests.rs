@@ -8,13 +8,14 @@ use std::sync::{
 use async_trait::async_trait;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext};
-use operlith_app::ContainerService;
+use operlith_app::{ContainerRegistryService, ContainerService};
 use operlith_domain::entities::{
-    ContainerEndpointProfile, ContainerListQuery, ContainerPage, DockerConnectionInfo,
-    DockerContainerDetail, DockerContainerSummary,
+    ContainerEndpointProfile, ContainerListQuery, ContainerPage, ContainerRegistryCredential,
+    ContainerRegistryInfo, ContainerRegistryProfile, ContainerRegistryRepository,
+    ContainerRegistryTag, DockerConnectionInfo, DockerContainerDetail, DockerContainerSummary,
 };
 use operlith_domain::error::{DomainError, Result};
-use operlith_domain::traits::ContainerDriver;
+use operlith_domain::traits::{ContainerDriver, ContainerRegistryDriver};
 
 use super::{ContainerSection, ContainerView};
 
@@ -37,6 +38,7 @@ struct SessionDriver {
     draft: Arc<Mutex<Option<PendingRead>>>,
     close_calls: Arc<AtomicUsize>,
     active: Mutex<Vec<async_channel::Receiver<()>>>,
+    registry_draft_active: Mutex<Vec<async_channel::Receiver<()>>>,
 }
 
 impl SessionDriver {
@@ -57,15 +59,22 @@ impl SessionDriver {
     }
 
     async fn wait(&self, slot: &Mutex<Option<PendingRead>>) {
+        Self::wait_on(&self.active, slot).await;
+    }
+
+    async fn wait_on(
+        active: &Mutex<Vec<async_channel::Receiver<()>>>,
+        slot: &Mutex<Option<PendingRead>>,
+    ) {
         let pending = slot.lock().expect("读取控制锁").take();
         if let Some(pending) = pending {
-            self.active
+            active
                 .lock()
                 .expect("活动读取锁")
                 .push(pending.release.clone());
             let _ = pending.started.try_send(());
             let _ = pending.release.recv().await;
-            self.active
+            active
                 .lock()
                 .expect("活动读取锁")
                 .retain(|read| !read.same_channel(&pending.release));
@@ -83,6 +92,7 @@ impl ContainerDriver for SessionDriver {
             draft: self.draft.clone(),
             close_calls: self.close_calls.clone(),
             active: Mutex::default(),
+            registry_draft_active: Mutex::default(),
         }))
     }
 
@@ -94,7 +104,7 @@ impl ContainerDriver for SessionDriver {
 
     fn close_session(&self) {
         self.close_calls.fetch_add(1, Ordering::Relaxed);
-        self.cancel_pending_reads();
+        ContainerDriver::cancel_pending_reads(self);
     }
 
     fn pending_reads(&self) -> usize {
@@ -153,6 +163,79 @@ impl ContainerDriver for SessionDriver {
     ) -> Result<DockerContainerDetail> {
         self.wait(&self.detail).await;
         Err(DomainError::Other("受控详情读取结束".into()))
+    }
+}
+
+#[async_trait]
+impl ContainerRegistryDriver for SessionDriver {
+    fn open_session(&self) -> Option<Arc<dyn ContainerRegistryDriver>> {
+        Some(Arc::new(Self {
+            list: self.list.clone(),
+            detail: self.detail.clone(),
+            draft: self.draft.clone(),
+            close_calls: self.close_calls.clone(),
+            active: Mutex::default(),
+            registry_draft_active: Mutex::default(),
+        }))
+    }
+
+    fn cancel_pending_reads(&self) {
+        ContainerDriver::cancel_pending_reads(self);
+    }
+
+    fn close_session(&self) {
+        ContainerDriver::close_session(self);
+        for read in self
+            .registry_draft_active
+            .lock()
+            .expect("草稿读取锁")
+            .iter()
+        {
+            read.close();
+        }
+    }
+
+    fn pending_reads(&self) -> usize {
+        ContainerDriver::pending_reads(self)
+            + self.registry_draft_active.lock().expect("草稿读取锁").len()
+    }
+
+    async fn test_connection(
+        &self,
+        profile: &ContainerRegistryProfile,
+        _: Option<&ContainerRegistryCredential>,
+    ) -> Result<ContainerRegistryInfo> {
+        Self::wait_on(&self.registry_draft_active, &self.draft).await;
+        Ok(ContainerRegistryInfo {
+            registry_id: profile.id.clone(),
+            api_version: None,
+            server_version: None,
+            authenticated: false,
+        })
+    }
+
+    async fn list_repositories(
+        &self,
+        _: &ContainerRegistryProfile,
+        _: Option<&ContainerRegistryCredential>,
+    ) -> Result<Vec<ContainerRegistryRepository>> {
+        self.wait(&self.list).await;
+        Ok(vec![ContainerRegistryRepository {
+            name: "sample".into(),
+        }])
+    }
+
+    async fn list_tags(
+        &self,
+        _: &ContainerRegistryProfile,
+        _: Option<&ContainerRegistryCredential>,
+        repository: &str,
+    ) -> Result<Vec<ContainerRegistryTag>> {
+        self.wait(&self.detail).await;
+        Ok(vec![ContainerRegistryTag {
+            repository: repository.into(),
+            name: "stable".into(),
+        }])
     }
 }
 
@@ -314,3 +397,6 @@ fn app_quit_signals_close_once_before_view_drop(cx: &mut TestAppContext) {
     drop(view);
     assert_eq!(driver.close_calls.load(Ordering::Relaxed), 1);
 }
+
+#[path = "view_registry_session_tests.rs"]
+mod registry_tests;
