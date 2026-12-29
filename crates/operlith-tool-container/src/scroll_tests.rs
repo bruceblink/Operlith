@@ -38,6 +38,12 @@ fn live_log_append_follows_the_bottom_of_the_output(cx: &mut TestAppContext) {
     });
     visual_cx.simulate_resize(size(px(360.0), px(640.0)));
     visual_cx.run_until_parked();
+    let controls = visual_cx
+        .debug_bounds("container-logs-controls")
+        .expect("日志操作应显示");
+    let content = visual_cx
+        .debug_bounds("container-content")
+        .expect("容器内容区应显示");
 
     view.update(visual_cx, |view, cx| {
         view.append_follow_log_line(DockerContainerLogLine {
@@ -47,6 +53,18 @@ fn live_log_append_follows_the_bottom_of_the_output(cx: &mut TestAppContext) {
         cx.notify();
     });
     visual_cx.run_until_parked();
+    let output = visual_cx
+        .debug_bounds("container-logs-output")
+        .expect("日志输出区应显示");
+    assert!(
+        output.bottom() <= content.bottom(),
+        "日志输出必须留在内容区内: {output:?}"
+    );
+    assert!(controls.bottom() < output.top());
+    assert_eq!(
+        visual_cx.debug_bounds("container-logs-controls"),
+        Some(controls)
+    );
 
     let (offset, max_offset) = visual_cx.update(|_, app| {
         let view = view.read(app);

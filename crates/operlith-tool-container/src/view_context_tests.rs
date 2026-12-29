@@ -23,11 +23,7 @@ fn verify_overview_switch(cx: &mut TestAppContext, fail: bool) {
         assert_eq!(view.section, ContainerSection::Containers);
         assert!(view.overview.is_none());
         assert!(view.connection.is_none());
-        assert!(
-            view.error
-                .as_deref()
-                .is_some_and(|error| error.contains("Kubernetes"))
-        );
+        assert!(view.error.is_none());
         assert!(!view.loading);
     });
     assert_eq!(h.driver.calls.lock().expect("调用锁").len(), calls);
@@ -195,13 +191,24 @@ fn opening_logs_cancels_pending_stats_and_platform_change_cancels_logs(cx: &mut 
 }
 
 #[gpui_kit::test]
-fn kubernetes_notice_does_not_offer_windows_docker_connection_guidance(cx: &mut TestAppContext) {
+fn kubernetes_pending_view_hides_docker_connection_controls_and_errors(cx: &mut TestAppContext) {
     let h = setup(cx);
     h.view.update(h.visual, |view, cx| {
         view.docker_endpoint = "npipe:////./pipe/docker_engine".into();
         view.select_platform(ContainerPlatform::Kubernetes, cx);
     });
     h.visual.run_until_parked();
-    assert!(h.visual.debug_bounds("container-error").is_some());
+    assert!(h.visual.debug_bounds("container-empty-state").is_some());
+    assert!(
+        h.visual
+            .debug_bounds("container-connection-config")
+            .is_none()
+    );
+    assert!(
+        h.visual
+            .debug_bounds("container-connection-status")
+            .is_none()
+    );
+    assert!(h.visual.debug_bounds("container-error").is_none());
     assert!(h.visual.debug_bounds("container-wsl-guidance").is_none());
 }

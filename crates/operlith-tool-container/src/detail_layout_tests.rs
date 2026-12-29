@@ -53,9 +53,9 @@ fn click(visual: &mut VisualTestContext, selector: &'static str) {
     visual.run_until_parked();
 }
 
-fn container_page() -> ContainerPage<DockerContainerSummary> {
+fn container_page(count: usize) -> ContainerPage<DockerContainerSummary> {
     ContainerPage {
-        items: (0..40)
+        items: (0..count)
             .map(|index| DockerContainerSummary {
                 id: format!("container-{index}"),
                 names: vec![format!("/service-{index}")],
@@ -73,7 +73,7 @@ fn container_page() -> ContainerPage<DockerContainerSummary> {
             .collect(),
         page: 1,
         page_size: 100,
-        total: 40,
+        total: count,
         has_more: false,
     }
 }
@@ -122,7 +122,7 @@ fn selected_container_detail_shares_the_viewport_and_closes_cleanly(cx: &mut Tes
     view.update(visual, |view, cx| {
         view.section = ContainerSection::Containers;
         view.loading = false;
-        view.containers = Some(container_page());
+        view.containers = Some(container_page(40));
         view.selected_detail = None;
         cx.notify();
     });
@@ -236,4 +236,39 @@ fn selected_container_detail_shares_the_viewport_and_closes_cleanly(cx: &mut Tes
             );
         }
     }
+}
+
+#[gpui_kit::test]
+fn details_have_room_below_a_single_container_result(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let mut view_entity = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| ContainerView::new(window, cx));
+        view_entity = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    let view = view_entity.expect("container view should be created");
+    visual.simulate_resize(size(px(1008.0), px(672.0)));
+    view.update(visual, |view, cx| {
+        view.section = ContainerSection::Containers;
+        view.loading = false;
+        view.containers = Some(container_page(1));
+        view.selected_detail = Some(SelectedDetail::Container(selected_container_detail()));
+        cx.notify();
+    });
+    visual.run_until_parked();
+
+    let table = bounds(visual, "container-resource-table-frame");
+    let row = bounds(visual, "container-resource-container-container-0");
+    let name = bounds(
+        visual,
+        "container-resource-container-container-0-cell-name-text",
+    );
+    let detail = bounds(visual, "container-detail-scroll");
+    assert!(row.bottom() <= table.bottom());
+    assert!(name.size.width >= px(260.0), "{name:?}");
+    assert!(
+        table.bottom() < detail.top() && detail.size.height >= px(112.0),
+        "{detail:?}"
+    );
 }

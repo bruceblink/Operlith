@@ -19,7 +19,7 @@ use gpui_kit::component::{
 };
 use gpui_kit::{
     AnyElement, ClickEvent, Context, Entity, IntoElement, ParentElement, Render, Role,
-    ScrollHandle, SharedString, Styled, Subscription, Window, div, prelude::*, px,
+    ScrollHandle, SharedString, Styled, Subscription, Window, div, prelude::*, px, rems,
 };
 use operlith_app::{ContainerRegistryService, ContainerService};
 use operlith_domain::{
@@ -99,17 +99,17 @@ const CONTAINER_TABLE_COLUMNS: [ResourceTableColumn; 5] = [
     ResourceTableColumn {
         key: "name",
         label: "名称",
-        width: 210.0,
+        width: 282.0,
     },
     ResourceTableColumn {
         key: "image",
         label: "镜像",
-        width: 270.0,
+        width: 218.0,
     },
     ResourceTableColumn {
         key: "status",
         label: "状态",
-        width: 190.0,
+        width: 170.0,
     },
     ResourceTableColumn {
         key: "ports",
@@ -706,8 +706,7 @@ impl ContainerView {
         self.section = ContainerSection::Overview;
         self.clear_resource_state();
         self.clear_registry_data();
-        self.error = (platform == ContainerPlatform::Kubernetes)
-            .then(|| "Kubernetes 只读查询将在 CMT-007 接入".into());
+        self.error = None;
         cx.notify();
         if platform == ContainerPlatform::Docker {
             self.refresh(cx);
@@ -1392,6 +1391,7 @@ impl Render for ContainerView {
         let palette = operlith_ui::pulse_ui::pulse_palette(cx);
         let compact = f32::from(window.viewport_size().width) < 720.0;
         let section = self.section;
+        let docker = self.platform.is_docker();
         let (status, connection_status) = if let Some(connection) = &self.connection {
             let status = connection.server_version.as_deref().map_or_else(
                 || "已连接".to_owned(),
@@ -1421,33 +1421,40 @@ impl Render for ContainerView {
                     .child(
                         operlith_ui::pulse_ui::pulse_page_title(
                             "容器管理",
-                            Some("Docker Engine 只读查询"),
+                            Some(if docker {
+                                "Docker Engine 只读查询"
+                            } else {
+                                "Kubernetes 只读查询"
+                            }),
                             cx,
                         )
                         .flex_1()
                         .min_w_0(),
                     )
-                    .child(
-                        operlith_ui::pulse_ui::pulse_status_badge_with_label(
-                            connection_status,
-                            status,
-                            cx,
-                        )
-                        .id("container-connection-status")
-                        .debug_selector(|| "container-connection-status".into()),
-                    )
-                    .child(
-                        operlith_ui::clickable_button("container-refresh")
-                            .debug_selector(|| "container-refresh".into())
-                            .ghost()
-                            .small()
-                            .icon(operlith_ui::icons::refresh_cw())
-                            .label("刷新")
-                            .disabled(
-                                self.loading || self.platform == ContainerPlatform::Kubernetes,
+                    .when(docker, |toolbar| {
+                        toolbar
+                            .child(
+                                operlith_ui::pulse_ui::pulse_status_badge_with_label(
+                                    connection_status,
+                                    status,
+                                    cx,
+                                )
+                                .id("container-connection-status")
+                                .debug_selector(|| "container-connection-status".into()),
                             )
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx))),
-                    ),
+                            .child(
+                                operlith_ui::clickable_button("container-refresh")
+                                    .debug_selector(|| "container-refresh".into())
+                                    .ghost()
+                                    .small()
+                                    .icon(operlith_ui::icons::refresh_cw())
+                                    .label("刷新")
+                                    .disabled(self.loading)
+                                    .on_click(
+                                        cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx)),
+                                    ),
+                            )
+                    }),
             )
             .child(
                 operlith_ui::responsive_toolbar()
@@ -1472,7 +1479,6 @@ impl Render for ContainerView {
                     .small()
                     .min_w(px(220.0))
                     .flex_1()
-                    .disabled(self.platform != ContainerPlatform::Docker)
                     .into_any_element()
             })
             .unwrap_or_else(|| {
@@ -1500,14 +1506,10 @@ impl Render for ContainerView {
                     .small()
                     .icon(operlith_ui::icons::refresh_cw())
                     .label("连接")
-                    .disabled(
-                        self.loading
-                            || self.service.is_none()
-                            || self.platform == ContainerPlatform::Kubernetes,
-                    )
+                    .disabled(self.loading || self.service.is_none())
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx))),
             );
-        let header = header.child(endpoint_toolbar);
+        let header = header.when(docker, |header| header.child(endpoint_toolbar));
 
         let navigation = v_flex()
             .id("container-resource-nav")
@@ -1630,6 +1632,11 @@ impl ContainerView {
                     ))
                 }),
         );
+        if !self.platform.is_docker() {
+            return content
+                .child(empty_state("Kubernetes 资源查询暂未接入", cx))
+                .into_any_element();
+        }
         if let Some(filter) = self.render_resource_filter(theme, cx) {
             content = content.child(filter);
         }
@@ -1820,6 +1827,8 @@ impl ContainerView {
                     .child(section_content),
             );
             content.into_any_element()
+        } else if self.section == ContainerSection::Logs && self.logs.is_some() {
+            content.child(section_content).into_any_element()
         } else {
             content
                 .overflow_y_scrollbar()
@@ -2059,13 +2068,7 @@ impl ContainerView {
                 page.items
                     .iter()
                     .map(|item| {
-                        let name = item
-                            .names
-                            .first()
-                            .map(|name| name.trim_start_matches('/'))
-                            .filter(|name| !name.is_empty())
-                            .unwrap_or(&item.id)
-                            .to_owned();
+                        let name = container_display_name(item).unwrap_or(&item.id).to_owned();
                         let image = resource_value(item.image.as_deref());
                         let status = item
                             .status
@@ -2464,7 +2467,7 @@ impl ContainerView {
             .as_deref()
             .unwrap_or(&logs.container_id);
         let summary = format!(
-            "容器 {container_id} · {matched_lines}/{} 行匹配 · {} bytes{}{}{}{}{}",
+            "{matched_lines}/{} 行匹配 · {} bytes{}{}{}{}{} · 容器 {container_id}",
             logs.lines.len(),
             logs.bytes,
             if normalized_search.is_empty() {
@@ -2515,14 +2518,25 @@ impl ContainerView {
         operlith_ui::pulse_ui::pulse_panel(cx)
             .id("container-logs-panel")
             .debug_selector(|| "container-logs-panel".into())
-            .gap(px(12.0))
-            .child(info_panel("日志摘要", summary, cx))
+            .flex_1()
+            .min_h_0()
+            .gap(px(8.0))
+            .child(
+                div()
+                    .flex_none()
+                    .min_w_0()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .whitespace_normal()
+                    .child(summary),
+            )
             .child(
                 v_flex()
                     .id("container-logs-output")
                     .debug_selector(|| "container-logs-output".into())
                     .w_full()
-                    .max_h(px(420.0))
+                    .flex_1()
+                    .min_h_0()
                     .overflow_y_scroll()
                     .track_scroll(&self.logs_scroll)
                     .vertical_scrollbar(&self.logs_scroll)
@@ -2543,6 +2557,7 @@ impl ContainerView {
         let palette = operlith_ui::pulse_ui::pulse_palette(cx);
         let sort = self.resource_sorts.get(kind).copied();
         let rows = sort_resource_rows(rows, columns, sort);
+        let resource_count = rows.len();
         let kind_label = match kind {
             "container" => "容器",
             "image" => "镜像",
@@ -2564,7 +2579,6 @@ impl ContainerView {
                 ))
                 .into_any_element()
         } else {
-            let resource_count = rows.len();
             let column_count = columns.len();
             let total_width = columns.iter().map(|column| column.width).sum::<f32>();
             let selected_id = self.selected_resource_id(kind);
@@ -2692,6 +2706,7 @@ impl ContainerView {
                 .into_any_element()
         };
         let detail = self.render_detail(theme, cx);
+        let short_list_with_detail = detail.is_some() && (1..=4).contains(&resource_count);
         // The table and details share the available height. Each owns its scroll
         // viewport, keeping selection and actions visible without page scrolling.
         v_flex()
@@ -2708,6 +2723,10 @@ impl ContainerView {
                     .flex_grow(1.4)
                     .min_w_0()
                     .min_h_0()
+                    .when(short_list_with_detail, |panel| {
+                        // Space for the header, rendered rows, scrollbar and panel padding.
+                        panel.max_h(rems(1.75 * (resource_count + 1) as f32 + 2.75))
+                    })
                     .overflow_hidden()
                     .child(body),
             )
@@ -3004,7 +3023,11 @@ fn resource_table_row(
                             .w_full()
                             .min_w_0()
                             .overflow_hidden()
+                            .whitespace_nowrap()
                             .text_ellipsis()
+                            .when(index == 0 || column.key == "image", |cell| {
+                                cell.text_ellipsis_middle()
+                            })
                             .text_color(theme.foreground)
                             .when(matches!(column.key, "id" | "size" | "containers"), |cell| {
                                 cell.font_family(theme.mono_font_family.clone())
@@ -3424,11 +3447,22 @@ fn stats_trend_bar_height(value: Option<f64>) -> f32 {
     })
 }
 
+fn container_display_name(summary: &DockerContainerSummary) -> Option<&str> {
+    summary
+        .names
+        .first()
+        .map(|name| name.trim_start_matches('/'))
+        .filter(|name| !name.is_empty())
+}
+
 fn container_detail_text(detail: &DockerContainerDetail) -> String {
     let summary = &detail.summary;
+    let identity = container_display_name(summary).map_or_else(
+        || format!("容器 ID：{}", summary.id),
+        |name| format!("名称：{name}\n容器 ID：{}", summary.id),
+    );
     format!(
-        "容器 {}\n状态：{}\n状态说明：{}\n健康检查：{}\n创建时间：{}\n路径：{}\n环境变量：{} 个\n挂载：{} 个\n网络：{} 个",
-        summary.id,
+        "{identity}\n状态：{}\n状态说明：{}\n健康检查：{}\n创建时间：{}\n路径：{}\n环境变量：{} 个\n挂载：{} 个\n网络：{} 个",
         container_state_label(summary.state.as_deref()),
         summary.status.as_deref().unwrap_or("未知"),
         container_health_label(summary.health.as_deref()),
