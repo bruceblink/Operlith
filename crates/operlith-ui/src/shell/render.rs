@@ -5,12 +5,13 @@ use gpui_kit::component::{
     ActiveTheme, Icon, IconName, button::ButtonVariants as _, h_flex, v_flex,
 };
 use gpui_kit::{
-    AnyView, Context, IntoElement, KeyDownEvent, ParentElement, Render, Role, Styled, Window, div,
-    prelude::*, px,
+    AnyView, Context, IntoElement, KeyDownEvent, ParentElement, Render, Role, Styled, Window,
+    deferred, div, prelude::*, px,
 };
 use operlith_app::ToolRegistry;
 
 use crate::activity_bar::{ActivityBar, NavTarget};
+use crate::notifications::WORKBENCH_MODAL_PRIORITY;
 
 use super::modal_element::ModalElement;
 use super::{SHELL_HEADER_HEIGHT, SHELL_NARROW_BREAKPOINT, Shell};
@@ -302,56 +303,62 @@ impl Render for Shell {
                 // 遮罩覆盖顶栏和内容，避免抽屉打开时触发背景操作。
                 shell
                     .child(
-                        div()
-                            .id("shell-navigation-backdrop")
-                            .debug_selector(|| "shell-navigation-backdrop".into())
-                            .absolute()
-                            .inset_0()
-                            .occlude()
-                            .bg(gpui_kit::black().opacity(0.5))
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                this.close_navigation(window, cx);
-                            })),
+                        deferred(
+                            div()
+                                .id("shell-navigation-backdrop")
+                                .debug_selector(|| "shell-navigation-backdrop".into())
+                                .absolute()
+                                .inset_0()
+                                .occlude()
+                                .bg(gpui_kit::black().opacity(0.5))
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.close_navigation(window, cx);
+                                })),
+                        )
+                        .with_priority(WORKBENCH_MODAL_PRIORITY),
                     )
-                    .child(ModalElement::new(
-                        div()
-                            .id("shell-navigation-drawer")
-                            .debug_selector(|| "shell-navigation-drawer".into())
-                            .role(Role::Dialog)
-                            .aria_label("工具导航")
-                            .absolute()
-                            .top(px((viewport_height - drawer_height) / 2.0))
-                            .left(px((viewport_width - drawer_width) / 2.0))
-                            .w(px(drawer_width))
-                            .h(px(drawer_height))
-                            .occlude()
-                            .rounded(px(12.0))
-                            .overflow_hidden()
-                            .shadow_sm()
-                            .child(self.activity_bar.clone())
-                            .child(
-                                crate::clickable_button("shell-navigation-close")
-                                    .debug_selector(|| "shell-navigation-close".into())
-                                    .absolute()
-                                    .top(px(8.0))
-                                    .right(px(8.0))
-                                    .ghost()
-                                    .size(px(28.0))
-                                    .p_0()
-                                    .icon(IconName::Close)
-                                    .tooltip("关闭工具导航")
-                                    .accessibility_label("关闭工具导航")
-                                    .on_click(cx.listener(|this, _, window, cx| {
-                                        this.close_navigation(window, cx);
-                                    })),
-                            )
-                            .focus_trap(
-                                "shell-navigation-focus-trap",
-                                &self.navigation_drawer_focus,
-                            ),
-                    ))
+                    .child(
+                        deferred(ModalElement::new(
+                            div()
+                                .id("shell-navigation-drawer")
+                                .debug_selector(|| "shell-navigation-drawer".into())
+                                .role(Role::Dialog)
+                                .aria_label("工具导航")
+                                .absolute()
+                                .top(px((viewport_height - drawer_height) / 2.0))
+                                .left(px((viewport_width - drawer_width) / 2.0))
+                                .w(px(drawer_width))
+                                .h(px(drawer_height))
+                                .occlude()
+                                .rounded(px(12.0))
+                                .overflow_hidden()
+                                .shadow_sm()
+                                .child(self.activity_bar.clone())
+                                .child(
+                                    crate::clickable_button("shell-navigation-close")
+                                        .debug_selector(|| "shell-navigation-close".into())
+                                        .absolute()
+                                        .top(px(8.0))
+                                        .right(px(8.0))
+                                        .ghost()
+                                        .size(px(28.0))
+                                        .p_0()
+                                        .icon(IconName::Close)
+                                        .tooltip("关闭工具导航")
+                                        .accessibility_label("关闭工具导航")
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.close_navigation(window, cx);
+                                        })),
+                                )
+                                .focus_trap(
+                                    "shell-navigation-focus-trap",
+                                    &self.navigation_drawer_focus,
+                                ),
+                        ))
+                        .with_priority(WORKBENCH_MODAL_PRIORITY),
+                    )
             })
-            .child(self.data_sync_overlay.clone())
+            .child(deferred(self.data_sync_overlay.clone()).with_priority(WORKBENCH_MODAL_PRIORITY))
     }
 }
 

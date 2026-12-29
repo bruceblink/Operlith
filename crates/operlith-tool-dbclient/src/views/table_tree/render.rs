@@ -1,8 +1,8 @@
 use std::ops::Range;
 
 use gpui_kit::component::{
-    ActiveTheme, Icon, IconName, Selectable as _, Sizable as _, WindowExt as _,
-    button::ButtonVariants as _, h_flex, v_flex,
+    ActiveTheme, Icon, IconName, Selectable as _, Sizable as _, button::ButtonVariants as _,
+    h_flex, notification::Notification, v_flex,
 };
 use gpui_kit::prelude::FluentBuilder as _;
 use gpui_kit::{
@@ -13,15 +13,27 @@ use operlith_domain::entities::DriverKind;
 use operlith_ui::PointerDropdownMenu as _;
 
 use super::{
-    TableTreeFilter, TableTreePanel, TreeEvent, ops::TableDdlNotification,
-    show_fullscreen_schema_error, show_fullscreen_schema_loading,
+    TableTreeFilter, TableTreePanel, TreeEvent, show_fullscreen_schema_error,
+    show_fullscreen_schema_loading,
 };
 use crate::sql_completion::is_system_schema;
 
 impl Render for TableTreePanel {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        if std::mem::take(&mut self.clear_ddl_notification) {
-            window.remove_notification::<TableDdlNotification>(cx);
+        if self.ddl_gate.is_busy() {
+            if self.ddl_notification.is_none() {
+                self.ddl_notification = operlith_ui::push_tracked_notification(
+                    window,
+                    Notification::info("正在执行表结构变更，请稍候…").autohide(false),
+                    cx,
+                );
+            }
+        } else if let Some(toast) = self
+            .ddl_notification
+            .take()
+            .and_then(|toast| toast.upgrade())
+        {
+            toast.update(cx, |toast, cx| toast.dismiss(window, cx));
         }
         if let Some(n) = self.pending_notification.take() {
             operlith_ui::push_responsive_notification(window, n, cx);

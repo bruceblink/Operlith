@@ -372,6 +372,7 @@ fn main() -> ExitCode {
 
     app.run(move |cx: &mut App| {
         gpui_kit::component::init(cx);
+        operlith_ui::init_workbench_notifications(cx);
         operlith_tool_ssh::init(cx);
         init_theme(initial_pref.as_deref(), cx);
         if let Err(error) =

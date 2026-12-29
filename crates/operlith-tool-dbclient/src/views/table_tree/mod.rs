@@ -86,8 +86,9 @@ pub struct TableTreePanel {
     tree_revision: u64,
     tree_rows_cache: RefCell<Option<TreeRowsCacheEntry>>,
     pub(super) pending_notification: Option<gpui_kit::component::notification::Notification>,
-    /// 请求渲染层移除常驻 DDL 提示。
-    pub(super) clear_ddl_notification: bool,
+    /// 当前表树的 DDL 进度提示，操作结束时仅关闭这一条。
+    pub(super) ddl_notification:
+        Option<gpui_kit::WeakEntity<gpui_kit::component::notification::Notification>>,
     /// 防止旧 DDL 回包解锁新连接。
     pub(super) ddl_gate: AsyncMutationGate,
     pub(super) transfer: operlith_ui::TransferState,
@@ -266,7 +267,7 @@ impl TableTreePanel {
             tree_revision: 0,
             tree_rows_cache: RefCell::new(None),
             pending_notification: None,
-            clear_ddl_notification: false,
+            ddl_notification: None,
             ddl_gate: AsyncMutationGate::default(),
             transfer: operlith_ui::TransferState::default(),
             _subscriptions: subs,

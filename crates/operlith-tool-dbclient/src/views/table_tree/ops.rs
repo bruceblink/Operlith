@@ -7,7 +7,6 @@ use gpui_kit::component::notification::Notification;
 use gpui_kit::{AppContext as _, Context, Entity, ParentElement, Styled as _, Window};
 use operlith_domain::entities::{DriverKind, Query};
 
-pub(super) use super::ddl_ops::TableDdlNotification;
 pub(super) use super::menus::{schema_context_menu, table_context_menu};
 use super::{
     TableTreePanel, TreeEvent,

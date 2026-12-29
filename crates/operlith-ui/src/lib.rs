@@ -17,6 +17,7 @@ pub mod icons;
 pub mod markdown;
 pub mod motion;
 pub mod mutation_gate;
+mod notifications;
 pub mod platform;
 mod plugin_diagnostics;
 mod plugin_entry_view;
@@ -62,6 +63,10 @@ pub use database_search::{
     DATABASE_SEARCH_SETTINGS_PREF_KEY, DatabaseSearchSettings, DatabaseSearchSettingsGlobal,
     database_search_settings, init_database_search_settings, set_database_search_settings,
     validate_id_converter_program,
+};
+pub use notifications::{
+    init_workbench_notifications, push_responsive_notification, push_tracked_notification,
+    responsive_notification,
 };
 pub use prompt_dialog::{
     open_bounded_masked_prompt, open_bounded_prompt, open_masked_prompt,
@@ -161,43 +166,6 @@ pub fn responsive_dialog_top(window: &gpui_kit::Window) -> gpui_kit::Pixels {
 pub fn responsive_dialog_max_height(window: &gpui_kit::Window) -> gpui_kit::Pixels {
     (window.viewport_size().height - responsive_dialog_top(window) - gpui_kit::px(16.0))
         .max(gpui_kit::px(0.0))
-}
-
-/// 将通知宽度限制在当前窗口可用空间内，并保留宽窗口的可读上限。
-pub fn responsive_notification(
-    notification: gpui_kit::component::notification::Notification,
-) -> gpui_kit::component::notification::Notification {
-    use gpui_kit::Styled as _;
-
-    notification.w_full().min_w_0().max_w(gpui_kit::px(320.0))
-}
-
-/// 按工作台样式推送通知，并把通知宽度限制在当前视口内。
-pub fn push_responsive_notification(
-    window: &mut gpui_kit::Window,
-    notification: gpui_kit::component::notification::Notification,
-    cx: &mut gpui_kit::App,
-) {
-    use gpui_kit::Styled as _;
-    use gpui_kit::component::WindowExt as _;
-
-    let available_width = (f32::from(window.viewport_size().width) - 32.0).clamp(0.0, 320.0);
-    let short_window = window.viewport_size().height < gpui_kit::px(160.0);
-    let theme = gpui_kit::component::Theme::global_mut(cx);
-    theme.notification.width = gpui_kit::px(available_width);
-    theme.notification.margins.top = if short_window {
-        gpui_kit::px(64.0)
-    } else {
-        gpui_kit::px(crate::shell::SHELL_HEADER_HEIGHT + 10.0)
-    };
-    let notification = notification
-        .min_w_0()
-        .max_w(gpui_kit::px(available_width))
-        .rounded(gpui_kit::px(8.0))
-        .px(gpui_kit::px(12.0))
-        .py(gpui_kit::px(9.0))
-        .gap(gpui_kit::px(8.0));
-    window.push_notification(notification, cx);
 }
 
 /// 创建带手型光标的按钮，统一可点击控件的悬浮反馈。

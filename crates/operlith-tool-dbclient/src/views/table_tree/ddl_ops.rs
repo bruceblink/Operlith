@@ -24,8 +24,6 @@ pub(super) enum AfterDdl {
     },
 }
 
-pub(super) struct TableDdlNotification;
-
 type DdlCompletion =
     Box<dyn FnOnce(bool, &mut TableTreePanel, &mut Context<TableTreePanel>) + 'static>;
 
@@ -57,12 +55,6 @@ impl TableTreePanel {
             cx.notify();
             return false;
         };
-        self.pending_notification = Some(
-            Notification::info("正在执行表结构变更，请稍候…")
-                .id::<TableDdlNotification>()
-                .autohide(false),
-        );
-        self.clear_ddl_notification = false;
         cx.notify();
         let svc = self.service.clone();
         cx.spawn(async move |this, cx| {
@@ -90,7 +82,6 @@ impl TableTreePanel {
                 let current_mutation = this.ddl_gate.finish(mutation_token);
                 let current_connection =
                     this.connection.as_ref().map(|current| &current.id) == Some(&conn.id);
-                this.clear_ddl_notification = true;
                 if !current_connection || !current_mutation {
                     this.pending_notification = Some(match &result {
                         Ok(_) => Notification::success(format!(
