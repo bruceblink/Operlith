@@ -65,7 +65,7 @@ pub async fn list_tables(pool: &SqlitePool, schema: &str) -> Result<Vec<Table>> 
         "listing sqlite tables"
     );
     let sql = format!(
-        "SELECT name, type, sql FROM {}.sqlite_schema WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY type, name LIMIT ?",
+        "SELECT name, type FROM {}.sqlite_schema WHERE type IN ('table', 'view') AND name NOT LIKE 'sqlite_%' ORDER BY type, name LIMIT ?",
         quote_identifier(schema)
     );
     let rows = sqlx::query(&sql)
@@ -83,13 +83,10 @@ pub async fn list_tables(pool: &SqlitePool, schema: &str) -> Result<Vec<Table>> 
             let object_type = row.try_get::<String, _>(1).map_err(|error| {
                 DomainError::QueryFailed(format!("读取 SQLite 对象类型失败：{error}"))
             })?;
-            let comment = row.try_get::<Option<String>, _>(2).map_err(|error| {
-                DomainError::QueryFailed(format!("读取 SQLite DDL 失败：{error}"))
-            })?;
             Ok(Table {
                 name,
                 schema: schema.to_string(),
-                comment,
+                comment: None,
                 is_view: object_type.eq_ignore_ascii_case("view"),
                 size_bytes: None,
             })
@@ -243,29 +240,17 @@ pub async fn list_foreign_keys(
         quote_identifier(schema),
         quote_identifier(table)
     );
-    let rows = sqlx::query(&sql)
+    type ForeignKeyRow = (i64, i64, String, String, Option<String>, String, String);
+    let mut rows: Vec<ForeignKeyRow> = sqlx::query_as(&sql)
         .fetch_all(pool)
         .await
         .map_err(|error| map_sqlite_error_for_metadata(&error))?;
     ensure_metadata_item_limit(rows.len(), "外键列")?;
+    rows.sort_by_key(|(id, sequence, ..)| (*id, *sequence));
     let mut grouped: BTreeMap<i64, ForeignKey> = BTreeMap::new();
-    for row in rows {
-        let id = row.try_get::<i64, _>(0).map_err(|error| {
-            DomainError::QueryFailed(format!("读取 SQLite 外键编号失败：{error}"))
-        })?;
-        let ref_table = row.try_get::<String, _>(2).map_err(|error| {
-            DomainError::QueryFailed(format!("读取 SQLite 外键目标表失败：{error}"))
-        })?;
-        let column = row.try_get::<Option<String>, _>(3).map_err(|error| {
-            DomainError::QueryFailed(format!("读取 SQLite 外键列失败：{error}"))
-        })?;
-        let ref_column = row.try_get::<Option<String>, _>(4).map_err(|error| {
-            DomainError::QueryFailed(format!("读取 SQLite 外键目标列失败：{error}"))
-        })?;
-        let on_update =
-            parse_foreign_key_action(row.try_get::<String, _>(5).unwrap_or_default(), id, "更新")?;
-        let on_delete =
-            parse_foreign_key_action(row.try_get::<String, _>(6).unwrap_or_default(), id, "删除")?;
+    for (id, _, ref_table, column, ref_column, on_update, on_delete) in rows {
+        let on_update = parse_foreign_key_action(on_update, id, "更新")?;
+        let on_delete = parse_foreign_key_action(on_delete, id, "删除")?;
         let entry = grouped.entry(id).or_insert_with(|| ForeignKey {
             name: format!("fk_{id}"),
             columns: Vec::new(),
@@ -275,16 +260,73 @@ pub async fn list_foreign_keys(
             on_delete,
             on_update,
         });
-        if let Some(column) = column {
-            entry.columns.push(column);
-        }
+        entry.columns.push(column);
         if let Some(ref_column) = ref_column {
             entry.ref_columns.push(ref_column);
         }
     }
-    let foreign_keys = grouped.into_values().collect::<Vec<_>>();
+    let mut foreign_keys = grouped.into_values().collect::<Vec<_>>();
+    resolve_implicit_foreign_keys(pool, schema, &mut foreign_keys).await?;
     ensure_metadata_result_limit(&foreign_keys, "外键")?;
     Ok(foreign_keys)
+}
+
+async fn resolve_implicit_foreign_keys(
+    pool: &SqlitePool,
+    schema: &str,
+    foreign_keys: &mut [ForeignKey],
+) -> Result<()> {
+    let mut references_by_table = BTreeMap::<&str, Vec<(usize, &mut Vec<String>)>>::new();
+    for foreign_key in foreign_keys
+        .iter_mut()
+        .filter(|key| key.ref_columns.is_empty())
+    {
+        references_by_table
+            .entry(&foreign_key.ref_table)
+            .or_default()
+            .push((foreign_key.columns.len(), &mut foreign_key.ref_columns));
+    }
+    for (table, references) in references_by_table {
+        let columns = read_primary_key_columns(pool, schema, table).await?;
+        for (source_column_count, ref_columns) in references {
+            if columns.len() == source_column_count {
+                ref_columns.clone_from(&columns);
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn read_primary_key_columns(
+    pool: &SqlitePool,
+    schema: &str,
+    table: &str,
+) -> Result<Vec<String>> {
+    let sql = format!(
+        "PRAGMA {}.table_xinfo({})",
+        quote_identifier(schema),
+        quote_identifier(table)
+    );
+    let rows = sqlx::query(&sql)
+        .fetch_all(pool)
+        .await
+        .map_err(|error| map_sqlite_error_for_metadata(&error))?;
+    ensure_metadata_item_limit(rows.len(), "外键目标表列")?;
+    let mut columns = Vec::new();
+    for row in rows {
+        // The pk value gives the order in the key, which can differ from the table order.
+        let position = row
+            .try_get::<i64, _>("pk")
+            .map_err(|error| map_sqlite_error_for_metadata(&error))?;
+        if position > 0 {
+            let name = row
+                .try_get::<String, _>("name")
+                .map_err(|error| map_sqlite_error_for_metadata(&error))?;
+            columns.push((position, name));
+        }
+    }
+    columns.sort_by_key(|(position, _)| *position);
+    Ok(columns.into_iter().map(|(_, name)| name).collect())
 }
 
 /// 读取触发器定义；timing/event 从 SQLite 保存的定义中提取用于列表展示。

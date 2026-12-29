@@ -1,6 +1,6 @@
 use std::collections::HashSet;
 
-use gpui_kit::component::{Icon, IconName, Sizable as _, Theme, h_flex, v_flex};
+use gpui_kit::component::{Theme, h_flex, v_flex};
 use gpui_kit::{IntoElement, ParentElement, Styled, div, px};
 
 use super::{DiagramRelation, SchemaDiagramPanel};
@@ -44,44 +44,38 @@ impl SchemaDiagramPanel {
                     ),
             );
         for relation in visible_relations.iter().take(64) {
+            let target_columns = if relation.ref_columns.is_empty()
+                || relation.ref_columns.len() != relation.columns.len()
+            {
+                "目标列未解析".to_owned()
+            } else {
+                relation.ref_columns.join(", ")
+            };
             section = section.child(
-                h_flex()
+                v_flex()
                     .w_full()
-                    .items_center()
-                    .gap_2()
+                    .gap(px(2.0))
                     .px_2()
-                    .py(px(4.0))
+                    .py(px(6.0))
                     .child(
                         div()
-                            .w(px(190.0))
-                            .flex_none()
                             .text_xs()
+                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                             .text_color(fg)
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
+                            .whitespace_normal()
                             .child(format!("{}.{}", relation.source_table, relation.name)),
                     )
                     .child(
-                        Icon::new(IconName::ArrowRight)
-                            .xsmall()
-                            .text_color(muted_fg),
-                    )
-                    .child(
                         div()
-                            .flex_1()
-                            .min_w_0()
                             .text_xs()
                             .text_color(muted_fg)
-                            .overflow_hidden()
-                            .text_ellipsis()
-                            .whitespace_nowrap()
+                            .whitespace_normal()
                             .child(format!(
-                                "{}.{} ({}) → ({})",
+                                "({}) → {}.{} ({})",
+                                relation.columns.join(", "),
                                 relation.ref_schema,
                                 relation.ref_table,
-                                relation.columns.join(", "),
-                                relation.ref_columns.join(", ")
+                                target_columns,
                             )),
                     ),
             );

@@ -88,8 +88,9 @@ impl SchemaDiagramPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> Self {
-        let search = cx
-            .new(|cx| operlith_ui::bounded_search_input(window, cx).placeholder("筛选表名 / 列名"));
+        let search = cx.new(|cx| {
+            operlith_ui::bounded_search_input(window, cx).placeholder("筛选表名、列名或类型")
+        });
         cx.observe(&search, |_, _, cx| cx.notify()).detach();
 
         let mut this = Self {
@@ -428,9 +429,6 @@ impl Render for SchemaDiagramPanel {
                     }),
             );
         }
-        let grid =
-            grid.child(self.render_relation_summary(&self.relations, &visible_table_names, theme));
-
         let mut toolbar = h_flex()
             .w_full()
             .flex_none()
@@ -440,13 +438,6 @@ impl Render for SchemaDiagramPanel {
             .py(px(6.0))
             .border_b_1()
             .border_color(theme.border)
-            .child(
-                div()
-                    .flex_none()
-                    .text_sm()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .child(format!("Schema Diagram · {}", self.schema)),
-            )
             .child(
                 div()
                     .flex_1()
@@ -512,18 +503,28 @@ impl Render for SchemaDiagramPanel {
                 .min_h_0()
                 .child(
                     div()
-                        .id("schema-diagram-horizontal-scroll")
+                        .id("schema-diagram-vertical-scroll")
                         .size_full()
-                        .overflow_x_scroll()
-                        .track_scroll(&self.horizontal_scroll)
+                        .pr(px(16.0))
+                        .pb(px(16.0))
+                        .overflow_y_scroll()
+                        .track_scroll(&self.vertical_scroll)
                         .child(
-                            div()
-                                .id("schema-diagram-vertical-scroll")
-                                .w(px(content_width))
-                                .h_full()
-                                .overflow_y_scroll()
-                                .track_scroll(&self.vertical_scroll)
-                                .child(grid),
+                            v_flex()
+                                .w_full()
+                                .child(
+                                    div()
+                                        .id("schema-diagram-horizontal-scroll")
+                                        .w_full()
+                                        .overflow_x_scroll()
+                                        .track_scroll(&self.horizontal_scroll)
+                                        .child(grid),
+                                )
+                                .child(self.render_relation_summary(
+                                    &self.relations,
+                                    &visible_table_names,
+                                    theme,
+                                )),
                         ),
                 )
                 .child(

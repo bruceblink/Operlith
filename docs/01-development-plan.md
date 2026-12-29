@@ -264,6 +264,16 @@ SQLite 表结构差异与迁移（`DB-RED-07`）使用 Linux x86_64 X11/Xvfb 正
 
 Linux 全仓格式、源码大小、编译检查、严格 Clippy 和正式入口构建通过。工作区测试通过 3361 项，忽略 125 项。
 
+SQLite 关系图（`DB-RED-07`）使用 Linux x86_64 X11/Xvfb 正式入口、内置 SQLite 3.46.0 和受只读保护的隔离连接。省略目标列的外键按目标主键的定义顺序补齐，显式外键保留声明的列配对。缺少目标表或列数不匹配时显示“目标列未解析”。
+
+- 1440×900 和 1008×672 浅色窗口核对两条复合外键。显式 `(revision_key, category_key)` 和隐式 `(report_revision, report_category)` 都对应 `main.account_dimensions (revision, category)`。独立连接核对同一目标表的物理列顺序为 `category, revision`，主键顺序为 `revision, category`。关系摘要完整显示长表名，SQLite 建表语句可在表属性中查看。
+- 1008×672 核对横向查看最后一张表卡片时仍能完整阅读关系列表，以及列名筛选、空结果和清除筛选。1024×768 深色窗口核对 12 张表的纵向滚动。
+- 1024×768 深色窗口保持筛选词，刷新后先显示缺失目标表的外键，补建目标表后回读为 `(parent_key) → main.unpublished_parent (key_id)`。独立连接核对关系图的读取、筛选和刷新未改动结构或原始数据。
+
+正式窗口截图和独立回读位于 `target/p4-acceptance/formal-sqlite-schema-diagram/`。SQLite 外键元数据实库定向测试通过 2 项，覆盖显式和隐式复合外键、附加库、缺表和列数不匹配。数据库客户端结构相关定向测试通过 65 项。
+
+Linux 全仓格式、源码大小、编译检查、严格 Clippy 和正式入口构建通过。工作区测试通过 3363 项，忽略 125 项。
+
 #### P4 后续开发顺序
 
 以下事项按切片验证后再决定扩展范围。产品定位、界面设计和中长期取舍见[数据库工作台产品设计与开发路线](10-database-workbench-product-design.md)。
@@ -402,7 +412,7 @@ GPUI 离屏测试可自动执行。真实桌面端到端验收仅在独立桌面
 | `DB-RED-04` | Virtual views 打开只读 sessions 等虚拟对象。图标与权限区别于真实表，刷新不影响表树，不显示危险编辑动作。 | MySQL、PostgreSQL 有真实服务驱动与离屏证据。Linux x86_64 正式入口已核对 PostgreSQL 只读会话、刷新和返回 SQL 草稿。Mac 正式入口实窗待验收。 |
 | `DB-RED-05` | 查询与结果工作区显示标签、连接和 Schema、工具栏、WHERE/ORDER BY、虚拟网格、双轴滚动、页码和状态。取消、切换和排序后上下文正确。 | Linux 正式入口已核对 PostgreSQL JOIN 回读、右缘候选布局、计划来源与截断、标签和 Schema 切换、计划失败后的数据保留及取消后的查询。服务端排序、筛选和翻页的组合操作及筛选分页后的 CSV 和 JSONL 已独立回读。SQLite 已有分页、宽表、筛选、取消和计划树的定向证据，完整矩阵待补。 |
 | `DB-RED-06` | `Tx: Auto` 显示自动或手动事务状态。支持开始、提交、回滚并回读。失败保留草稿和原因，不支持时说明原因。 | Mac SQLite 和 Linux 正式入口 PostgreSQL、MySQL 已核对提交、回滚及独立回读。MySQL 核对 DDL 拦截和唯一键冲突后的草稿、原因及回滚。Mac 正式入口的 PostgreSQL、MySQL 实窗待复验。手动事务中的查询目前无法中断。 |
-| `DB-RED-07` | `DDL` 支持查看、复制、刷新。分析、差异和迁移分别核对脚本、人工确认与执行后元数据。 | Mac SQLite 和 Linux 正式入口 PostgreSQL 已核对 DDL 查看、刷新和关闭。Linux 正式入口已核对 PostgreSQL、MySQL、SQLite 的差异、脚本预览、取消、执行和元数据回读，分别核对 PostgreSQL 与 SQLite 的事务回滚、MySQL 部分提交后的重试。SQLite 另核对缺表和无法生成的结构变更。Mac 迁移实窗及其余分析流程待验收。 |
+| `DB-RED-07` | `DDL` 支持查看、复制、刷新。分析、差异和迁移分别核对脚本、人工确认与执行后元数据。 | Mac SQLite 和 Linux 正式入口 PostgreSQL 已核对 DDL 查看、刷新和关闭。Linux 正式入口已核对 PostgreSQL、MySQL、SQLite 的差异、脚本预览、取消、执行和元数据回读，分别核对 PostgreSQL 与 SQLite 的事务回滚、MySQL 部分提交后的重试。SQLite 已核对迁移边界和关系图的复合外键配对、筛选、滚动及刷新。PostgreSQL、MySQL 关系图与 Mac 迁移实窗待验收。 |
 
 查询控制台保留与驱动能力匹配的编辑、运行、停止、历史、事务、DDL、搜索、过滤、刷新、复制、导入导出和设置。网格支持稳定表头、行号、列宽、排序、列过滤、分页、单元格查看、复制和虚拟化。未加载的数据须明确标记。可编辑结果显示未提交状态和影响行数，缺少可靠行定位键时禁用危险写入。DDL、执行计划、Schema Diagram、差异和迁移各有独立结果视图，解析失败保留原始文本。
 
