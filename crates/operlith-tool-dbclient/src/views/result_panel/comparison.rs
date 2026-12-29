@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use gpui_kit::component::{WindowExt as _, notification::Notification};
-use gpui_kit::{AppContext as _, Context, ParentElement as _, Styled as _, Window};
+use gpui_kit::component::notification::Notification;
+use gpui_kit::{Context, Window};
 use operlith_domain::entities::QueryResult;
 
 use crate::views::result_diff::{ResultScopeKey, ResultSnapshot};
@@ -68,7 +68,7 @@ impl ResultPanel {
         ))
     }
 
-    pub(crate) fn current_comparison_snapshot(&self, role: &str) -> Option<ResultSnapshot> {
+    pub(crate) fn current_comparison_snapshot(&self, role: &'static str) -> Option<ResultSnapshot> {
         let ResultState::Ok(result) = &self.state else {
             return None;
         };
@@ -83,16 +83,7 @@ impl ResultPanel {
             cx.notify();
             return;
         };
-        let panel = cx.new(|cx| ResultDiffDialog::new(source, target, cx));
-        window.open_dialog(cx, move |dialog, window, _| {
-            let panel_for_content = panel.clone();
-            dialog
-                .title("查询结果差异")
-                .width(operlith_ui::responsive_dialog_width(window, 1_120.0))
-                .max_h(operlith_ui::responsive_dialog_max_height(window))
-                .margin_top(operlith_ui::responsive_dialog_top(window))
-                .content(move |content, _, _| content.child(panel_for_content.clone()))
-        });
+        ResultDiffDialog::open(source, target, window, cx);
     }
 
     /// 基准与当前结果可能共享同一个 Arc；只为实际保留的结果计算一次预算。
@@ -132,7 +123,11 @@ impl ResultPanel {
         }
     }
 
-    fn build_result_snapshot(&self, result: Arc<QueryResult>, role: &str) -> ResultSnapshot {
+    fn build_result_snapshot(
+        &self,
+        result: Arc<QueryResult>,
+        role: &'static str,
+    ) -> ResultSnapshot {
         let (scope, scope_key) = self.result_scope(&result);
         ResultSnapshot::from_query(
             result,
@@ -150,42 +145,20 @@ impl ResultPanel {
     }
 
     fn result_scope(&self, result: &QueryResult) -> (String, ResultScopeKey) {
-        match self.pagination {
-            Some(pagination) => {
-                let total = match pagination.total {
-                    TotalRows::Counting => " / 总数统计中".to_string(),
-                    TotalRows::Known(total) => format!(" / 共 {total} 行"),
-                    TotalRows::Unavailable => " / 总数未知".to_string(),
-                };
-                (
-                    format!(
-                        "第 {} 页 · 已加载 {} 行{}",
-                        pagination.page.saturating_add(1),
-                        result.rows.len(),
-                        total
-                    ),
-                    ResultScopeKey {
-                        page: Some(pagination.page),
-                        page_size: Some(pagination.page_size),
-                        truncated: result.truncated,
-                    },
-                )
-            }
-            None => (
-                format!(
-                    "已加载 {} 行{}",
-                    result.rows.len(),
-                    if result.truncated {
-                        " · 结果已截断"
-                    } else {
-                        ""
-                    }
-                ),
-                ResultScopeKey {
-                    truncated: result.truncated,
-                    ..ResultScopeKey::default()
-                },
-            ),
-        }
+        let mut key = ResultScopeKey {
+            truncated: result.truncated,
+            ..ResultScopeKey::default()
+        };
+        let Some(pagination) = self.pagination else {
+            return (key.describe(result.rows.len()), key);
+        };
+        key.page = Some(pagination.page);
+        key.page_size = Some(pagination.page_size);
+        let total = match pagination.total {
+            TotalRows::Counting => " / 总数统计中".to_string(),
+            TotalRows::Known(total) => format!(" / 共 {total} 行"),
+            TotalRows::Unavailable => " / 总数未知".to_string(),
+        };
+        (format!("{}{total}", key.describe(result.rows.len())), key)
     }
 }

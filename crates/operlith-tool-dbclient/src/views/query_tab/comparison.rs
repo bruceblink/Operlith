@@ -2,8 +2,8 @@
 
 use std::sync::Arc;
 
-use gpui_kit::component::{WindowExt as _, notification::Notification};
-use gpui_kit::{AppContext as _, Context, ParentElement as _, Styled as _, Window};
+use gpui_kit::component::notification::Notification;
+use gpui_kit::{AppContext as _, Context, Window};
 use operlith_domain::entities::{
     ConnectionConfig, DriverKind, MAX_CONNECTION_IDENTIFIER_BYTES, Query, QueryResult,
 };
@@ -34,7 +34,6 @@ struct CrossCompareRequest {
 struct CrossComparePage {
     page: usize,
     page_size: usize,
-    scope_key: ResultScopeKey,
     base_sql: String,
 }
 
@@ -141,7 +140,7 @@ impl QueryTab {
         if is_write_statement(&source_sql) {
             return Err("当前结果来自写操作，不能在其他连接上重放".into());
         }
-        let page = self.cross_compare_page(result, source.scope_key);
+        let page = self.cross_compare_page(result);
         Ok(CrossCompareRequest {
             source_result_revision: result.result_revision(),
             source_schema: result.source_schema(),
@@ -156,7 +155,6 @@ impl QueryTab {
     fn cross_compare_page(
         &self,
         result: &crate::views::result_panel::ResultPanel,
-        source_scope_key: ResultScopeKey,
     ) -> Option<CrossComparePage> {
         let pager = self.pager.as_ref()?;
         let pagination = result.pagination()?;
@@ -164,11 +162,6 @@ impl QueryTab {
             CrossComparePage {
                 page: pagination.page,
                 page_size: pagination.page_size,
-                scope_key: ResultScopeKey {
-                    page: Some(pagination.page),
-                    page_size: Some(pagination.page_size),
-                    truncated: source_scope_key.truncated,
-                },
                 base_sql: pager.base_sql.clone(),
             }
         })
@@ -265,14 +258,7 @@ impl QueryTab {
                     this.cross_compare_running = false;
                     match target_snapshot {
                         Ok(target_snapshot) => {
-                            this.open_cross_connection_result_dialog(
-                                source_connection,
-                                target_connection,
-                                source_snapshot,
-                                target_snapshot,
-                                window,
-                                cx,
-                            );
+                            ResultDiffDialog::open(source_snapshot, target_snapshot, window, cx);
                         }
                         Err(error) => {
                             this.pending_notification = Some(
@@ -287,66 +273,16 @@ impl QueryTab {
         })
         .detach();
     }
-
-    fn open_cross_connection_result_dialog(
-        &mut self,
-        source_connection: ConnectionConfig,
-        target_connection: ConnectionConfig,
-        source: ResultSnapshot,
-        target: ResultSnapshot,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let panel = cx.new(|cx| ResultDiffDialog::new(source, target, cx));
-        window.open_dialog(cx, move |dialog, window, _| {
-            let panel_for_content = panel.clone();
-            dialog
-                .title(format!(
-                    "查询结果差异 · {} → {}",
-                    source_connection.name, target_connection.name
-                ))
-                .width(operlith_ui::responsive_dialog_width(window, 1_120.0))
-                .max_h(operlith_ui::responsive_dialog_max_height(window))
-                .margin_top(operlith_ui::responsive_dialog_top(window))
-                .content(move |content, _, _| content.child(panel_for_content.clone()))
-        });
-    }
 }
 
 fn cross_compare_scope(
     result: &QueryResult,
     page: Option<&CrossComparePage>,
 ) -> (String, ResultScopeKey) {
-    if let Some(page) = page {
-        let mut scope_key = page.scope_key;
-        scope_key.truncated = result.truncated;
-        return (
-            format!(
-                "第 {} 页 · 已加载 {} 行{}",
-                page.page.saturating_add(1),
-                result.rows.len(),
-                if result.truncated {
-                    " · 结果已截断"
-                } else {
-                    ""
-                }
-            ),
-            scope_key,
-        );
-    }
-    (
-        format!(
-            "已加载 {} 行{}",
-            result.rows.len(),
-            if result.truncated {
-                " · 结果已截断"
-            } else {
-                ""
-            }
-        ),
-        ResultScopeKey {
-            truncated: result.truncated,
-            ..ResultScopeKey::default()
-        },
-    )
+    let key = ResultScopeKey {
+        page: page.map(|page| page.page),
+        page_size: page.map(|page| page.page_size),
+        truncated: result.truncated,
+    };
+    (key.describe(result.rows.len()), key)
 }

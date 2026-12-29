@@ -7,7 +7,7 @@ use std::{
     sync::Arc,
 };
 
-use operlith_domain::entities::{ConnectionConfig, ConnectionId, QueryResult};
+use operlith_domain::entities::{ConnectionConfig, ConnectionId, DriverKind, QueryResult};
 
 /// 单次结果比较最多处理当前已加载的这些行，避免比较动作阻塞界面线程。
 pub(crate) const MAX_COMPARE_ROWS: usize = 10_000;
@@ -17,6 +17,9 @@ pub(crate) const MAX_CELL_DIFFS: usize = 2_000;
 const MAX_ROW_FIELDS: usize = 32;
 const MAX_VALUE_PREVIEW_CHARS: usize = 120;
 const MAX_ROW_PREVIEW_CHARS: usize = 4_096;
+pub(super) const SNAPSHOT_ORDER_NOTE: &str =
+    "比较已加载的查询快照，行号沿用查询返回顺序。本地排序与筛选仅用于结果网格。";
+pub(super) const UNKEYED_NOTE: &str = "缺少两侧共有的稳定键，分别展示快照行。";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct ResultContext {
@@ -33,6 +36,36 @@ pub(crate) struct ResultScopeKey {
     pub(crate) truncated: bool,
 }
 
+impl ResultScopeKey {
+    pub(super) fn row_number(self, index: usize) -> usize {
+        self.page
+            .unwrap_or(0)
+            .saturating_mul(self.page_size.unwrap_or(0))
+            .saturating_add(index)
+            .saturating_add(1)
+    }
+
+    pub(super) fn describe(self, rows: usize) -> String {
+        let mut scope = String::new();
+        if let Some(page) = self.page {
+            let _ = write!(scope, "第 {} 页 · ", page.saturating_add(1));
+        }
+        let _ = write!(scope, "已加载 {rows} 行");
+        if rows > 0 && self.page.is_some() {
+            let _ = write!(
+                scope,
+                "（第 {}–{} 行）",
+                self.row_number(0),
+                self.row_number(rows - 1)
+            );
+        }
+        if self.truncated {
+            scope.push_str(" · 结果已截断");
+        }
+        scope
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct ResultSnapshot {
     pub(crate) result: Arc<QueryResult>,
@@ -41,13 +74,15 @@ pub(crate) struct ResultSnapshot {
     pub(crate) context: ResultContext,
     pub(crate) scope_key: ResultScopeKey,
     pub(crate) identity_columns: Option<Vec<String>>,
+    pub(super) role: &'static str,
+    pub(super) driver: DriverKind,
 }
 
 impl ResultSnapshot {
     #[allow(clippy::too_many_arguments)]
     pub(crate) fn from_query(
         result: Arc<QueryResult>,
-        role: &str,
+        role: &'static str,
         connection: Option<&ConnectionConfig>,
         source_sql: Option<&str>,
         scope: String,
@@ -65,7 +100,7 @@ impl ResultSnapshot {
             .unwrap_or_else(|| "未连接".to_string());
         Self {
             result,
-            label: format!("{role} · {connection_label} · SQL · {query_label}"),
+            label: format!("{connection_label} · SQL · {query_label}"),
             scope,
             context: ResultContext {
                 connection_id: connection.map(|connection| connection.id.clone()),
@@ -75,6 +110,8 @@ impl ResultSnapshot {
             },
             scope_key,
             identity_columns,
+            role,
+            driver: connection.map_or(DriverKind::Mysql, |connection| connection.driver),
         }
     }
 }
@@ -133,7 +170,7 @@ impl RowMatchMode {
     pub(crate) fn label(self) -> &'static str {
         match self {
             Self::Identity => "按主键或唯一键匹配",
-            Self::Unkeyed => "无稳定键，按整行展示",
+            Self::Unkeyed => "无稳定键，分开展示快照",
             Self::Unavailable => "无法匹配行",
         }
     }
@@ -181,6 +218,30 @@ impl ResultDiff {
             || self.unkeyed_source_rows > 0
             || self.unkeyed_target_rows > 0
             || self.omitted_cell_diffs > 0
+    }
+
+    pub(super) fn status(&self) -> &'static str {
+        if self.row_mode != RowMatchMode::Identity {
+            "行差异未判定"
+        } else if self.has_changes() {
+            "发现差异"
+        } else {
+            "已比较范围内一致"
+        }
+    }
+
+    pub(super) fn row_summary(&self) -> String {
+        match self.row_mode {
+            RowMatchMode::Identity => format!(
+                "行 变更 {} · 基准侧未匹配 {} · 当前侧未匹配 {} · 未变化 {}",
+                self.rows_changed, self.rows_removed, self.rows_added, self.rows_unchanged,
+            ),
+            RowMatchMode::Unkeyed => format!(
+                "基准侧 {} 行 · 当前侧 {} 行",
+                self.source_rows, self.target_rows,
+            ),
+            RowMatchMode::Unavailable => "无共有列".into(),
+        }
     }
 }
 
@@ -232,20 +293,18 @@ pub(crate) fn format_result_diff(
 ) -> String {
     let mut output = String::new();
     let _ = writeln!(output, "查询结果差异");
-    let _ = writeln!(output, "基准：{}", source.label);
-    let _ = writeln!(output, "基准范围：{}", source.scope);
-    let _ = writeln!(output, "当前：{}", target.label);
-    let _ = writeln!(output, "当前范围：{}", target.scope);
+    let _ = writeln!(output, "{}：{}", source.role, source.label);
+    let _ = writeln!(output, "{}范围：{}", source.role, source.scope);
+    let _ = writeln!(output, "{}：{}", target.role, target.label);
+    let _ = writeln!(output, "{}范围：{}", target.role, target.scope);
+    let _ = writeln!(output, "{SNAPSHOT_ORDER_NOTE}");
     let _ = writeln!(
         output,
-        "字段：修改 {}，新增 {}，删除 {}；行：变更 {}，新增 {}，删除 {}，未变化 {}；单元格：变化 {}",
+        "字段：修改 {}，新增 {}，删除 {}\n{}\n单元格：变化 {}",
         diff.columns_changed,
         diff.columns_added,
         diff.columns_removed,
-        diff.rows_changed,
-        diff.rows_added,
-        diff.rows_removed,
-        diff.rows_unchanged,
+        diff.row_summary(),
         diff.cell_diffs
             .len()
             .saturating_add(diff.omitted_cell_diffs),
@@ -265,16 +324,14 @@ pub(crate) fn format_result_diff(
         );
     }
     if diff.row_mode == RowMatchMode::Unkeyed {
-        let _ = writeln!(
-            output,
-            "提示：未找到两侧都存在的稳定键；按整行新增/删除展示，未自动匹配行"
-        );
+        let _ = writeln!(output, "提示：{UNKEYED_NOTE}");
     } else if diff.row_mode == RowMatchMode::Unavailable {
         let _ = writeln!(output, "提示：两次结果没有共有列，因此未比较行内容");
     }
     if diff.comparison_limited() {
-        if diff.source_rows_compared < diff.source_rows
-            || diff.target_rows_compared < diff.target_rows
+        if diff.row_mode != RowMatchMode::Unavailable
+            && (diff.source_rows_compared < diff.source_rows
+                || diff.target_rows_compared < diff.target_rows)
         {
             let _ = writeln!(
                 output,
@@ -282,7 +339,9 @@ pub(crate) fn format_result_diff(
                 MAX_COMPARE_ROWS
             );
         }
-        if diff.unkeyed_source_rows > 0 || diff.unkeyed_target_rows > 0 {
+        if diff.row_mode == RowMatchMode::Identity
+            && (diff.unkeyed_source_rows > 0 || diff.unkeyed_target_rows > 0)
+        {
             let _ = writeln!(
                 output,
                 "提示：{} 个基准行、{} 个当前行缺少可用键值，按未匹配行处理",
@@ -306,16 +365,24 @@ pub(crate) fn format_result_diff(
     );
     append_lines(
         &mut output,
-        "行变化",
+        if diff.row_mode == RowMatchMode::Unkeyed {
+            "快照行预览"
+        } else {
+            "行变化"
+        },
         &diff.row_lines,
         diff.omitted_row_lines,
     );
     if !diff.cell_diffs.is_empty() || diff.omitted_cell_diffs > 0 {
-        append_cell_diffs(&mut output, &diff.cell_diffs, diff.omitted_cell_diffs);
+        append_cell_diffs(
+            &mut output,
+            source,
+            target,
+            &diff.cell_diffs,
+            diff.omitted_cell_diffs,
+        );
     }
-    if !diff.has_changes() {
-        let _ = writeln!(output, "\n结果一致（在上述已加载范围内）");
-    }
+    let _ = writeln!(output, "\n{}", diff.status());
     output
 }
 
@@ -333,15 +400,23 @@ fn append_lines(output: &mut String, title: &str, lines: &[ResultDiffLine], omit
     }
 }
 
-fn append_cell_diffs(output: &mut String, diffs: &[ResultCellDiff], omitted_diffs: usize) {
-    let _ = writeln!(output, "\n单元格变化");
+fn append_cell_diffs(
+    output: &mut String,
+    source: &ResultSnapshot,
+    target: &ResultSnapshot,
+    diffs: &[ResultCellDiff],
+    omitted_diffs: usize,
+) {
+    let _ = writeln!(output, "\n单元格变化（预览）");
     for diff in diffs {
         let _ = writeln!(
             output,
-            "基准[第 {} 行，第 {} 列] -> 当前[第 {} 行，第 {} 列]；列：{}；旧值：{}；新值：{}",
-            diff.source_row + 1,
+            "{}[第 {} 行，第 {} 列] -> {}[第 {} 行，第 {} 列]；列：{}；旧值：{}；新值：{}",
+            source.role,
+            source.scope_key.row_number(diff.source_row),
             diff.source_column + 1,
-            diff.target_row + 1,
+            target.role,
+            target.scope_key.row_number(diff.target_row),
             diff.target_column + 1,
             diff.column_name,
             diff.source_value,
@@ -363,236 +438,4 @@ fn hash_text(text: &str) -> u64 {
 }
 
 #[cfg(test)]
-mod tests {
-    use std::sync::Arc;
-
-    use operlith_domain::entities::{Row, Value};
-
-    use super::*;
-
-    fn snapshot(
-        columns: &[&str],
-        types: &[&str],
-        rows: Vec<Vec<Value>>,
-        identity: Option<&[&str]>,
-    ) -> ResultSnapshot {
-        ResultSnapshot {
-            result: Arc::new(QueryResult {
-                columns: columns.iter().map(|column| (*column).into()).collect(),
-                column_types: types.iter().map(|data_type| (*data_type).into()).collect(),
-                rows: rows.into_iter().map(|values| Row { values }).collect(),
-                affected_rows: 0,
-                elapsed_ms: 0,
-                warnings: Vec::new(),
-                truncated: false,
-            }),
-            label: "SELECT test".into(),
-            scope: "已加载 2 行".into(),
-            context: ResultContext::default(),
-            scope_key: ResultScopeKey::default(),
-            identity_columns: identity
-                .map(|columns| columns.iter().map(|column| (*column).into()).collect()),
-        }
-    }
-
-    #[test]
-    fn keyed_comparison_reports_changed_added_and_removed_rows() {
-        let source = snapshot(
-            &["id", "name"],
-            &["BIGINT", "TEXT"],
-            vec![
-                vec![Value::Int(1), Value::Text("old".into())],
-                vec![Value::Int(2), Value::Text("gone".into())],
-            ],
-            Some(&["id"]),
-        );
-        let target = snapshot(
-            &["id", "name"],
-            &["BIGINT", "TEXT"],
-            vec![
-                vec![Value::Int(1), Value::Text("new".into())],
-                vec![Value::Int(3), Value::Text("added".into())],
-            ],
-            Some(&["id"]),
-        );
-
-        let diff = build_result_diff(&source, &target);
-
-        assert_eq!(diff.row_mode, RowMatchMode::Identity);
-        assert_eq!(diff.rows_changed, 1);
-        assert_eq!(diff.rows_removed, 1);
-        assert_eq!(diff.rows_added, 1);
-        assert_eq!(diff.rows_unchanged, 0);
-        assert_eq!(diff.cell_diffs.len(), 1);
-        let cell = &diff.cell_diffs[0];
-        assert_eq!(cell.source_row, 0);
-        assert_eq!(cell.target_row, 0);
-        assert_eq!(cell.source_column, 1);
-        assert_eq!(cell.target_column, 1);
-        assert_eq!(cell.column_name, "name");
-        assert_eq!(cell.source_value, "old");
-        assert_eq!(cell.target_value, "new");
-        assert!(diff.row_lines.iter().any(|line| line.text.contains("old")));
-        assert!(
-            diff.row_lines
-                .iter()
-                .any(|line| line.text.contains("added"))
-        );
-        let copied = format_result_diff(&source, &target, &diff);
-        assert!(copied.contains("基准[第 1 行，第 2 列] -> 当前[第 1 行，第 2 列]"));
-        assert!(copied.contains("旧值：old；新值：new"));
-    }
-
-    #[test]
-    fn column_comparison_reports_type_addition_and_removal() {
-        let source = snapshot(
-            &["id", "name"],
-            &["INT", "TEXT"],
-            vec![vec![Value::Int(1), Value::Text("same".into())]],
-            None,
-        );
-        let target = snapshot(
-            &["id", "email"],
-            &["BIGINT", "TEXT"],
-            vec![vec![Value::Int(1), Value::Text("same".into())]],
-            None,
-        );
-
-        let diff = build_result_diff(&source, &target);
-
-        assert_eq!(diff.columns_changed, 1);
-        assert_eq!(diff.columns_removed, 1);
-        assert_eq!(diff.columns_added, 1);
-        assert!(
-            diff.column_lines
-                .iter()
-                .any(|line| line.text.contains("name"))
-        );
-        assert!(
-            diff.column_lines
-                .iter()
-                .any(|line| line.text.contains("email"))
-        );
-    }
-
-    #[test]
-    fn unkeyed_comparison_does_not_guess_row_matches() {
-        let source = snapshot(
-            &["value"],
-            &["TEXT"],
-            vec![
-                vec![Value::Text("same".into())],
-                vec![Value::Text("same".into())],
-            ],
-            None,
-        );
-        let target = snapshot(
-            &["value"],
-            &["TEXT"],
-            vec![
-                vec![Value::Text("same".into())],
-                vec![Value::Text("new".into())],
-            ],
-            None,
-        );
-
-        let diff = build_result_diff(&source, &target);
-
-        assert_eq!(diff.row_mode, RowMatchMode::Unkeyed);
-        assert_eq!(diff.rows_unchanged, 0);
-        assert_eq!(diff.rows_removed, 2);
-        assert_eq!(diff.rows_added, 2);
-        assert_eq!(diff.rows_changed, 0);
-        assert_eq!(diff.unkeyed_source_rows, 2);
-        assert_eq!(diff.unkeyed_target_rows, 2);
-        assert!(diff.cell_diffs.is_empty());
-        assert_eq!(diff.omitted_cell_diffs, 0);
-        let copied = format_result_diff(&source, &target, &diff);
-        assert!(copied.contains("按整行新增/删除展示，未自动匹配行"));
-    }
-
-    #[test]
-    fn no_common_columns_skips_row_comparison() {
-        let source = snapshot(&["id"], &["INT"], vec![vec![Value::Int(1)]], Some(&["id"]));
-        let target = snapshot(
-            &["code"],
-            &["TEXT"],
-            vec![vec![Value::Text("1".into())]],
-            Some(&["code"]),
-        );
-
-        let diff = build_result_diff(&source, &target);
-
-        assert_eq!(diff.row_mode, RowMatchMode::Unavailable);
-        assert_eq!(diff.source_rows_compared, 0);
-        assert_eq!(diff.target_rows_compared, 0);
-        assert!(diff.row_lines.is_empty());
-        assert!(diff.cell_diffs.is_empty());
-    }
-
-    #[test]
-    fn comparison_is_bounded_to_loaded_rows() {
-        let rows = (0..=MAX_COMPARE_ROWS)
-            .map(|index| vec![Value::Int(index as i64)])
-            .collect();
-        let source = snapshot(&["id"], &["INT"], rows, None);
-        let target = snapshot(&["id"], &["INT"], Vec::new(), None);
-
-        let diff = build_result_diff(&source, &target);
-
-        assert_eq!(diff.source_rows, MAX_COMPARE_ROWS + 1);
-        assert_eq!(diff.source_rows_compared, MAX_COMPARE_ROWS);
-        assert!(diff.comparison_limited());
-    }
-
-    #[test]
-    fn cell_comparison_is_bounded_to_changed_cells() {
-        let mut columns = vec!["id".to_string()];
-        columns.extend((1..=(MAX_CELL_DIFFS + 1)).map(|index| format!("column_{index}")));
-        let column_names: Vec<&str> = columns.iter().map(String::as_str).collect();
-        let types: Vec<String> = columns
-            .iter()
-            .enumerate()
-            .map(|(index, _)| if index == 0 { "BIGINT" } else { "TEXT" }.into())
-            .collect();
-        let type_names: Vec<&str> = types.iter().map(String::as_str).collect();
-        let source_values: Vec<Value> = (0..columns.len())
-            .map(|index| {
-                if index == 0 {
-                    Value::Int(1)
-                } else {
-                    Value::Text("old".into())
-                }
-            })
-            .collect();
-        let target_values: Vec<Value> = (0..columns.len())
-            .map(|index| {
-                if index == 0 {
-                    Value::Int(1)
-                } else {
-                    Value::Text("new".into())
-                }
-            })
-            .collect();
-        let source = snapshot(
-            &column_names,
-            &type_names,
-            vec![source_values],
-            Some(&["id"]),
-        );
-        let target = snapshot(
-            &column_names,
-            &type_names,
-            vec![target_values],
-            Some(&["id"]),
-        );
-
-        let diff = build_result_diff(&source, &target);
-
-        assert_eq!(diff.cell_diffs.len(), MAX_CELL_DIFFS);
-        assert_eq!(diff.omitted_cell_diffs, 1);
-        assert!(diff.comparison_limited());
-        let copied = format_result_diff(&source, &target, &diff);
-        assert!(copied.contains("单元格变化超过 2000 处，已省略 1 处"));
-    }
-}
+mod tests;

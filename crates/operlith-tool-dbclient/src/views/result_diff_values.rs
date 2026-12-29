@@ -7,7 +7,7 @@ use operlith_domain::entities::{QueryResult, Row, Value};
 
 use super::{
     ColumnPair, MAX_ROW_FIELDS, MAX_ROW_LINES, MAX_ROW_PREVIEW_CHARS, MAX_VALUE_PREVIEW_CHARS,
-    ResultDiffCategory, ResultDiffKind, ResultDiffLine, RowKey,
+    ResultDiffCategory, ResultDiffKind, ResultDiffLine, ResultSnapshot, RowKey,
 };
 
 pub(super) fn identity_key(
@@ -166,9 +166,22 @@ pub(super) fn format_column(result: &QueryResult, index: usize) -> String {
     format!("#{} {} : {}", index + 1, name, data_type)
 }
 
-pub(super) fn format_row(result: &QueryResult, index: usize) -> String {
+pub(super) fn format_cell_preview(value: Option<&Value>) -> String {
+    match value {
+        None => "<缺失>".into(),
+        Some(Value::Text(value)) if value.is_empty() => "\"\"".into(),
+        Some(value) => crate::views::inline_text_preview(
+            &value.display_preview(MAX_VALUE_PREVIEW_CHARS),
+            MAX_VALUE_PREVIEW_CHARS,
+        ),
+    }
+}
+
+pub(super) fn format_row(snapshot: &ResultSnapshot, index: usize) -> String {
+    let result = &snapshot.result;
+    let number = snapshot.scope_key.row_number(index);
     let Some(row) = result.rows.get(index) else {
-        return format!("第 {} 行 | <行已不存在>", index + 1);
+        return format!("第 {number} 行 | <行已不存在>");
     };
     let field_count = result.columns.len().min(MAX_ROW_FIELDS);
     let mut fields = Vec::with_capacity(field_count + 1);
@@ -178,18 +191,14 @@ pub(super) fn format_row(result: &QueryResult, index: usize) -> String {
             .get(column_index)
             .map(|name| crate::views::inline_text_preview(name, 64))
             .unwrap_or_else(|| format!("列 {}", column_index + 1));
-        let value = row
-            .values
-            .get(column_index)
-            .map(|value| value.display_preview(MAX_VALUE_PREVIEW_CHARS))
-            .unwrap_or_else(|| "<缺失>".to_string());
+        let value = format_cell_preview(row.values.get(column_index));
         fields.push(format!("{name}={value}"));
     }
     if result.columns.len() > field_count {
         fields.push(format!("…其余 {} 列", result.columns.len() - field_count));
     }
     crate::views::inline_text_preview(
-        &format!("第 {} 行 | {}", index + 1, fields.join(" · ")),
+        &format!("第 {number} 行 | {}", fields.join(" · ")),
         MAX_ROW_PREVIEW_CHARS,
     )
 }
@@ -197,8 +206,8 @@ pub(super) fn format_row(result: &QueryResult, index: usize) -> String {
 pub(super) fn push_row_pair(
     lines: &mut Vec<ResultDiffLine>,
     omitted_lines: &mut usize,
-    source: &QueryResult,
-    target: &QueryResult,
+    source: &ResultSnapshot,
+    target: &ResultSnapshot,
     source_index: usize,
     target_index: usize,
 ) {

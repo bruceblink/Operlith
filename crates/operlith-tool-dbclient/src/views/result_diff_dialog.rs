@@ -1,24 +1,26 @@
 //! 查询结果差异对话框：使用 Git 风格的行标记展示已加载范围内的变化。
 
 use gpui_kit::component::{
-    ActiveTheme, Disableable as _, IconName, Selectable as _, Sizable as _, Theme,
+    ActiveTheme, Disableable as _, IconName, Selectable as _, Sizable as _, Theme, WindowExt as _,
     button::Button,
     button::ButtonVariants as _,
+    dialog::DialogEntrance,
     h_flex,
     scroll::{Scrollbar, ScrollbarMode},
     spinner::Spinner,
     v_flex,
 };
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, IntoElement, ParentElement, Pixels, Render, ScrollHandle,
+    AnyElement, App, ClickEvent, Context, IntoElement, ParentElement, Pixels, Render, ScrollHandle,
     Styled, Window, div, prelude::*, px,
 };
 
 use super::result_diff::{
     MAX_CELL_DIFFS, ResultCellDiff, ResultDiff, ResultDiffKind, ResultDiffLine, ResultSnapshot,
-    RowMatchMode, build_result_diff, format_result_diff,
+    RowMatchMode, SNAPSHOT_ORDER_NOTE, UNKEYED_NOTE, build_result_diff, format_result_diff,
 };
 
+mod cells;
 mod filter;
 use filter::ResultDiffFilter;
 
@@ -38,11 +40,35 @@ pub(crate) struct ResultDiffDialog {
 }
 
 impl ResultDiffDialog {
-    pub(crate) fn new(
+    pub(crate) fn open(
         source: ResultSnapshot,
         target: ResultSnapshot,
-        cx: &mut Context<Self>,
-    ) -> Self {
+        window: &mut Window,
+        cx: &mut App,
+    ) {
+        let panel = cx.new(|cx| Self::new(source, target, cx));
+        window.open_dialog(cx, move |dialog, window, cx| {
+            let palette = operlith_ui::pulse_ui::pulse_palette(cx);
+            let panel = panel.clone();
+            dialog
+                .title(operlith_ui::closable_dialog_title(
+                    "result-diff-close",
+                    "查询结果差异",
+                    |_, _| {},
+                ))
+                .close_button(false)
+                .width(operlith_ui::responsive_dialog_width(window, 1120.0))
+                .max_h(operlith_ui::responsive_dialog_max_height(window))
+                .centered()
+                .entrance(DialogEntrance::Fade)
+                .bg(palette.surface)
+                .border_color(palette.border)
+                .rounded(px(12.0))
+                .content(move |content, _, _| content.child(panel.clone()))
+        });
+    }
+
+    fn new(source: ResultSnapshot, target: ResultSnapshot, cx: &mut Context<Self>) -> Self {
         let mut this = Self {
             source,
             target,
@@ -186,121 +212,34 @@ impl ResultDiffDialog {
         body.into_any_element()
     }
 
-    fn render_cell_diff(&self, diff: &ResultCellDiff, theme: &Theme) -> impl IntoElement {
-        h_flex()
-            .w(px(DIFF_VIEW_WIDTH))
-            .items_start()
-            .gap(px(8.0))
-            .px(px(6.0))
-            .py(px(4.0))
-            .rounded_sm()
-            .bg(theme.warning.opacity(0.08))
-            .text_xs()
-            .whitespace_nowrap()
-            .child(
-                v_flex()
-                    .flex_none()
-                    .w(px(250.0))
-                    .gap(px(2.0))
-                    .child(div().text_color(theme.muted_foreground).child(format!(
-                        "基准：第 {} 行，第 {} 列",
-                        diff.source_row + 1,
-                        diff.source_column + 1
-                    )))
-                    .child(div().text_color(theme.muted_foreground).child(format!(
-                        "当前：第 {} 行，第 {} 列",
-                        diff.target_row + 1,
-                        diff.target_column + 1
-                    ))),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .w(px(180.0))
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .child(diff.column_name.clone()),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .text_color(theme.danger)
-                    .child(format!("旧值：{}", diff.source_value)),
-            )
-            .child(
-                div()
-                    .flex_none()
-                    .text_color(theme.success)
-                    .child(format!("新值：{}", diff.target_value)),
-            )
-    }
-
-    fn render_cell_section(
-        &self,
-        diffs: &[ResultCellDiff],
-        omitted_diffs: usize,
-        theme: &Theme,
-    ) -> AnyElement {
-        let total = diffs.len().saturating_add(omitted_diffs);
-        let mut body = v_flex()
-            .w(px(DIFF_VIEW_WIDTH))
-            .gap(px(2.0))
-            .p(px(8.0))
-            .border_1()
-            .border_color(theme.border)
-            .rounded(px(6.0))
-            .child(
-                div()
-                    .text_sm()
-                    .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                    .child(format!("单元格变化（{total} 处）")),
-            );
-        for diff in diffs {
-            body = body.child(self.render_cell_diff(diff, theme));
-        }
-        if omitted_diffs > 0 {
-            body = body.child(
-                div()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(format!(
-                        "… 还有 {omitted_diffs} 个单元格变化未显示（上限 {MAX_CELL_DIFFS}）"
-                    )),
-            );
-        }
-        body.into_any_element()
-    }
-
     fn render_summary(&self, diff: &ResultDiff, theme: &Theme) -> AnyElement {
-        let status_color = if diff.has_changes() {
+        let status_color = if diff.row_mode != RowMatchMode::Identity || diff.has_changes() {
             theme.warning
         } else {
             theme.success
-        };
-        let status = if diff.has_changes() {
-            "发现差异"
-        } else {
-            "结果一致"
         };
         h_flex()
             .w_full()
             .flex_none()
             .items_center()
+            .flex_wrap()
             .gap(px(14.0))
             .text_xs()
             .child(
                 div()
                     .font_weight(gpui_kit::FontWeight::SEMIBOLD)
                     .text_color(status_color)
-                    .child(status),
+                    .child(diff.status()),
             )
             .child(div().text_color(theme.muted_foreground).child(format!(
                 "字段 修改 {} · 新增 {} · 删除 {}",
                 diff.columns_changed, diff.columns_added, diff.columns_removed
             )))
-            .child(div().text_color(theme.muted_foreground).child(format!(
-                "行 变更 {} · 新增 {} · 删除 {} · 未变化 {}",
-                diff.rows_changed, diff.rows_added, diff.rows_removed, diff.rows_unchanged
-            )))
+            .child(
+                div()
+                    .text_color(theme.muted_foreground)
+                    .child(diff.row_summary()),
+            )
             .child(div().text_color(theme.muted_foreground).child(format!(
                 "单元格 变化 {}",
                 diff.cell_diffs
@@ -324,19 +263,22 @@ impl ResultDiffDialog {
             notes.push("两次结果的分页或截断范围不同，不能据此判断完整结果集差异".to_string());
         }
         if diff.row_mode == RowMatchMode::Unkeyed {
-            notes.push("未找到两侧都存在的稳定键；按整行新增/删除展示，未自动匹配行".to_string());
+            notes.push(UNKEYED_NOTE.to_string());
         } else if diff.row_mode == RowMatchMode::Unavailable {
             notes.push("两次结果没有共有列，因此未比较行内容".to_string());
         }
-        if diff.source_rows_compared < diff.source_rows
-            || diff.target_rows_compared < diff.target_rows
+        if diff.row_mode != RowMatchMode::Unavailable
+            && (diff.source_rows_compared < diff.source_rows
+                || diff.target_rows_compared < diff.target_rows)
         {
             notes.push(format!(
                 "每侧最多比较 {} 行，超出部分未参与差异计算",
                 super::result_diff::MAX_COMPARE_ROWS
             ));
         }
-        if diff.unkeyed_source_rows > 0 || diff.unkeyed_target_rows > 0 {
+        if diff.row_mode == RowMatchMode::Identity
+            && (diff.unkeyed_source_rows > 0 || diff.unkeyed_target_rows > 0)
+        {
             notes.push(format!(
                 "{} 个基准行、{} 个当前行缺少可用键值，按未匹配行处理",
                 diff.unkeyed_source_rows, diff.unkeyed_target_rows
@@ -444,14 +386,9 @@ impl Render for ResultDiffDialog {
             .child(self.filter_button(ResultDiffFilter::Added, cx))
             .child(self.filter_button(ResultDiffFilter::Removed, cx));
         let theme = cx.theme();
-        let view_height = (operlith_ui::responsive_dialog_max_height(window) - px(112.0))
+        let view_height = (operlith_ui::responsive_dialog_max_height(window) - px(156.0))
             .max(px(80.0))
             .min(px(DIFF_VIEW_HEIGHT));
-        let copy_text = self
-            .diff
-            .as_ref()
-            .map(|diff| format_result_diff(&self.source, &self.target, diff))
-            .unwrap_or_default();
         let has_diff = self.diff.is_some();
         let toolbar = operlith_ui::responsive_toolbar()
             .flex_none()
@@ -462,17 +399,11 @@ impl Render for ResultDiffDialog {
                     .gap(px(2.0))
                     .child(
                         div()
-                            .text_sm()
-                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                            .child("结果差异"),
-                    )
-                    .child(
-                        div()
                             .text_xs()
                             .text_color(theme.muted_foreground)
                             .child(format!(
-                                "基准：{} · {}",
-                                self.source.label, self.source.scope
+                                "{}：{} · {}",
+                                self.source.role, self.source.label, self.source.scope
                             )),
                     )
                     .child(
@@ -480,8 +411,8 @@ impl Render for ResultDiffDialog {
                             .text_xs()
                             .text_color(theme.muted_foreground)
                             .child(format!(
-                                "当前：{} · {}",
-                                self.target.label, self.target.scope
+                                "{}：{} · {}",
+                                self.target.role, self.target.label, self.target.scope
                             )),
                     ),
             )
@@ -490,11 +421,14 @@ impl Render for ResultDiffDialog {
                     .ghost()
                     .small()
                     .icon(IconName::Copy)
-                    .tooltip("复制差异")
+                    .label("复制报告")
                     .disabled(self.loading || !has_diff)
-                    .on_click(move |_: &ClickEvent, window, app| {
-                        operlith_ui::copy_text_with_notification(copy_text.clone(), window, app);
-                    }),
+                    .on_click(cx.listener(|this, _: &ClickEvent, window, app| {
+                        if let Some(diff) = &this.diff {
+                            let report = format_result_diff(&this.source, &this.target, diff);
+                            operlith_ui::copy_text_with_notification(report, window, app);
+                        }
+                    })),
             )
             .child(
                 operlith_ui::clickable_button("result-diff-refresh")
@@ -544,7 +478,11 @@ impl Render for ResultDiffDialog {
                     theme,
                 ))
                 .child(self.render_section(
-                    "行变化",
+                    if diff.row_mode == RowMatchMode::Unkeyed {
+                        "快照行预览"
+                    } else {
+                        "行变化"
+                    },
                     &diff.row_lines,
                     diff.omitted_row_lines,
                     theme,
@@ -557,6 +495,7 @@ impl Render for ResultDiffDialog {
                     &diff.cell_diffs,
                     diff.omitted_cell_diffs,
                     theme,
+                    cx,
                 ));
             }
             self.render_scrollable(content, theme, view_height)
@@ -571,7 +510,18 @@ impl Render for ResultDiffDialog {
                 .into_any_element()
         };
 
-        v_flex().w_full().gap(px(8.0)).child(toolbar).child(body)
+        v_flex()
+            .w_full()
+            .min_w_0()
+            .gap(px(8.0))
+            .child(toolbar)
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(theme.muted_foreground)
+                    .child(SNAPSHOT_ORDER_NOTE),
+            )
+            .child(body)
     }
 }
 

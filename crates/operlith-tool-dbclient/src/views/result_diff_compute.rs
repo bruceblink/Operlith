@@ -8,8 +8,8 @@ use super::values::{
 };
 use super::{
     ColumnPair, ColumnStats, MAX_CELL_DIFFS, MAX_COLUMN_LINES, MAX_COMPARE_ROWS, MAX_ROW_LINES,
-    MAX_VALUE_PREVIEW_CHARS, ResultCellDiff, ResultDiff, ResultDiffCategory, ResultDiffKind,
-    ResultDiffLine, ResultSnapshot, RowComparison, RowKey, RowMatchMode,
+    ResultCellDiff, ResultDiff, ResultDiffCategory, ResultDiffKind, ResultDiffLine, ResultSnapshot,
+    RowComparison, RowKey, RowMatchMode,
 };
 
 /// 比较两次查询结果；只读取快照中的已加载行，不重新访问数据库。
@@ -34,12 +34,7 @@ pub(crate) fn build_result_diff(source: &ResultSnapshot, target: &ResultSnapshot
         }
     } else {
         let identity_columns = matching_identity_columns(source, target);
-        compare_rows(
-            &source.result,
-            &target.result,
-            &common_columns,
-            identity_columns.as_deref(),
-        )
+        compare_rows(source, target, &common_columns, identity_columns.as_deref())
     };
 
     ResultDiff {
@@ -195,13 +190,13 @@ fn unique_column_index(result: &QueryResult, name: &str) -> Option<usize> {
 }
 
 fn compare_rows(
-    source: &QueryResult,
-    target: &QueryResult,
+    source: &ResultSnapshot,
+    target: &ResultSnapshot,
     common_columns: &[ColumnPair],
     identity_columns: Option<&[ColumnPair]>,
 ) -> RowComparison {
-    let source_count = source.rows.len().min(MAX_COMPARE_ROWS);
-    let target_count = target.rows.len().min(MAX_COMPARE_ROWS);
+    let source_count = source.result.rows.len().min(MAX_COMPARE_ROWS);
+    let target_count = target.result.rows.len().min(MAX_COMPARE_ROWS);
     match identity_columns {
         Some(identity_columns) if !identity_columns.is_empty() => compare_keyed_rows(
             source,
@@ -216,8 +211,8 @@ fn compare_rows(
 }
 
 fn compare_keyed_rows(
-    source: &QueryResult,
-    target: &QueryResult,
+    source: &ResultSnapshot,
+    target: &ResultSnapshot,
     common_columns: &[ColumnPair],
     identity_columns: &[ColumnPair],
     source_count: usize,
@@ -227,7 +222,7 @@ fn compare_keyed_rows(
     let mut source_keys = Vec::with_capacity(source_count);
     let mut unkeyed_source = 0;
     for index in 0..source_count {
-        let key = identity_key(source.rows.get(index), identity_columns, true);
+        let key = identity_key(source.result.rows.get(index), identity_columns, true);
         if let Some(key) = &key {
             source_buckets.entry(key.clone()).or_default().push(index);
         } else {
@@ -240,7 +235,11 @@ fn compare_keyed_rows(
     let mut target_matched = vec![false; target_count];
     let mut unkeyed_target = 0;
     for (target_index, target_matched) in target_matched.iter_mut().enumerate().take(target_count) {
-        let key = identity_key(target.rows.get(target_index), identity_columns, false);
+        let key = identity_key(
+            target.result.rows.get(target_index),
+            identity_columns,
+            false,
+        );
         let Some(key) = key else {
             unkeyed_target += 1;
             continue;
@@ -252,8 +251,8 @@ fn compare_keyed_rows(
             target_for_source[*source_index].is_none()
                 && source_keys[*source_index].is_some()
                 && identity_values_equal(
-                    source.rows.get(*source_index),
-                    target.rows.get(target_index),
+                    source.result.rows.get(*source_index),
+                    target.result.rows.get(target_index),
                     identity_columns,
                 )
         });
@@ -282,8 +281,8 @@ fn compare_keyed_rows(
                 let changed_cells = append_cell_diffs(
                     &mut cell_diffs,
                     &mut omitted_cell_diffs,
-                    source,
-                    target,
+                    &source.result,
+                    &target.result,
                     source_index,
                     target_index,
                     common_columns,
@@ -346,46 +345,38 @@ fn compare_keyed_rows(
     }
 }
 
-/// Shows every loaded row as added or removed when no reliable key exists.
-/// A content or position match would suggest a record identity that the database did not provide.
+/// 没有可用标识列时，交替保留两侧的行预览，不推断匹配或增删。
 fn compare_unkeyed_rows(
-    source: &QueryResult,
-    target: &QueryResult,
+    source: &ResultSnapshot,
+    target: &ResultSnapshot,
     source_count: usize,
     target_count: usize,
 ) -> RowComparison {
     let mut lines = Vec::new();
-    let mut omitted_lines = 0;
-    for index in 0..source_count {
-        push_line(
-            &mut lines,
-            MAX_ROW_LINES,
-            &mut omitted_lines,
-            ResultDiffKind::Removed,
-            ResultDiffCategory::Removed,
-            format_row(source, index),
-        );
-    }
-    for index in 0..target_count {
-        push_line(
-            &mut lines,
-            MAX_ROW_LINES,
-            &mut omitted_lines,
-            ResultDiffKind::Added,
-            ResultDiffCategory::Added,
-            format_row(target, index),
-        );
+    for index in 0..source_count.max(target_count) {
+        for (snapshot, count) in [(source, source_count), (target, target_count)] {
+            if index < count && lines.len() < MAX_ROW_LINES {
+                lines.push(ResultDiffLine {
+                    kind: ResultDiffKind::Context,
+                    category: ResultDiffCategory::Context,
+                    text: format!("{} · {}", snapshot.role, format_row(snapshot, index)),
+                });
+            }
+        }
+        if lines.len() == MAX_ROW_LINES {
+            break;
+        }
     }
 
     RowComparison {
+        omitted_lines: (source_count + target_count).saturating_sub(lines.len()),
         lines,
-        omitted_lines,
         cell_diffs: Vec::new(),
         omitted_cell_diffs: 0,
         source_rows_compared: source_count,
         target_rows_compared: target_count,
-        added: target_count,
-        removed: source_count,
+        added: 0,
+        removed: 0,
         changed: 0,
         unchanged: 0,
         unkeyed_source: source_count,
@@ -434,16 +425,10 @@ fn append_cell_diffs(
             source_column: column.source,
             target_column: column.target,
             column_name,
-            source_value: format_cell_value(source_value),
-            target_value: format_cell_value(target_value),
+            source_value: super::values::format_cell_preview(source_value),
+            target_value: super::values::format_cell_preview(target_value),
         };
         diffs.push(cell_diff);
     }
     changed_cells
-}
-
-fn format_cell_value(value: Option<&operlith_domain::entities::Value>) -> String {
-    value
-        .map(|value| value.display_preview(MAX_VALUE_PREVIEW_CHARS))
-        .unwrap_or_else(|| "<缺失>".into())
 }

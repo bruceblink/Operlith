@@ -11,12 +11,11 @@ use gpui_kit::component::{
     v_flex,
 };
 use gpui_kit::{
-    AnyElement, ClickEvent, Context, IntoElement, ParentElement, Render, ScrollHandle,
+    AnyElement, App, ClickEvent, Context, IntoElement, ParentElement, Render, ScrollHandle,
     SharedString, Styled, Window, div, prelude::*, px,
 };
 use operlith_domain::entities::{DriverKind, QueryResult, Value};
 
-use super::result_panel::ResultPanel;
 use super::result_value::{CellCopyFormat, cell_size_summary, cell_status, format_cell_value};
 
 const VALUE_VIEW_WIDTH: f32 = 960.0;
@@ -161,12 +160,7 @@ impl ResultValueDialog {
             .into_any_element()
     }
 
-    pub(super) fn open(
-        self,
-        row_label: String,
-        window: &mut Window,
-        cx: &mut Context<ResultPanel>,
-    ) {
+    pub(super) fn open(self, row_label: String, window: &mut Window, cx: &mut App) {
         let column = super::inline_text_preview(&self.result.columns[self.column_index], 80);
         let title = format!("查看 {row_label} · {column}");
         let viewer = cx.new(|_| self);
