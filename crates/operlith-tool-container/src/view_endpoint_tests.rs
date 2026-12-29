@@ -1,6 +1,8 @@
 use operlith_domain::entities::{ContainerEndpointId, DockerConnectionInfo, DockerContainerLogs};
 
 use super::ContainerView;
+use super::LoadResult;
+use operlith_domain::error::{ContainerError, ContainerErrorCategory, DomainError};
 use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
@@ -95,4 +97,186 @@ fn registry_configuration_observer_keeps_current_request_for_an_unchanged_endpoi
     assert!(view.apply_registry_configuration(endpoint, true));
     assert_eq!(view.request_id, 18);
     assert!(!view.registry_loading);
+}
+
+#[test]
+fn transport_failure_clears_current_connection_but_preserves_successful_page() {
+    let mut view = ContainerView::without_service();
+    view.connection = Some(DockerConnectionInfo {
+        endpoint_id: view.profile.id.clone(),
+        api_version: None,
+        server_version: Some("29.10.1".into()),
+        server_name: None,
+        operating_system: None,
+        architecture: None,
+        read_only: true,
+    });
+    let page = operlith_domain::entities::ContainerPage {
+        items: Vec::new(),
+        page: 1,
+        page_size: 100,
+        total: 0,
+        has_more: false,
+    };
+    view.apply_load_result(LoadResult::Containers(Ok(page)));
+    view.apply_load_result(LoadResult::Containers(Err(DomainError::Container(
+        ContainerError::new(ContainerErrorCategory::Network, "读取容器", "连接失败"),
+    ))));
+    assert!(view.connection.is_none(), "断联后不能继续显示已连接");
+    assert!(view.containers.is_some(), "保留同一查询的成功快照");
+    assert!(view.error.is_some());
+}
+
+#[test]
+fn permission_failure_removes_the_affected_page() {
+    let mut view = ContainerView::without_service();
+    view.apply_load_result(LoadResult::Containers(Ok(
+        operlith_domain::entities::ContainerPage {
+            items: Vec::new(),
+            page: 1,
+            page_size: 100,
+            total: 0,
+            has_more: false,
+        },
+    )));
+    view.apply_load_result(LoadResult::Containers(Err(DomainError::Container(
+        ContainerError::new(
+            ContainerErrorCategory::PermissionDenied,
+            "读取容器",
+            "权限不足",
+        ),
+    ))));
+    assert!(view.containers.is_none(), "失去权限后清除对应快照");
+    assert!(view.error.is_some());
+}
+
+#[test]
+fn snapshot_failure_and_recovery_distinguish_empty_from_unavailable() {
+    let mut view = ContainerView::without_service();
+    assert_eq!(view.resource_empty_label("暂无容器"), "尚未读取资源");
+    view.apply_load_result(LoadResult::Containers(Err(DomainError::QueryFailed(
+        "查询失败".into(),
+    ))));
+    assert_eq!(
+        view.resource_empty_label("暂无容器"),
+        "资源读取失败，请重试"
+    );
+
+    let page = operlith_domain::entities::ContainerPage {
+        items: Vec::new(),
+        page: 1,
+        page_size: 100,
+        total: 0,
+        has_more: false,
+    };
+    view.apply_load_result(LoadResult::Containers(Ok(page.clone())));
+    assert_eq!(view.resource_empty_label("暂无容器"), "暂无容器");
+    view.resource_search = "web".into();
+    assert_eq!(view.resource_empty_label("暂无容器"), "暂无容器");
+    view.snapshot_key = Some(super::ResourceSnapshotKey {
+        profile: view.profile.clone(),
+        section: super::ContainerSection::Containers,
+        query: view.resource_query(),
+    });
+    assert_eq!(view.resource_empty_label("暂无容器"), "没有匹配的资源");
+    view.apply_load_result(LoadResult::Containers(Err(DomainError::QueryFailed(
+        "查询失败".into(),
+    ))));
+    assert_eq!(
+        view.resource_empty_label("暂无容器"),
+        "上次快照为空，等待重新读取"
+    );
+    view.resource_search.clear();
+    view.snapshot_key = Some(super::ResourceSnapshotKey {
+        profile: view.profile.clone(),
+        section: super::ContainerSection::Containers,
+        query: view.resource_query(),
+    });
+    view.apply_load_result(LoadResult::Containers(Ok(page)));
+    assert!(!view.snapshot_stale);
+    assert_eq!(view.resource_empty_label("暂无容器"), "暂无容器");
+}
+
+#[test]
+fn identity_failure_clears_engine_data_but_keeps_registry_data() {
+    let mut view = ContainerView::without_service();
+    view.apply_load_result(LoadResult::Containers(Ok(
+        operlith_domain::entities::ContainerPage {
+            items: Vec::new(),
+            page: 1,
+            page_size: 100,
+            total: 0,
+            has_more: false,
+        },
+    )));
+    view.registry_repositories = Some(Vec::new());
+    view.engine_read_failed(
+        &DomainError::Container(ContainerError::new(
+            ContainerErrorCategory::Authentication,
+            "读取容器",
+            "身份验证失败",
+        )),
+        super::read_state::ReadScope::Detail,
+    );
+    assert!(view.connection.is_none());
+    assert!(view.containers.is_none());
+    assert!(view.snapshot_at.is_none());
+    assert!(view.registry_repositories.is_some());
+}
+
+#[test]
+fn local_permission_failure_does_not_disconnect_engine() {
+    let mut view = ContainerView::without_service();
+    view.engine_read_succeeded();
+    view.engine_read_failed(
+        &DomainError::Container(ContainerError::new(
+            ContainerErrorCategory::PermissionDenied,
+            "读取指标",
+            "权限不足",
+        )),
+        super::read_state::ReadScope::Stats,
+    );
+    assert!(view.connection.is_some());
+    assert!(view.connection_issue.is_none());
+}
+
+#[test]
+fn first_timeout_and_protocol_error_do_not_claim_an_empty_snapshot() {
+    for category in [
+        ContainerErrorCategory::Timeout,
+        ContainerErrorCategory::Protocol,
+    ] {
+        let mut view = ContainerView::without_service();
+        view.apply_load_result(LoadResult::Containers(Err(DomainError::Container(
+            ContainerError::new(category, "读取容器", "读取失败"),
+        ))));
+        assert!(!view.snapshot_stale);
+        assert_eq!(
+            view.resource_empty_label("暂无容器"),
+            "资源读取失败，请重试"
+        );
+    }
+}
+
+#[test]
+fn log_identity_failure_clears_content_but_keeps_the_retry_target() {
+    let mut view = ContainerView::without_service();
+    view.selected_log_container = Some("container-id".into());
+    view.logs = Some(DockerContainerLogs {
+        container_id: "container-id".into(),
+        lines: Vec::new(),
+        bytes: 0,
+        dropped_lines: 0,
+        truncated: false,
+    });
+    view.engine_read_failed(
+        &DomainError::Container(ContainerError::new(
+            ContainerErrorCategory::Authentication,
+            "读取日志",
+            "身份验证失败",
+        )),
+        super::read_state::ReadScope::Logs,
+    );
+    assert!(view.logs.is_none());
+    assert_eq!(view.selected_log_container.as_deref(), Some("container-id"));
 }

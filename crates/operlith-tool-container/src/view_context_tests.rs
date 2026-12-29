@@ -212,3 +212,198 @@ fn kubernetes_pending_view_hides_docker_connection_controls_and_errors(cx: &mut 
     assert!(h.visual.debug_bounds("container-error").is_none());
     assert!(h.visual.debug_bounds("container-wsl-guidance").is_none());
 }
+
+#[gpui_kit::test]
+fn refreshing_same_query_keeps_successful_page_until_completion(cx: &mut TestAppContext) {
+    let h = setup(cx);
+    click(h.visual, "container-resource-containers");
+    let release = h.driver.delay(Operation::List, true);
+    click(h.visual, "container-refresh");
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.loading);
+        assert!(view.containers.is_some(), "刷新期间保留同一查询的成功快照");
+    });
+    release.try_send(()).expect("释放刷新请求");
+    h.visual.run_until_parked();
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(!view.loading);
+        assert!(view.containers.is_some());
+        assert!(view.error.is_some());
+    });
+}
+
+#[gpui_kit::test]
+fn changed_filter_does_not_show_the_previous_snapshot(cx: &mut TestAppContext) {
+    let h = setup(cx);
+    click(h.visual, "container-resource-containers");
+    let release = h.driver.delay(Operation::List, true);
+    h.view.update(h.visual, |view, cx| {
+        view.resource_search_input = None;
+        view.resource_search = "different".into();
+        view.refresh(cx);
+    });
+    h.visual.run_until_parked();
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.containers.is_none());
+        assert!(view.snapshot_at.is_none());
+        assert!(view.loading);
+    });
+    release.try_send(()).expect("释放筛选请求");
+    h.visual.run_until_parked();
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.containers.is_none());
+        assert_eq!(
+            view.resource_empty_label("暂无容器"),
+            "资源读取失败，请重试"
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn stale_snapshot_cannot_open_details_and_refresh_removes_missing_selection(
+    cx: &mut TestAppContext,
+) {
+    use operlith_domain::error::{ContainerError, ContainerErrorCategory, DomainError};
+    let h = setup(cx);
+    click(h.visual, "container-resource-containers");
+    h.view.update(h.visual, |view, cx| {
+        view.selected_detail = Some(SelectedDetail::Container(detail("context-container")));
+        view.apply_load_result(LoadResult::Containers(Err(DomainError::Container(
+            ContainerError::new(ContainerErrorCategory::Network, "读取容器", "连接失败"),
+        ))));
+        let error = view.error.clone();
+        view.load_detail("context-container".into(), cx);
+        assert_eq!(view.error, error);
+        assert!(view.snapshot_stale);
+        assert!(view.connection.is_none());
+        view.apply_load_result(LoadResult::Containers(Ok(
+            operlith_domain::entities::ContainerPage {
+                items: Vec::new(),
+                page: 1,
+                page_size: 100,
+                total: 0,
+                has_more: false,
+            },
+        )));
+        assert!(view.selected_detail.is_none());
+        assert!(view.container_stats.is_none());
+        assert!(!view.snapshot_stale);
+    });
+}
+
+#[gpui_kit::test]
+fn logs_refresh_retries_the_selected_container(cx: &mut TestAppContext) {
+    let h = setup(cx);
+    click(h.visual, "container-resource-containers");
+    h.view.update(h.visual, |view, cx| {
+        view.load_detail("context-container".into(), cx)
+    });
+    h.visual.run_until_parked();
+    click(h.visual, "container-open-logs");
+    let release = h.driver.delay(Operation::Logs, true);
+    click(h.visual, "container-refresh");
+    release.try_send(()).expect("释放日志请求");
+    h.visual.run_until_parked();
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.error.is_some());
+        assert!(view.selected_log_container.is_some());
+    });
+    click(h.visual, "container-refresh");
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.error.is_none());
+        assert!(view.logs.is_some());
+    });
+}
+
+fn verify_log_access_failure(
+    cx: &mut TestAppContext,
+    category: operlith_domain::error::ContainerErrorCategory,
+) {
+    use operlith_domain::error::{ContainerError, DomainError};
+    let mut h = setup(cx);
+    click(h.visual, "container-resource-containers");
+    h.view.update(h.visual, |view, cx| {
+        view.load_detail("context-container".into(), cx)
+    });
+    h.visual.run_until_parked();
+    click(h.visual, "container-open-logs");
+    let release = h.driver.delay(Operation::Logs, false);
+    click(h.visual, "container-refresh");
+    let old_request = h.generation();
+    h.view.update(h.visual, |view, _| {
+        assert!(view.can_export_logs(old_request, "context-container"));
+        view.logs_search = "private filter".into();
+        view.resource_search = "private resource filter".into();
+        view.engine_read_failed(
+            &DomainError::Container(ContainerError::new(category, "读取日志", "访问被拒绝")),
+            super::read_state::ReadScope::Logs,
+        );
+        assert!(view.logs.is_none());
+        assert!(!view.can_export_logs(old_request, "context-container"));
+        assert!(view.logs_search.is_empty());
+        assert!(view.logs_search_input.is_none());
+        if category == operlith_domain::error::ContainerErrorCategory::Authentication {
+            assert!(view.resource_search.is_empty());
+            assert!(view.resource_search_input.is_none());
+        }
+        assert_eq!(
+            view.selected_log_container.as_deref(),
+            Some("context-container")
+        );
+    });
+    h.release_and_wait(release, old_request);
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.logs.is_none(), "迟到的日志不能恢复已撤销的数据");
+        assert!(view.error.is_some());
+    });
+    click(h.visual, "container-refresh");
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.logs.is_some());
+        assert!(view.logs_search_input.is_some());
+        assert!(view.error.is_none());
+    });
+}
+
+#[gpui_kit::test]
+fn log_identity_failure_rejects_late_results_and_can_retry(cx: &mut TestAppContext) {
+    verify_log_access_failure(
+        cx,
+        operlith_domain::error::ContainerErrorCategory::Authentication,
+    );
+}
+
+#[gpui_kit::test]
+fn log_permission_failure_rejects_late_results_and_can_retry(cx: &mut TestAppContext) {
+    verify_log_access_failure(
+        cx,
+        operlith_domain::error::ContainerErrorCategory::PermissionDenied,
+    );
+}
+
+#[gpui_kit::test]
+fn changing_endpoint_then_switching_section_restores_search_inputs(cx: &mut TestAppContext) {
+    let h = setup(cx);
+    h.view.update(h.visual, |view, cx| {
+        view.docker_endpoint_input = None;
+        view.resource_search = "private filter".into();
+        view.logs_search = "private log filter".into();
+        assert!(view.apply_docker_endpoint_change("unix:///tmp/other-engine.sock".into()));
+        view.select_section(ContainerSection::Containers, cx);
+    });
+    h.visual.run_until_parked();
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.resource_search_input.is_some());
+        assert!(view.logs_search_input.is_some());
+        assert!(view.resource_search.is_empty());
+        assert!(view.logs_search.is_empty());
+    });
+}

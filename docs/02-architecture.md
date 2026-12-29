@@ -175,6 +175,8 @@ GPUI 视图提供账号搜索、加密会话恢复、必填 Bucket 挂载、地�
 Docker 引擎（Docker Engine）负责容器、镜像、网络和数据卷；镜像仓库（Registry v2）负责仓库、标签和镜像清单。二者使用不同的服务与连接配置。
 容器界面通过 `ContainerService` 调用 `DockerDriver`，并通过 `ContainerRegistryService` 调用 `RegistryHttpDriver`。Docker 引擎执行镜像拉取和推送；Registry 适配器负责有界只读查询。
 
+容器工作台的会话、请求归属、日志和 Compose 演进方案见[容器工作台设计](11-container-workbench-design.md)。交互规则见[容器交互规格](12-container-interactions.md)。设计阶段与实际进度见[主线计划](01-development-plan.md)。
+
 ```mermaid
 flowchart TB
     User[用户] --> ToolUI[容器管理界面]

@@ -1,0 +1,29 @@
+持续日志与帧验证摘要
+项目 operlith-c0-stream-5372d56d
+Docker Engine 29.10.1，local 日志驱动，API v1.57。
+两轮分别新建专属合成容器。探针使用锁定的 DockerDriver。
+
+两轮探针均观察到
+顺序行=20000 背压重试=2 长行完整=false 长行字节=16403 替换数=3
+存在标记=true 不匹配=true 本地取消=true
+历史 tail=1 与预期一致=false
+历史 tail=4 行数=4 截断=false
+历史行=3 字节=16386 替换数=1 存在标记=false
+历史行=4 字节=17 替换数=2 存在标记=true
+持续背压尝试=5 取消成功=true UI 未验证
+exit=1
+
+两轮帧对照
+tail 1 frame_lengths [14] replacements_if_decoded_separately [2]
+has_exact_long_line False prefix_cut True newlines 1
+tail 4 frame_lengths [10, 10, 16384, 14] replacements_if_decoded_separately [0, 0, 1, 2]
+has_exact_long_line True prefix_cut False newlines 3
+cross_frame_character True combined_line_bytes_excluding_newline 16397
+CLI lines 20001 sequence_matches True last_bytes 16397 last_matches True
+逐帧解码产生替换字符。tail=1 的末段缺少前缀。
+结果仅适用于本次引擎、日志驱动和合成负载。
+
+两轮清理后分别核对
+container=0
+network=0
+volume=0

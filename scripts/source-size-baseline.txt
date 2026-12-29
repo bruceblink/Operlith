@@ -6,7 +6,6 @@ crates/operlith-infra-container-docker/src/lib.rs
 crates/operlith-infra-mqtt/src/local_server.rs
 crates/operlith-infra-mqtt/src/native/mqtt_data_plane.rs
 crates/operlith-infra-mqtt/src/tests.rs
-crates/operlith-tool-container/src/view.rs
 crates/operlith-tool-mqtt/src/mqtt_view/local_server_view.rs
 crates/operlith-tool-mqtt/src/mqtt_view/message_operations_view.rs
 crates/operlith-tool-mqtt/src/mqtt_view/profile_state.rs

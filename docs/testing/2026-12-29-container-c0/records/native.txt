@@ -1,0 +1,24 @@
+原生窗口和网络观察摘要
+macOS 27.2.1 ARM64，正式 Debug，独立临时应用包，本机临时签名。
+使用 OPERLITH_UI_TEST_DATA_DIR 隔离。窗口 1440x922，含标题栏，浅色。
+通过 macOS 辅助功能接口点击，筛选使用 setValue。
+未验证物理键鼠、输入法、VoiceOver 或系统剪贴板和导出。
+
+真实 Docker Engine 29.10.1，专用项目 operlith-c0-5372d56d。
+只读适配器仅提供本次 api 的容器列表、详情、历史日志和单次指标。
+/info 为合成数据，镜像、网络和卷的独立列表为空。
+列表响应 topLevelNetworks=false，nestedNetworkNames 含一个网络。
+inspect 的 NetworkSettings.Networks 也包含该网络。
+网络名 operlith-c0-5372d56d_default
+列表显示网络「—」，详情显示「网络：1 个」。
+
+适配器日志
+stdout 启动完成：测试 API
+stdout 请求成功：样本 001
+stdout 请求成功：样本 002
+stderr 测试警告：模拟错误输出
+stderr 恢复完成：测试 API
+
+筛选「样本」显示 2/5 行。返回列表后未恢复详情。
+停止测试适配器并刷新，绿色已连接、红色无法连接和暂无容器同时出现。
+重新启动适配器并手动刷新后，容器行恢复。

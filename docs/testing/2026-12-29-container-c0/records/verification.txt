@@ -1,0 +1,49 @@
+C0 证据摘要
+源码：5372d56d8f552ba408733d845183303e6cdfbc54
+环境：macOS 27.2.1 ARM64，Rust 1.100.1，Python 3.13.18
+Docker Engine：29.10.1，Compose：5.8.1
+Cargo.lock SHA-256：f72c6a067755808d30a9904a5f012f460442f6a73711c7cebfa34b606479b3c0
+以下为经过整理的关键输出。没有保留全量编译日志。
+
+cargo fmt-check
+exit=0
+
+cargo test --locked -p operlith-domain -p operlith-app --lib container -- --test-threads=1
+2 组，22 passed，0 failed，0 ignored，exit=0
+
+cargo test --locked -p operlith-infra-container-docker -p operlith-infra-container-registry -- --test-threads=1
+6 组，25 passed，0 failed，5 ignored，exit=0
+
+cargo test --locked -p operlith-tool-container -- --test-threads=1
+2 组，52 passed，0 failed，0 ignored，exit=0
+
+cargo build --locked -p operlith-bin --bin operlith
+Finished dev profile，exit=0
+warning: __eh_frame section too large (max 16MB) to encode dwarf unwind offsets in compact unwind table
+warning: block v0.1.6 contains code that will be rejected by a future version of Rust
+
+cargo clippy-all
+Finished dev profile，exit=0
+warning: block v0.1.6 contains code that will be rejected by a future version of Rust
+
+cargo test-all
+118 组，3252 passed，0 failed，45 ignored，exit=0
+以上定向测试与全工作区测试有重叠。
+
+基线比较：352e4835..5372d56d
+范围：原清单的 Operlith 路径核对和容器专项相关路径。
+下列 5 个变化不代表两个提交之间的全部仓库差异。
+5 files changed，413 insertions，78 deletions
+docs/01-development-plan.md
+crates/operlith-tool-container/src/detail_layout_tests.rs
+crates/operlith-tool-container/src/scroll_tests.rs
+crates/operlith-tool-container/src/view_context_tests.rs
+crates/operlith-tool-container/src/view.rs
+原清单中 46 个 Operlith 路径已核对，41 个未变，5 个变化。
+可用 git diff --stat 352e4835 5372d56d 和 git ls-tree 核对对应提交。
+
+原始来源清单和实验源码的 SHA-256
+source-manifest.json 77408b3c18f384d891b627ad8c40ade86baf11154e1b488dbbb2888d16d2ad69
+experiment.py 736660c61b7b6d4e3ecbed3ddb090d42ee19e8217a20819c0d9deac7bf347728
+test-run.txt d7e9fd441a2a44a3f23b32dd3c1afd37661ce50d69f7caefc0101c32a0420fec
+可在本目录的 ../original 下执行 shasum -a 256 核对这三个文件。

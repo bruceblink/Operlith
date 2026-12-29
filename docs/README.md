@@ -14,11 +14,15 @@
 | [Kafka 工作台说明](07-kafka-workbench.md) | 工作台、传输、指标与测试 |
 | [本地能力安全规范](09-local-capability-security.md) | 资源授权、进程管理、回收与安全验收 |
 | [数据库工作台产品设计与开发路线](10-database-workbench-product-design.md) | SQLly 对照、工作流、功能取舍、界面设计及分阶段建议 |
+| [容器工作台设计](11-container-workbench-design.md) | 容器架构、风险、阶段计划和验收条件 |
+| [容器交互规格](12-container-interactions.md) | 布局、状态、操作和交互验收 |
 
 ## 测试记录
 
 [UI 集成测试报告](testing/2026-10-06-ui-integration-test-report.md)保留测试与数据恢复记录。
 
 [Linux cgroup v2 进程回收研究](testing/2026-12-19-cgroup-tree-lab/RESEARCH.md)和[复跑说明](testing/2026-12-19-cgroup-tree-lab/README.md)记录独立实验及其限制。测试记录只适用于对应版本和环境。
+
+[容器 C0 证据记录](testing/2026-12-29-container-c0/03-evidence.md)包含源码审计、验证摘要、原生截图和复现实验。后续开发进度见主线计划。
 
 [版本变更记录](../CHANGELOG.md)记录已交付版本的用户可见变化。

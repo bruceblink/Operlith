@@ -1,0 +1,17 @@
+Python 3.12.16
+Linux 6.18.64 x86_64
+test_cancel_blocked_producer (__main__.ModelTests.test_cancel_blocked_producer) ... ok
+test_compose_origin_policy (__main__.ModelTests.test_compose_origin_policy) ... ok
+test_epoch_drops_old_results (__main__.ModelTests.test_epoch_drops_old_results) ... ok
+test_event_reconcile (__main__.ModelTests.test_event_reconcile) ... ok
+test_queue_backpressure_order (__main__.ModelTests.test_queue_backpressure_order) ... ok
+test_unknown_operation_outcome (__main__.ModelTests.test_unknown_operation_outcome) ... ok
+test_utf8_frame_boundary_model (__main__.ModelTests.test_utf8_frame_boundary_model) ... ok
+test_window_limits (__main__.ModelTests.test_window_limits) ... ok
+
+----------------------------------------------------------------------
+Ran 8 tests in 0.535s
+
+OK
+queue: delivered=20000 peak=128
+window: bytes=2097141 lines=2023 evicted=37977

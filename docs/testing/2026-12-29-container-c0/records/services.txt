@@ -1,0 +1,20 @@
+专用服务验证摘要
+项目 operlith-c0-5372d56d
+API 使用 alpine:3.20，Registry 使用 registry:2，随机回环端口。
+两轮 Registry 分别使用 127.0.0.1:55866 和 127.0.0.1:56748。
+第二轮 Registry 数据使用 tmpfs。
+
+cargo test --locked -p operlith-infra-container-registry --lib -- --ignored --test-threads=1
+reads_local_registry_v2_without_writes ... ok
+reads_manifest_digest_from_local_registry ... ok
+2 passed，0 failed，exit=0，两个端口分别执行。
+repository=operlith/c0 reference=stable
+manifest SHA-256=04cf8945d0bd9a89e00efa933914dc40ccbb4370ce1e55b9297d98baaa91a3cf
+Registry v2 返回 200，标签列表含 stable。
+
+两轮结束后核对专属项目
+container=0
+network=0
+volume=0
+历史事件记录只有 Registry 的 stop、die、destroy 三条。
+该记录不能证明 Operlith 已订阅事件。

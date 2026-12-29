@@ -1,0 +1,27 @@
+name: operlith-c0-5372d56d
+services:
+  api:
+    image: alpine:3.20
+    pull_policy: never
+    restart: unless-stopped
+    command:
+      - /bin/sh
+      - -c
+      - |
+        printf '%s\n' '启动完成：测试 API' '请求成功：样本 001' '请求成功：样本 002'
+        printf '%s\n' '测试警告：模拟错误输出' '恢复完成：测试 API' >&2
+        touch /tmp/operlith-ready
+        exec sleep 86400
+    healthcheck:
+      test: ["CMD-SHELL", "test -f /tmp/operlith-ready"]
+      interval: 5s
+      timeout: 2s
+      retries: 3
+  registry:
+    image: registry:2
+    pull_policy: never
+    restart: unless-stopped
+    tmpfs:
+      - /var/lib/registry
+    ports:
+      - "127.0.0.1::5000"

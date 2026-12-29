@@ -1,0 +1,19 @@
+name: operlith-c0-stream-5372d56d
+services:
+  stream:
+    image: alpine:3.20
+    pull_policy: never
+    restart: unless-stopped
+    network_mode: none
+    labels:
+      operlith.c0.fixture: stream-5372d56d
+    command:
+      - /bin/sh
+      - -c
+      - |
+        touch /tmp/operlith-stream-ready
+        while [ ! -f /tmp/operlith-stream-trigger ]; do sleep 1; done
+        awk 'BEGIN { for (i = 1; i <= 20000; i++) printf "SEQ:%05d\n", i }'
+        head -c 16383 /dev/zero | tr '\000' x
+        printf '%s\n' '中|END-STREAM'
+        exec sleep 86400

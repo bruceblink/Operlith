@@ -1,0 +1,11 @@
+独立模型实验摘要
+原实验输出见 ../original/test-run.txt。重跑使用 Python 3.13.18。
+运行命令从仓库根目录执行
+python3 docs/testing/2026-12-29-container-c0/original/experiment.py
+
+Ran 8 tests in 0.181s
+OK
+queue: delivered=20000 peak=128
+window: bytes=2097141 lines=2023 evicted=37977
+覆盖取消、配置来源、旧结果、事件、背压、未知结果、UTF-8 和窗口限制。
+模型不运行 Rust 驱动或 Docker。

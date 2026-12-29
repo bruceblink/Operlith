@@ -1,0 +1,224 @@
+use super::*;
+
+impl ContainerView {
+    pub(super) fn render_detail(
+        &self,
+        theme: &gpui_kit::component::theme::Theme,
+        cx: &mut Context<Self>,
+    ) -> Option<AnyElement> {
+        let detail = match &self.selected_detail {
+            None => return None,
+            Some(SelectedDetail::Container(v)) => container_detail_text(v),
+            Some(SelectedDetail::Image(v)) => {
+                let operation_preview = self
+                    .service
+                    .as_ref()
+                    .and_then(|service| {
+                        let request = ContainerImageOperationRequest::new(
+                            ContainerImageOperationKind::Delete,
+                            v.summary.id.clone(),
+                        );
+                        service
+                            .preview_image_operation(&self.profile, &request)
+                            .ok()
+                    })
+                    .map_or_else(
+                        || "不可用".into(),
+                        |preview| {
+                            preview
+                                .blocked_reason
+                                .unwrap_or_else(|| "可执行，但仍需二次确认".into())
+                        },
+                    );
+                format!(
+                    "镜像 {}\n作者：{}\nDocker 版本：{}\n删除预览：{}",
+                    v.summary.id,
+                    v.author.as_deref().unwrap_or("未知"),
+                    v.docker_version.as_deref().unwrap_or("未知"),
+                    operation_preview
+                )
+            }
+            Some(SelectedDetail::Network(v)) => format!(
+                "网络 {}\n驱动：{}\n子网：{} 个\n关联容器：{} 个",
+                v.summary.name.as_deref().unwrap_or(&v.summary.id),
+                v.summary.driver.as_deref().unwrap_or("未知"),
+                v.summary.subnets.len(),
+                v.containers.len()
+            ),
+            Some(SelectedDetail::Volume(v)) => format!(
+                "数据卷 {}\n挂载点：{}\n引用：{}",
+                v.summary.name,
+                v.summary.mountpoint.as_deref().unwrap_or("未知"),
+                v.summary
+                    .usage_reference_count
+                    .map_or_else(|| "未知".into(), |count| count.to_string())
+            ),
+        };
+        let detail_actions = self.render_detail_actions(cx);
+        let content = self.render_detail_information(detail, theme, cx);
+        let mut panel = operlith_ui::pulse_ui::pulse_panel(cx)
+            .id("container-detail-panel")
+            .debug_selector(|| "container-detail-panel".into())
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .gap(px(8.0))
+            .child(
+                h_flex()
+                    .w_full()
+                    .flex_none()
+                    .items_center()
+                    .justify_between()
+                    .child(operlith_ui::pulse_ui::pulse_display_heading(
+                        "详情", 20.0, cx,
+                    ))
+                    .child(
+                        operlith_ui::clickable_button("container-detail-close")
+                            .debug_selector(|| "container-detail-close".into())
+                            .ghost()
+                            .small()
+                            .icon(IconName::Close)
+                            .tooltip("关闭详情，恢复完整列表")
+                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                this.close_detail(cx);
+                            })),
+                    ),
+            );
+        if let Some(detail_actions) = detail_actions {
+            panel = panel.child(detail_actions);
+        }
+        panel = panel.child(
+            v_flex()
+                .id("container-detail-scroll")
+                .debug_selector(|| "container-detail-scroll".into())
+                .w_full()
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .overflow_y_scroll()
+                .track_scroll(&self.detail_scroll)
+                .vertical_scrollbar(&self.detail_scroll)
+                .child(content),
+        );
+        Some(panel.into_any_element())
+    }
+    fn render_detail_actions(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+        match &self.selected_detail {
+            Some(SelectedDetail::Container(value)) => {
+                let container_id_for_logs = value.summary.id.clone();
+                let container_id_for_refresh = value.summary.id.clone();
+                let container_id_for_stats = value.summary.id.clone();
+                Some(
+                    operlith_ui::responsive_toolbar()
+                        .id("container-detail-actions")
+                        .debug_selector(|| "container-detail-actions".into())
+                        .child(
+                            operlith_ui::clickable_button("container-detail-refresh")
+                                .ghost()
+                                .small()
+                                .icon(operlith_ui::icons::refresh_cw())
+                                .label("刷新状态")
+                                .debug_selector(|| "container-detail-refresh".into())
+                                .tooltip("重新读取容器状态和健康检查")
+                                .disabled(
+                                    self.service.is_none()
+                                        || self.detail_loading
+                                        || !self.can_read_snapshot_detail(),
+                                )
+                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    this.load_detail(container_id_for_refresh.clone(), cx);
+                                })),
+                        )
+                        .child(
+                            operlith_ui::clickable_button("container-detail-stats")
+                                .ghost()
+                                .small()
+                                .icon(IconName::MemoryStick)
+                                .label(if self.stats_loading {
+                                    "读取指标中..."
+                                } else {
+                                    "刷新指标"
+                                })
+                                .debug_selector(|| "container-detail-stats".into())
+                                .tooltip("读取一次容器 CPU、内存和网络指标")
+                                .disabled(
+                                    self.service.is_none()
+                                        || self.detail_loading
+                                        || self.stats_loading
+                                        || !self.can_read_snapshot_detail(),
+                                )
+                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                                    this.load_container_stats(container_id_for_stats.clone(), cx);
+                                })),
+                        )
+                        .child(
+                            operlith_ui::clickable_button("container-open-logs")
+                                .ghost()
+                                .small()
+                                .icon(operlith_ui::icons::scroll_text())
+                                .label("查看日志")
+                                .debug_selector(|| "container-open-logs".into())
+                                .disabled(
+                                    self.service.is_none()
+                                        || self.detail_loading
+                                        || !self.can_read_snapshot_detail(),
+                                )
+                                .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                                    this.open_container_logs(
+                                        container_id_for_logs.clone(),
+                                        window,
+                                        cx,
+                                    );
+                                })),
+                        )
+                        .into_any_element(),
+                )
+            }
+            _ => None,
+        }
+    }
+
+    fn render_detail_information(
+        &self,
+        detail: String,
+        theme: &gpui_kit::component::theme::Theme,
+        cx: &mut Context<Self>,
+    ) -> impl ParentElement + IntoElement + use<> {
+        let mut content = v_flex()
+            .debug_selector(|| "container-detail-information".into())
+            .w_full()
+            .min_w_0()
+            .gap(px(12.0))
+            .child(detail_info_section("基本信息", detail, cx));
+        if let Some(stats) = &self.container_stats {
+            content = content.child(
+                div()
+                    .id("container-detail-stats-panel")
+                    .debug_selector(|| "container-detail-stats-panel".into())
+                    .child(detail_info_section(
+                        "资源指标",
+                        container_stats_text(stats),
+                        cx,
+                    )),
+            );
+        }
+        if !self.container_stats_history.is_empty() {
+            content = content
+                .child(
+                    div()
+                        .id("container-detail-stats-history-panel")
+                        .debug_selector(|| "container-detail-stats-history-panel".into())
+                        .child(detail_info_section(
+                            "最近指标",
+                            container_stats_history_text(&self.container_stats_history),
+                            cx,
+                        )),
+                )
+                .child(render_container_stats_trend(
+                    &self.container_stats_history,
+                    theme,
+                ));
+        }
+        content
+    }
+}

@@ -1,0 +1,184 @@
+use super::*;
+use operlith_domain::error::{ContainerErrorCategory, DomainError};
+
+#[derive(Clone, Copy)]
+pub(super) enum ReadScope {
+    Snapshot,
+    Detail,
+    Logs,
+    Stats,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReadFailure {
+    Disconnected,
+    Unverified,
+    Identity,
+    Permission,
+    Other,
+}
+
+fn read_failure(error: &DomainError) -> ReadFailure {
+    match error {
+        DomainError::ConnectionFailed(_) => ReadFailure::Disconnected,
+        DomainError::Forbidden(_) => ReadFailure::Permission,
+        DomainError::Container(error) => match error.category {
+            ContainerErrorCategory::Network => ReadFailure::Disconnected,
+            ContainerErrorCategory::Timeout => ReadFailure::Unverified,
+            ContainerErrorCategory::Authentication | ContainerErrorCategory::Tls => {
+                ReadFailure::Identity
+            }
+            ContainerErrorCategory::PermissionDenied => ReadFailure::Permission,
+            _ => ReadFailure::Other,
+        },
+        _ => ReadFailure::Other,
+    }
+}
+
+impl ContainerView {
+    pub(super) fn engine_read_succeeded(&mut self) {
+        self.connection_issue = None;
+        if self.connection.is_none() {
+            self.connection = Some(DockerConnectionInfo {
+                endpoint_id: self.profile.id.clone(),
+                api_version: None,
+                server_version: None,
+                server_name: None,
+                operating_system: None,
+                architecture: None,
+                read_only: self.profile.read_only,
+            });
+        }
+    }
+
+    /// 保留仍可访问的快照。身份或资源权限失效时清除对应内容。
+    pub(super) fn engine_read_failed(&mut self, error: &DomainError, scope: ReadScope) {
+        match read_failure(error) {
+            ReadFailure::Disconnected => {
+                self.invalidate_requests();
+                self.connection = None;
+                self.connection_issue = Some(ConnectionIssue::Disconnected);
+                self.snapshot_stale = self.snapshot_at.is_some();
+            }
+            ReadFailure::Unverified => {
+                self.connection_issue = Some(ConnectionIssue::Unverified);
+                self.snapshot_stale |=
+                    self.snapshot_at.is_some() && matches!(scope, ReadScope::Snapshot);
+            }
+            ReadFailure::Identity => {
+                self.invalidate_requests();
+                let log_container = self.selected_log_container.take();
+                self.clear_resource_state();
+                self.clear_private_search();
+                if matches!(scope, ReadScope::Logs) {
+                    self.selected_log_container = log_container;
+                }
+                self.connection_issue = Some(ConnectionIssue::Disconnected);
+            }
+            ReadFailure::Permission => {
+                self.invalidate_requests();
+                self.clear_denied_read(scope);
+            }
+            ReadFailure::Other => {
+                self.snapshot_stale |=
+                    self.snapshot_at.is_some() && matches!(scope, ReadScope::Snapshot);
+            }
+        }
+        self.error = Some(error.user_message());
+    }
+
+    fn clear_denied_read(&mut self, scope: ReadScope) {
+        match scope {
+            ReadScope::Snapshot => self.clear_resource_data(),
+            ReadScope::Detail => {
+                self.selected_detail = None;
+                self.clear_container_stats();
+            }
+            ReadScope::Logs => {
+                self.logs = None;
+                self.pending_follow_lines.clear();
+                self.pending_follow_bytes = 0;
+                self.logs_search.clear();
+                self.logs_search_subscription = None;
+                self.logs_search_input = None;
+            }
+            ReadScope::Stats => self.clear_container_stats(),
+        }
+    }
+
+    pub(super) fn clear_private_search(&mut self) {
+        self.resource_search.clear();
+        self.resource_search_subscription = None;
+        self.resource_search_input = None;
+        self.logs_search.clear();
+        self.logs_search_subscription = None;
+        self.logs_search_input = None;
+    }
+
+    pub(super) fn resource_empty_label(&self, empty: &'static str) -> &'static str {
+        if self.loading {
+            return "正在读取资源...";
+        }
+        if self.snapshot_at.is_none() {
+            return if self.error.is_some() {
+                "资源读取失败，请重试"
+            } else {
+                "尚未读取资源"
+            };
+        }
+        if self.snapshot_stale {
+            return "上次快照为空，等待重新读取";
+        }
+        if self
+            .snapshot_key
+            .as_ref()
+            .and_then(|key| key.query.normalized_search())
+            .is_some()
+        {
+            return "没有匹配的资源";
+        }
+        empty
+    }
+
+    pub(super) fn snapshot_read_succeeded(&mut self) {
+        self.engine_read_succeeded();
+        self.snapshot_at = Some(chrono::Utc::now());
+        self.snapshot_stale = false;
+    }
+
+    pub(super) fn can_read_snapshot_detail(&self) -> bool {
+        !self.snapshot_stale && self.connection_issue.is_none()
+    }
+
+    pub(super) fn reconcile_snapshot_selection(&mut self) {
+        let Some(detail) = &self.selected_detail else {
+            return;
+        };
+        let present = match (self.section, detail) {
+            (ContainerSection::Containers, SelectedDetail::Container(detail)) => self
+                .containers
+                .as_ref()
+                .is_some_and(|page| page.items.iter().any(|item| item.id == detail.summary.id)),
+            (ContainerSection::Images, SelectedDetail::Image(detail)) => self
+                .images
+                .as_ref()
+                .is_some_and(|page| page.items.iter().any(|item| item.id == detail.summary.id)),
+            (ContainerSection::Networks, SelectedDetail::Network(detail)) => self
+                .networks
+                .as_ref()
+                .is_some_and(|page| page.items.iter().any(|item| item.id == detail.summary.id)),
+            (ContainerSection::Volumes, SelectedDetail::Volume(detail)) => {
+                self.volumes.as_ref().is_some_and(|page| {
+                    page.items
+                        .iter()
+                        .any(|item| item.name == detail.summary.name)
+                })
+            }
+            _ => false,
+        };
+        if !present {
+            self.selected_detail = None;
+            self.clear_container_stats();
+        }
+    }
+}
