@@ -1,6 +1,22 @@
 use super::*;
 
 impl TableTreePanel {
+    /// 刷新已访问或已纳入搜索的表目录，保留旧行直到每个目录更新成功。
+    pub(super) fn refresh_cached_table_lists(&mut self, cx: &mut Context<Self>) {
+        let schemas: HashSet<String> = self
+            .open_schemas
+            .iter()
+            .chain(self.expanded.keys())
+            .cloned()
+            .collect();
+        for schema in schemas {
+            self.load_tables_for(schema, cx);
+        }
+        if !self.search_query.is_empty() {
+            self.ensure_search_coverage(cx);
+        }
+    }
+
     /// 小规模库自动补齐搜索结果。
     pub(super) fn ensure_search_coverage(&mut self, cx: &mut Context<Self>) {
         const AUTO_LOAD_MAX_SCHEMAS: usize = 50;
@@ -244,7 +260,6 @@ impl TableTreePanel {
 
         let svc = self.service.clone();
         let schema_for_async = schema_name.clone();
-        let metadata_generation = self.metadata_generation;
         let cache_generation = self
             .schema_cache
             .write()
@@ -263,8 +278,8 @@ impl TableTreePanel {
                 );
             }
             let _ = this.update(cx, |this, cx| {
-                let is_current = this.metadata_generation == metadata_generation
-                    && this.connection.as_ref().map(|current| &current.id) == Some(&conn.id)
+                let is_current = this.connection.as_ref().map(|current| &current.id)
+                    == Some(&conn.id)
                     && this
                         .expanded
                         .get(&schema_for_async)
@@ -422,7 +437,6 @@ impl TableTreePanel {
         let svc = self.service.clone();
         let schema_async = schema.clone();
         let table_async = table.clone();
-        let metadata_generation = self.metadata_generation;
         cx.spawn(async move |this, cx| {
             // 表结构的四类元数据并行读取，单项失败时仍保留已经成功的结果。
             let cols_fut = svc.list_columns(&conn, &schema_async, &table_async);
@@ -480,8 +494,8 @@ impl TableTreePanel {
                 );
             }
             let _ = this.update(cx, |this, cx| {
-                let is_current = this.metadata_generation == metadata_generation
-                    && this.connection.as_ref().map(|current| &current.id) == Some(&conn.id)
+                let is_current = this.connection.as_ref().map(|current| &current.id)
+                    == Some(&conn.id)
                     && this
                         .table_columns
                         .get(&key)

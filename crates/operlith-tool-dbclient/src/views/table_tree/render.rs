@@ -218,32 +218,9 @@ impl Render for TableTreePanel {
                     ),
             );
 
-        let header_bar = operlith_ui::responsive_toolbar()
-            .debug_selector(|| "table-tree-header".into())
+        let toolbar_actions = h_flex()
             .flex_none()
-            .w_full()
-            .px(px(10.0))
-            .py(px(6.0))
-            .border_b_1()
-            .border_color(cx.theme().border)
             .gap(px(8.0))
-            .child(
-                div()
-                    .id("table-tree-search")
-                    .debug_selector(|| "table-tree-search".into())
-                    .flex_1()
-                    .min_w_0()
-                    .tooltip(|window, cx| {
-                        gpui_kit::component::tooltip::Tooltip::new("搜索 Schema 和表")
-                            .build(window, cx)
-                    })
-                    .child(
-                        operlith_ui::cleanable_input(&self.search, "table-search-clear", false, cx)
-                            .small()
-                            .text_left()
-                            .prefix(Icon::new(IconName::Search).small().text_color(muted_fg)),
-                    ),
-            )
             .child(filter_button)
             .child(
                 operlith_ui::clickable_button("toggle-system")
@@ -290,6 +267,32 @@ impl Render for TableTreePanel {
                         cx.emit(TreeEvent::ToggleSqlEditor);
                     })),
             );
+
+        let header_bar = operlith_ui::responsive_toolbar()
+            .debug_selector(|| "table-tree-header".into())
+            .flex_none()
+            .px(px(10.0))
+            .py(px(6.0))
+            .border_b_1()
+            .border_color(cx.theme().border)
+            .child(
+                div()
+                    .id("table-tree-search")
+                    .debug_selector(|| "table-tree-search".into())
+                    .flex_1()
+                    .min_w(px(104.0))
+                    .tooltip(|window, cx| {
+                        gpui_kit::component::tooltip::Tooltip::new("搜索 Schema 和表")
+                            .build(window, cx)
+                    })
+                    .child(
+                        operlith_ui::cleanable_input(&self.search, "table-search-clear", false, cx)
+                            .small()
+                            .text_left()
+                            .prefix(Icon::new(IconName::Search).small().text_color(muted_fg)),
+                    ),
+            )
+            .child(toolbar_actions);
 
         let can_retry_failed = failed_schemas > 0;
         let header_bar =

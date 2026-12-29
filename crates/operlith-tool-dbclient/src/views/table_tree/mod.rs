@@ -64,7 +64,7 @@ pub struct TableTreePanel {
     pub(super) collapsed_table_groups: HashSet<(String, bool)>,
     pub(super) full_search: Option<FullSearchProgress>,
     pub(super) full_search_generation: u64,
-    /// 防止旧连接的异步结果回写。
+    /// 标记最新的 Schema 列表请求。
     pub(super) metadata_generation: u64,
     pub(super) table_request_generation: u64,
     pub(super) column_request_generation: u64,
@@ -380,14 +380,6 @@ impl TableTreePanel {
                 this.loading_schemas = false;
                 match result {
                     Ok(schemas) => {
-                        // Re-read expanded schemas after replacing the top-level list while the
-                        // old rows remain visible until each metadata request completes.
-                        let mut schemas_to_refresh: Vec<String> = this
-                            .open_schemas
-                            .iter()
-                            .filter(|name| schemas.iter().any(|schema| &schema.name == *name))
-                            .cloned()
-                            .collect();
                         retain_schema_tree_state(
                             &schemas,
                             &mut this.expanded,
@@ -400,7 +392,6 @@ impl TableTreePanel {
                         let names: Vec<String> = schemas.iter().map(|s| s.name.clone()).collect();
                         this.schema_cache.write().all_schemas = names;
                         this.schemas = schemas;
-                        this.ensure_navigation_coverage(cx);
                         this.invalidate_tree_rows();
                         if let Some(default_name) = open_default_schema_if_needed(
                             &conn,
@@ -408,16 +399,12 @@ impl TableTreePanel {
                             &mut this.active_schema,
                             &mut this.open_schemas,
                         ) {
-                            if !schemas_to_refresh.iter().any(|name| name == &default_name) {
-                                schemas_to_refresh.push(default_name.clone());
-                            }
                             cx.emit(TreeEvent::SchemaActivated {
                                 schema: default_name,
                             });
                         }
-                        for schema in schemas_to_refresh {
-                            this.load_tables_for(schema, cx);
-                        }
+                        this.refresh_cached_table_lists(cx);
+                        this.ensure_navigation_coverage(cx);
                         this.start_pending_navigation(cx);
                     }
                     Err(e) => {

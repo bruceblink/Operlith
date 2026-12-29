@@ -289,7 +289,7 @@ fn truncating_table_refreshes_size_without_dropping_selection(cx: &mut TestAppCo
 
 /// 表树实际位于 SQL 会话的可调整侧栏中，因此额外覆盖其 180px 最小宽度。
 #[gpui_kit::test]
-fn table_tree_toolbar_wraps_inside_sidebar_widths(cx: &mut TestAppContext) {
+fn table_tree_toolbar_keeps_search_text_visible_inside_sidebar_widths(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
     let (service, redis_service, mongo_service) = build_services();
     let mut panel_entity = None;
@@ -344,7 +344,7 @@ fn table_tree_toolbar_wraps_inside_sidebar_widths(cx: &mut TestAppContext) {
         ("编辑器", "toggle-query-panel"),
     ];
 
-    for width in [180.0, 280.0, 360.0, 1024.0, 1440.0] {
+    for width in [180.0, 240.0, 280.0, 300.0, 360.0, 1024.0, 1440.0] {
         cx.simulate_resize(size(px(width), px(480.0)));
         panel.update(cx, |_, cx| cx.notify());
         cx.run_until_parked();
@@ -380,19 +380,17 @@ fn table_tree_toolbar_wraps_inside_sidebar_widths(cx: &mut TestAppContext) {
                 (*label, bounds)
             })
             .collect::<Vec<_>>();
-        if width >= 280.0 {
-            let search_text = panel.read_with(cx, |panel, app| {
-                panel
-                    .search
-                    .read(app)
-                    .text_bounds()
-                    .expect("搜索文字区域应布局")
-            });
-            assert!(
-                search_text.size.width >= px(4.0 * 16.0),
-                "搜索对象提示需要完整的文字区域：{search_text:?}"
-            );
-        }
+        let search_text = panel.read_with(cx, |panel, app| {
+            panel
+                .search
+                .read(app)
+                .text_bounds()
+                .expect("搜索文字区域应布局")
+        });
+        assert!(
+            search_text.size.width >= px(4.0 * 16.0),
+            "{width}px 侧栏应完整显示搜索对象提示：{search_text:?}"
+        );
         for (index, (left_name, left)) in bounds.iter().enumerate() {
             for (right_name, right) in bounds.iter().skip(index + 1) {
                 assert_non_overlapping(left_name, *left, right_name, *right);

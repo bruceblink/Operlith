@@ -1,4 +1,4 @@
-//! 使用真实对象树与连接服务验证 Server Objects 的加载和重试。
+//! 使用真实对象树与连接服务验证元数据加载、搜索与重试。
 
 use std::collections::VecDeque;
 use std::sync::{
@@ -21,11 +21,19 @@ enum Reply {
 }
 
 #[derive(Default)]
+struct SearchCatalog {
+    tables: HashMap<String, Vec<Table>>,
+    delayed_tables: Option<oneshot::Receiver<Result<Vec<Table>>>>,
+    delayed_columns: Option<oneshot::Receiver<Result<Vec<Column>>>>,
+}
+
+#[derive(Default)]
 struct ObjectsDriver {
     calls: AtomicUsize,
     replies: Mutex<VecDeque<Reply>>,
     recovery_fixture: bool,
     unavailable: AtomicBool,
+    catalog: Mutex<SearchCatalog>,
 }
 
 impl ObjectsDriver {
@@ -55,6 +63,19 @@ impl Driver for ObjectsDriver {
     async fn list_schemas(&self, _: &ConnectionConfig) -> Result<Vec<Schema>> {
         if self.unavailable.load(Ordering::SeqCst) {
             return Err(DomainError::ConnectionFailed("连接暂时不可用".into()));
+        }
+        let catalog = self.catalog.lock().unwrap();
+        if !catalog.tables.is_empty() {
+            let mut schemas: Vec<_> = catalog.tables.keys().cloned().collect();
+            schemas.sort_unstable();
+            return Ok(schemas
+                .into_iter()
+                .map(|name| Schema {
+                    name,
+                    charset: None,
+                    collation: None,
+                })
+                .collect());
         }
         Ok(if self.recovery_fixture {
             vec![Schema {
@@ -91,12 +112,31 @@ impl Driver for ObjectsDriver {
         }
     }
 
-    async fn list_tables(&self, _: &ConnectionConfig, _: &str) -> Result<Vec<Table>> {
-        Ok(Vec::new())
+    async fn list_tables(&self, _: &ConnectionConfig, schema: &str) -> Result<Vec<Table>> {
+        let delayed = if schema == "secondary" {
+            self.catalog.lock().unwrap().delayed_tables.take()
+        } else {
+            None
+        };
+        if let Some(delayed) = delayed {
+            return delayed.await.unwrap();
+        }
+        Ok(self
+            .catalog
+            .lock()
+            .unwrap()
+            .tables
+            .get(schema)
+            .cloned()
+            .unwrap_or_default())
     }
 
     async fn list_columns(&self, _: &ConnectionConfig, _: &str, _: &str) -> Result<Vec<Column>> {
-        Ok(Vec::new())
+        let delayed = self.catalog.lock().unwrap().delayed_columns.take();
+        match delayed {
+            Some(delayed) => delayed.await.unwrap(),
+            None => Ok(Vec::new()),
+        }
     }
 
     async fn list_indexes(&self, _: &ConnectionConfig, _: &str, _: &str) -> Result<Vec<Index>> {
@@ -164,6 +204,124 @@ fn click_row(visual: &mut VisualTestContext, selector: &'static str) {
     let row = visual.debug_bounds(selector).expect("对象树操作入口应渲染");
     visual.simulate_click(row.center(), Modifiers::default());
     visual.run_until_parked();
+}
+
+fn audit_table(schema: &str, name: &str) -> Table {
+    Table {
+        name: name.into(),
+        schema: schema.into(),
+        comment: None,
+        is_view: false,
+        size_bytes: None,
+    }
+}
+
+fn search_audit_tables(panel: &Entity<TableTreePanel>, visual: &mut VisualTestContext) {
+    panel.update_in(visual, |panel, window, cx| {
+        panel
+            .search
+            .update(cx, |input, cx| input.set_value("audit", window, cx));
+    });
+    visual.run_until_parked();
+}
+
+fn matching_table_names(panel: &TableTreePanel) -> Vec<String> {
+    use super::super::row::TreeRow;
+
+    panel
+        .tree_rows_view(&panel.search_query)
+        .rows
+        .iter()
+        .filter_map(|row| match row {
+            TreeRow::Table { key, .. } => Some(format!("{}.{}", key.0, key.1)),
+            _ => None,
+        })
+        .collect()
+}
+
+#[gpui_kit::test]
+fn refreshing_active_table_search_updates_cached_and_new_schemas(cx: &mut TestAppContext) {
+    let driver = Arc::new(ObjectsDriver::default());
+    driver.catalog.lock().unwrap().tables = HashMap::from([
+        (
+            "app_schema".into(),
+            vec![audit_table("app_schema", "events")],
+        ),
+        (
+            "secondary".into(),
+            vec![audit_table("secondary", "audit_old")],
+        ),
+    ]);
+    let (panel, visual) = open_tree(cx, driver.clone());
+    connect(&panel, visual, "refresh-search");
+    search_audit_tables(&panel, visual);
+    panel.read_with(visual, |panel, _| {
+        assert!(!panel.open_schemas.contains("secondary"));
+        assert_eq!(matching_table_names(panel), ["secondary.audit_old"]);
+    });
+
+    driver.catalog.lock().unwrap().tables.extend([
+        (
+            "secondary".into(),
+            vec![audit_table("secondary", "audit_new")],
+        ),
+        (
+            "tertiary".into(),
+            vec![audit_table("tertiary", "audit_other")],
+        ),
+    ]);
+    click_row(visual, "refresh-schemas");
+    panel.read_with(visual, |panel, _| {
+        assert_eq!(panel.search_query, "audit");
+        assert_eq!(panel.active_schema.as_deref(), Some("app_schema"));
+        assert_eq!(
+            matching_table_names(panel),
+            ["secondary.audit_new", "tertiary.audit_other"]
+        );
+    });
+}
+
+#[gpui_kit::test]
+fn failed_schema_refresh_does_not_strand_in_flight_table_or_column_reads(cx: &mut TestAppContext) {
+    let driver = Arc::new(ObjectsDriver::default());
+    let (tables_ready, tables_pending) = oneshot::channel();
+    let (columns_ready, columns_pending) = oneshot::channel();
+    *driver.catalog.lock().unwrap() = SearchCatalog {
+        tables: HashMap::from([
+            (
+                "app_schema".into(),
+                vec![audit_table("app_schema", "events")],
+            ),
+            ("secondary".into(), Vec::new()),
+        ]),
+        delayed_tables: Some(tables_pending),
+        delayed_columns: Some(columns_pending),
+    };
+    let (panel, visual) = open_tree(cx, driver.clone());
+    connect(&panel, visual, "refresh-during-load");
+    panel.update(visual, |panel, cx| {
+        panel.toggle_table_columns("app_schema".into(), "events".into(), cx);
+    });
+    search_audit_tables(&panel, visual);
+    let expanded_table = ("app_schema".to_string(), "events".to_string());
+    panel.read_with(visual, |panel, _| {
+        assert!(panel.expanded["secondary"].loading);
+        assert!(panel.table_columns[&expanded_table].loading);
+    });
+
+    driver.unavailable.store(true, Ordering::SeqCst);
+    click_row(visual, "refresh-schemas");
+    tables_ready
+        .send(Ok(vec![audit_table("secondary", "audit_ready")]))
+        .unwrap();
+    columns_ready.send(Ok(Vec::new())).unwrap();
+    visual.run_until_parked();
+    panel.read_with(visual, |panel, _| {
+        assert!(panel.error.is_some());
+        assert!(!panel.expanded["secondary"].loading);
+        assert!(!panel.table_columns[&expanded_table].loading);
+        assert_eq!(matching_table_names(panel), ["secondary.audit_ready"]);
+    });
 }
 
 const ROOT: &str = "server-object-row-Root-0-Server Objects";

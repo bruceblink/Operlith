@@ -58,14 +58,10 @@ impl TableTreePanel {
             self.pending_navigation = Some((schema.clone(), target_table));
         }
         self.open_schemas.insert(schema.clone());
-        let loaded = self
-            .expanded
-            .get(&schema)
-            .is_some_and(|entry| !entry.loading && entry.error.is_none());
-        if loaded {
-            self.reveal_pending_navigation(&schema, cx);
-        } else {
-            self.load_tables_for(schema, cx);
+        match self.expanded.get(&schema) {
+            Some(entry) if entry.loading => {}
+            Some(entry) if entry.error.is_none() => self.reveal_pending_navigation(&schema, cx),
+            _ => self.load_tables_for(schema, cx),
         }
     }
 
