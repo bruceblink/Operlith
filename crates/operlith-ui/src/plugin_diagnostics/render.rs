@@ -6,13 +6,12 @@ use operlith_app::PluginState;
 
 impl Render for PluginDiagnosticsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let diagnostics = self.host.diagnostics();
+        let mut diagnostics = self.host.diagnostics();
         let catalog = self.host.catalog();
         let available = self.host.registry().list();
-        let failed_count = diagnostics
-            .iter()
-            .filter(|diagnostic| diagnostic.failure.is_some())
-            .count();
+        diagnostics.sort_by_key(|diagnostic| diagnostic.failure.is_none());
+        let failed_count = diagnostics.partition_point(|diagnostic| diagnostic.failure.is_some());
+        let (failures, other_diagnostics) = diagnostics.split_at(failed_count);
         let ready_count = diagnostics
             .iter()
             .filter(|diagnostic| diagnostic.state == PluginState::Ready)
@@ -33,6 +32,14 @@ impl Render for PluginDiagnosticsView {
                 failed_count,
                 cx,
             ))
+            .when(!failures.is_empty(), |content| {
+                content.child(render_diagnostics(
+                    "plugin-failure-list",
+                    "需要处理的插件",
+                    failures,
+                    cx,
+                ))
+            })
             .child(render_installations(
                 &self.installations,
                 self.installation_store.is_some(),
@@ -74,6 +81,16 @@ impl Render for PluginDiagnosticsView {
             ))
             .child(render_catalog(&catalog, cx))
             .child(render_available_entries(&available, cx))
-            .child(render_diagnostics(&diagnostics, cx))
+            .when(
+                failures.is_empty() || !other_diagnostics.is_empty(),
+                |content| {
+                    content.child(render_diagnostics(
+                        "plugin-state-list",
+                        "插件状态",
+                        other_diagnostics,
+                        cx,
+                    ))
+                },
+            )
     }
 }

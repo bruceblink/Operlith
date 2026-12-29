@@ -133,7 +133,6 @@ pub(super) fn render_summary(
     failed: usize,
     cx: &mut Context<PluginDiagnosticsView>,
 ) -> impl IntoElement {
-    let failed_detail = (failed > 0).then(|| format!("{failed} 个需要处理"));
     crate::pulse_ui::pulse_panel(cx)
         .id("plugin-summary")
         .debug_selector(|| "plugin-summary".into())
@@ -144,6 +143,7 @@ pub(super) fn render_summary(
                 .w_full()
                 .min_w_0()
                 .flex_wrap()
+                .items_stretch()
                 .gap(px(8.0))
                 .child(crate::pulse_ui::pulse_metric_card(
                     "插件总数",
@@ -163,7 +163,7 @@ pub(super) fn render_summary(
                     "待处理",
                     failed.to_string(),
                     Some("个"),
-                    failed_detail,
+                    None::<&str>,
                     cx,
                 )),
         )

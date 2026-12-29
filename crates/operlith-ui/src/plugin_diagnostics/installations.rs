@@ -164,8 +164,8 @@ pub(super) fn render_installations(
             .child(render_empty_state(
                 "plugin-installations",
                 IconName::Folder,
-                "暂无可安装插件",
-                "安装包状态会显示在这里；当前页面不会启动外部代码。",
+                "暂无已安装的插件包",
+                "可安装本地归档，或从下方已验证的目录获取插件包。",
                 theme,
             ))
             .into_any_element()
@@ -248,7 +248,7 @@ pub(super) fn render_installations(
                 .justify_between()
                 .gap(px(8.0))
                 .child(crate::pulse_ui::pulse_display_heading(
-                    "已安装插件",
+                    "已安装的插件包",
                     18.0,
                     cx,
                 ))

@@ -76,6 +76,8 @@ pub(super) fn render_available_entries(
 }
 
 pub(super) fn render_diagnostics(
+    section_id: &'static str,
+    heading: &'static str,
     diagnostics: &[PluginDiagnostic],
     cx: &mut Context<PluginDiagnosticsView>,
 ) -> impl IntoElement {
@@ -102,10 +104,10 @@ pub(super) fn render_diagnostics(
     };
 
     crate::pulse_ui::pulse_panel(cx)
-        .id("plugin-state-list")
-        .debug_selector(|| "plugin-state-list".into())
+        .id(section_id)
+        .debug_selector(move || section_id.into())
         .gap(px(12.0))
-        .child(crate::pulse_ui::pulse_display_heading("插件状态", 18.0, cx))
+        .child(crate::pulse_ui::pulse_display_heading(heading, 18.0, cx))
         .child(body)
 }
 

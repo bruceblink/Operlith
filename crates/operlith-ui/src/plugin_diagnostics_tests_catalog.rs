@@ -177,6 +177,8 @@ fn empty_plugin_diagnostics_shows_bounded_states(cx: &mut TestAppContext) {
         assert_eq!(root.size.width, px(width));
         assert!(scroll.right() <= px(width));
         assert!(scroll.bottom() <= px(height));
+        assert!(installations.bottom() <= diagnostics.origin.y);
+        assert!(visual_cx.debug_bounds("plugin-failure-list").is_none());
         for (empty_state, heading, guidance, parent) in [
             (catalog_empty, catalog_heading, catalog_guidance, catalog),
             (

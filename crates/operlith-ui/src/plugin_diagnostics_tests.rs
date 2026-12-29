@@ -227,6 +227,9 @@ fn plugin_diagnostics_stays_inside_supported_headless_widths(cx: &mut TestAppCon
             let states = visual_cx
                 .debug_bounds("plugin-state-list")
                 .expect("插件状态区域应渲染");
+            let failures = visual_cx
+                .debug_bounds("plugin-failure-list")
+                .expect("插件失败区域应渲染");
             let ready = visual_cx
                 .debug_bounds("plugin-state-ready-entry")
                 .expect("就绪插件状态应渲染");
@@ -268,6 +271,7 @@ fn plugin_diagnostics_stays_inside_supported_headless_widths(cx: &mut TestAppCon
                 catalog_entry,
                 available,
                 states,
+                failures,
                 ready,
                 broken,
                 registration_failed,
@@ -277,7 +281,12 @@ fn plugin_diagnostics_stays_inside_supported_headless_widths(cx: &mut TestAppCon
             ] {
                 assert_inside(child, root);
             }
-            assert!(broken.bottom() <= states.bottom());
+            assert!(summary.bottom() <= failures.origin.y);
+            assert!(failures.bottom() <= installations.origin.y);
+            assert!(available.bottom() <= states.origin.y);
+            assert_inside(broken, failures);
+            assert_inside(registration_failed, failures);
+            assert_inside(ready, states);
             assert!(broken_failure.bottom() <= broken.bottom());
             assert!(registration_failure.bottom() <= registration_failed.bottom());
             assert!(entry.bottom() <= available.bottom());
