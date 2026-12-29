@@ -12,7 +12,7 @@
 | P1 桌面工作台 | 首页布局、导航、主题及键盘搜索、打开和返回已有 Mac 实窗证据。 | 补无提示用户试用及完整辅助技术验收，涵盖 VoiceOver 和输入法。 |
 | P2 系统诊断 | 进程详情与返回、采样时间显示、退出和权限拒绝已有测试。Mac 已核对 10k 合成进程的筛选、排序和末行到达。 | 补长稳资源回收和可见反馈 P95，Windows 原生验证另行记录。 |
 | P3 Git 与 SSH/SFTP | Mac 已核对 Git 指定片段暂存、撤回及索引回读，以及 SFTP 不确定写入后的冲突处理与再次保存。 | 最新 SFTP 菜单权限复检仍需按变更复验，Git 单路径性能尚无达标结论。 |
-| P4 数据库 | PostgreSQL 外键 JOIN 补全、执行计划反馈及查询标签上下文已在 Linux 正式入口定向复验。实库查询、只读会话、连接恢复、取消、事务回读和 DDL 预览已有证据。MySQL 和 SQLite 已有定向证据。 | 补 Mac ARM64 正式入口实窗后再扩展 MySQL。继续补齐[数据库验收矩阵](#数据库工作区)。 |
+| P4 数据库 | PostgreSQL 外键 JOIN 补全、执行计划反馈及查询标签上下文已在 Linux 正式入口定向复验。实库查询、只读会话、连接恢复、取消、事务回读和 DDL 预览已有证据。Linux 正式入口已核对 PostgreSQL、MySQL、SQLite 的表结构迁移及关系图。 | 补 Mac ARM64 正式入口实窗后再扩展 MySQL JOIN 补全。继续补齐[数据库验收矩阵](#数据库工作区)。 |
 | P5 推广与长期运行 | API、MQTT、Kafka、Docker、S3 兼容存储和插件已有部分隔离实服或离屏证据。 | 分工具补实窗和长稳。COS/OSS、生产证书信任链及发布验收仍待验证。 |
 
 数据库主线继续补 PostgreSQL JOIN 补全的 Mac ARM64 实窗证据，通过后扩展 MySQL。随后完善查询标签归属、运行与取消、事务和执行计划反馈，再推进对象导航、结果范围与导出。其他阶段的独立验收可并行开展。
@@ -284,6 +284,17 @@ PostgreSQL 关系图（`DB-RED-07`）使用 Linux x86_64 X11/Xvfb 正式入口�
 
 Linux 全仓格式、源码大小、编译检查、严格 Clippy 和正式入口构建通过。工作区测试通过 3364 项，忽略 125 项。
 
+MySQL 关系图（`DB-RED-07`）使用 Linux x86_64 X11/Xvfb 正式入口、隔离 MySQL 8.4.13 和仅有 `SELECT` 权限的账号。验收服务器使用 `lower_case_table_names=0`。
+
+- 1440×900 和 1008×672 浅色窗口核对 `reporting.line_items` 的复合外键。独立目录读取确认 `(revision_key, category_key)` 按顺序引用 `reference_catalog.account_dimensions (revision, category)`，界面区分了当前库中的同名表。
+- 新增 `reporting.Line_Items` 和 `Reporting.line_items` 后刷新。筛选 `line_items` 同时显示当前库内两张大小写不同的表及各自的外键。打开 `Reporting` 关系图时，同名约束显示该库的 `(decoy_revision, decoy_category)`。独立回读核对了三个约束各自的列配对和引用库。
+- 重命名两个库中的同名表，并修改外键的源列和目标列名称后，1008×672 刷新保留筛选，按 MySQL 语法引用带空格、逗号及反引号的名称。1024×768 深色窗口按 `category, key` 筛选，显示重命名后的跨库关系。
+- 断开隔离网络后刷新关系图，核对连接错误和重试入口。恢复网络后重试保留筛选词，并读回同一组外键配对。独立回读确认断线前后的结构与原记录一致。
+
+正式窗口截图和独立目录回读位于 `target/p4-acceptance/formal-mysql-schema-diagram/`。MySQL 实库回归通过 4 项，数据库客户端结构相关定向测试通过 66 项。
+
+Linux 全仓格式、源码大小、编译检查、严格 Clippy 和正式入口构建通过。工作区测试通过 3364 项，忽略 125 项。
+
 #### P4 后续开发顺序
 
 以下事项按切片验证后再决定扩展范围。产品定位、界面设计和中长期取舍见[数据库工作台产品设计与开发路线](10-database-workbench-product-design.md)。
@@ -422,7 +433,7 @@ GPUI 离屏测试可自动执行。真实桌面端到端验收仅在独立桌面
 | `DB-RED-04` | Virtual views 打开只读 sessions 等虚拟对象。图标与权限区别于真实表，刷新不影响表树，不显示危险编辑动作。 | MySQL、PostgreSQL 有真实服务驱动与离屏证据。Linux x86_64 正式入口已核对 PostgreSQL 只读会话、刷新和返回 SQL 草稿。Mac 正式入口实窗待验收。 |
 | `DB-RED-05` | 查询与结果工作区显示标签、连接和 Schema、工具栏、WHERE/ORDER BY、虚拟网格、双轴滚动、页码和状态。取消、切换和排序后上下文正确。 | Linux 正式入口已核对 PostgreSQL JOIN 回读、右缘候选布局、计划来源与截断、标签和 Schema 切换、计划失败后的数据保留及取消后的查询。服务端排序、筛选和翻页的组合操作及筛选分页后的 CSV 和 JSONL 已独立回读。SQLite 已有分页、宽表、筛选、取消和计划树的定向证据，完整矩阵待补。 |
 | `DB-RED-06` | `Tx: Auto` 显示自动或手动事务状态。支持开始、提交、回滚并回读。失败保留草稿和原因，不支持时说明原因。 | Mac SQLite 和 Linux 正式入口 PostgreSQL、MySQL 已核对提交、回滚及独立回读。MySQL 核对 DDL 拦截和唯一键冲突后的草稿、原因及回滚。Mac 正式入口的 PostgreSQL、MySQL 实窗待复验。手动事务中的查询目前无法中断。 |
-| `DB-RED-07` | `DDL` 支持查看、复制、刷新。分析、差异和迁移分别核对脚本、人工确认与执行后元数据。 | Mac SQLite 和 Linux 正式入口 PostgreSQL 已核对 DDL 查看、刷新和关闭。Linux 正式入口已核对 PostgreSQL、MySQL、SQLite 的差异、脚本预览、取消、执行和元数据回读，分别核对 PostgreSQL 与 SQLite 的事务回滚、MySQL 部分提交后的重试。SQLite 已核对迁移边界和关系图的复合外键配对、筛选、滚动及刷新。PostgreSQL 关系图已核对跨 Schema 的复合外键、同名表、标识符引用和连接恢复。MySQL 关系图与 Mac 迁移实窗待验收。 |
+| `DB-RED-07` | `DDL` 支持查看、复制、刷新。分析、差异和迁移分别核对脚本、人工确认与执行后元数据。 | Mac SQLite 和 Linux 正式入口 PostgreSQL 已核对 DDL 查看、刷新和关闭。Linux 正式入口已核对 PostgreSQL、MySQL、SQLite 的差异、脚本预览、取消、执行和元数据回读，分别核对 PostgreSQL 与 SQLite 的事务回滚、MySQL 部分提交后的重试。SQLite 已核对迁移边界和关系图的复合外键配对、筛选、滚动及刷新。PostgreSQL、MySQL 关系图已核对跨 Schema 或跨库的复合外键、同名表、标识符引用和连接恢复。Mac 迁移实窗待验收。 |
 
 查询控制台保留与驱动能力匹配的编辑、运行、停止、历史、事务、DDL、搜索、过滤、刷新、复制、导入导出和设置。网格支持稳定表头、行号、列宽、排序、列过滤、分页、单元格查看、复制和虚拟化。未加载的数据须明确标记。可编辑结果显示未提交状态和影响行数，缺少可靠行定位键时禁用危险写入。DDL、执行计划、Schema Diagram、差异和迁移各有独立结果视图，解析失败保留原始文本。
 
