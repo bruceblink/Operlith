@@ -118,10 +118,11 @@ pub(crate) fn build_migration_script(
             "自增或 IDENTITY 属性发生变化，迁移会显式写入新的生成规则，请确认序列行为".into(),
         );
     }
-    if source
-        .indexes
-        .iter()
-        .any(|index| index.unique && !index.primary)
+    if driver == DriverKind::Postgres
+        && source
+            .indexes
+            .iter()
+            .any(|index| index.unique && !index.primary)
     {
         warnings
             .push("唯一索引与唯一约束在当前元数据中无法区分，PostgreSQL 将按唯一索引生成".into());

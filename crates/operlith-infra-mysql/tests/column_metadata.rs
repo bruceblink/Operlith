@@ -2,7 +2,7 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
-use operlith_domain::entities::{ConnectionConfig, GeneratedColumnStorage, Query};
+use operlith_domain::entities::{ConnectionConfig, GeneratedColumnStorage, Query, Value};
 use operlith_domain::traits::Driver;
 use operlith_infra_mysql::MysqlDriver;
 
@@ -180,4 +180,88 @@ async fn mysql_change_column_keeps_generated_and_auto_increment_attributes() {
         )
         .await
         .expect("清理 MySQL CHANGE COLUMN 测试表失败");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn mysql_column_defaults_replay_as_sql_literals() {
+    let Some(config) = config_from_env() else {
+        eprintln!("[SKIP] integration test skipped: 设置 OPERLITH_TEST_MYSQL_* 环境变量后运行");
+        return;
+    };
+    let driver = MysqlDriver::new();
+    let schema = config.database.as_deref().unwrap_or("midas_storage");
+    let source = format!("operlith_default_source_{}", std::process::id());
+    let target = format!("operlith_default_target_{}", std::process::id());
+    let cleanup = format!("DROP TABLE IF EXISTS `{target}`, `{source}`");
+    driver
+        .execute(
+            &config,
+            &Query::new(format!(
+                "{cleanup}; CREATE TABLE `{source}` (\
+                 quoted_text VARCHAR(32) DEFAULT 'O''Brien',\
+                 blank_text VARCHAR(32) DEFAULT '',\
+                 escaped_text VARCHAR(32) DEFAULT _utf8mb4 0x615c6e0a,\
+                 literal_date DATE DEFAULT '2025-01-02',\
+                 generated_time DATETIME(3) DEFAULT CURRENT_TIMESTAMP(3),\
+                 literal_number INT DEFAULT 7,\
+                 generated_number INT DEFAULT (1 + 2),\
+                 literal_binary BINARY(2) DEFAULT 0xFF5C)"
+            )),
+        )
+        .await
+        .expect("创建 MySQL 默认值源表失败");
+
+    let columns = driver
+        .list_columns(&config, schema, &source)
+        .await
+        .expect("回读 MySQL 默认值失败");
+    let definitions = columns
+        .iter()
+        .map(|column| {
+            format!(
+                "`{}` {} DEFAULT {}",
+                column.name,
+                column.data_type.raw_type,
+                column.default_value.as_deref().expect("应回读到默认值"),
+            )
+        })
+        .collect::<Vec<_>>()
+        .join(", ");
+    driver
+        .execute(
+            &config,
+            &Query::new(format!(
+                "SET SESSION sql_mode = 'NO_BACKSLASH_ESCAPES'; \
+                 CREATE TABLE `{target}` ({definitions}); \
+                 SET SESSION sql_mode = DEFAULT; \
+                 INSERT INTO `{target}` () VALUES ()"
+            )),
+        )
+        .await
+        .expect("用回读到的 MySQL 默认值创建目标表失败");
+    let result = driver
+        .execute(
+            &config,
+            &Query::new(format!(
+                "SELECT quoted_text, blank_text, HEX(escaped_text), literal_date, \
+                 generated_time IS NOT NULL, literal_number, generated_number, HEX(literal_binary) \
+                 FROM `{target}`"
+            )),
+        )
+        .await
+        .expect("读取 MySQL 默认值回放结果失败");
+    driver
+        .execute(&config, &Query::new(cleanup))
+        .await
+        .expect("清理 MySQL 默认值测试表失败");
+
+    let values = &result.rows.first().expect("应读取到一行").values;
+    assert!(matches!(values[0], Value::Text(ref text) if text == "O'Brien"));
+    assert!(matches!(values[1], Value::Text(ref text) if text.is_empty()));
+    assert!(matches!(values[2], Value::Text(ref text) if text == "615C6E0A"));
+    assert!(matches!(values[3], Value::Text(ref text) if text == "2025-01-02"));
+    assert!(matches!(values[4], Value::Int(1) | Value::Bool(true)));
+    assert!(matches!(values[5], Value::Int(7)));
+    assert!(matches!(values[6], Value::Int(3)));
+    assert!(matches!(values[7], Value::Text(ref text) if text == "FF5C"));
 }

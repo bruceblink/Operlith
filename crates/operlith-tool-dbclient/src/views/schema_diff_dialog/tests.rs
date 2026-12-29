@@ -11,9 +11,11 @@ use operlith_domain::error::Result;
 use operlith_domain::traits::Storage;
 
 use super::super::schema_diff::TableMetadata;
-use super::{
-    LoadedMetadata, MigrationReadbackVerdict, SchemaDiffDialog, evaluate_migration_readback,
+use super::readback::{
+    MigrationReadbackVerdict, MysqlFailureReadback, evaluate_migration_readback,
+    evaluate_mysql_failure_readback,
 };
+use super::{LoadedMetadata, SchemaDiffDialog};
 
 #[derive(Default)]
 struct NoopStorage;
@@ -92,7 +94,6 @@ fn test_dialog(cx: &mut TestAppContext) -> &mut gpui_kit::VisualTestContext {
             target: None,
             loading: false,
             request_generation: 0,
-            error: None,
             vertical_scroll: gpui_kit::ScrollHandle::new(),
             horizontal_scroll: gpui_kit::ScrollHandle::new(),
             migration_vertical_scroll: gpui_kit::ScrollHandle::new(),
@@ -100,7 +101,8 @@ fn test_dialog(cx: &mut TestAppContext) -> &mut gpui_kit::VisualTestContext {
             migration_visible: false,
             saving_migration: false,
             executing_migration: false,
-            readback_pending: false,
+            readback_pending: None,
+            mysql_failure_readback: None,
             migration_execution_generation: 0,
             migration_approvals: Vec::new(),
             pending_notification: None,
@@ -157,7 +159,6 @@ fn migration_dialog(cx: &mut TestAppContext) -> &mut gpui_kit::VisualTestContext
             }),
             loading: false,
             request_generation: 1,
-            error: None,
             vertical_scroll: gpui_kit::ScrollHandle::new(),
             horizontal_scroll: gpui_kit::ScrollHandle::new(),
             migration_vertical_scroll: gpui_kit::ScrollHandle::new(),
@@ -165,7 +166,8 @@ fn migration_dialog(cx: &mut TestAppContext) -> &mut gpui_kit::VisualTestContext
             migration_visible: true,
             saving_migration: false,
             executing_migration: false,
-            readback_pending: false,
+            readback_pending: None,
+            mysql_failure_readback: None,
             migration_execution_generation: 0,
             migration_approvals: Vec::new(),
             pending_notification: None,
@@ -255,6 +257,43 @@ fn migration_readback_reports_remaining_differences() {
         evaluate_migration_readback(&source, &target),
         MigrationReadbackVerdict::Diverged { difference_count } if difference_count > 0
     ));
+}
+
+#[test]
+fn mysql_failure_readback_compares_complete_target_snapshots() {
+    let before = LoadedMetadata {
+        metadata: TableMetadata {
+            columns: vec![test_column("id", "INT")],
+            ..TableMetadata::default()
+        },
+        warnings: Vec::new(),
+    };
+    let mut after = before.clone();
+    assert_eq!(
+        evaluate_mysql_failure_readback(Some(&before), &after),
+        MysqlFailureReadback::Unchanged,
+    );
+
+    after
+        .metadata
+        .columns
+        .push(test_column("review_code", "VARCHAR(32)"));
+    assert_eq!(
+        evaluate_mysql_failure_readback(Some(&before), &after),
+        MysqlFailureReadback::Changed,
+    );
+
+    after.warnings.push("索引加载失败".into());
+    assert_eq!(
+        evaluate_mysql_failure_readback(Some(&before), &after),
+        MysqlFailureReadback::Incomplete,
+    );
+    after.warnings.clear();
+    after.metadata.columns.clear();
+    assert_eq!(
+        evaluate_mysql_failure_readback(Some(&before), &after),
+        MysqlFailureReadback::Incomplete,
+    );
 }
 
 fn assert_inside(

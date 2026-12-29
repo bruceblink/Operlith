@@ -2,8 +2,8 @@
 //! 字符串列统一 `CONVERT(... USING utf8mb4)`，避开 sqlx 把某些环境的回包识为 VARBINARY 导致解码失败
 
 use operlith_domain::entities::{
-    Column, ForeignKey, ForeignKeyAction, GeneratedColumnStorage, Index, Schema, ServerObject,
-    ServerObjectGroup, Table, Trigger, VirtualView,
+    Column, ColumnKind, ForeignKey, ForeignKeyAction, GeneratedColumnStorage, Index, Schema,
+    ServerObject, ServerObjectGroup, Table, Trigger, Value, VirtualView,
 };
 use operlith_domain::error::{DomainError, Result};
 use operlith_infra_sql_shared::{
@@ -230,7 +230,7 @@ pub async fn list_columns(pool: &MySqlPool, schema: &str, table: &str) -> Result
                 CONVERT(DATA_TYPE USING utf8mb4),
                 CONVERT(COLUMN_TYPE USING utf8mb4),
                 CONVERT(IS_NULLABLE USING utf8mb4),
-                LEFT(CONVERT(COLUMN_DEFAULT USING utf8mb4), 4096),
+                LEFT(CONVERT(COLUMN_DEFAULT USING utf8mb4), 4097),
                 LEFT(CONVERT(COLUMN_COMMENT USING utf8mb4), 4096),
                 CONVERT(COLUMN_KEY USING utf8mb4),
                 CAST(ORDINAL_POSITION AS SIGNED),
@@ -267,9 +267,20 @@ pub async fn list_columns(pool: &MySqlPool, schema: &str, table: &str) -> Result
             )| {
                 let ordinal_position = u32::try_from(ordinal_position)
                     .map_err(|_| DomainError::QueryFailed(format!("MySQL 列 {name} 的序号无效")))?;
+                if default_value
+                    .as_ref()
+                    .is_some_and(|value| value.chars().count() > 4096)
+                {
+                    return Err(DomainError::QueryFailed(format!(
+                        "MySQL 列 {name} 的默认值超过 4096 字符，无法完整读取"
+                    )));
+                }
+                let data_type = map_column_type(&data_type, &column_type);
+                let default_value =
+                    default_value.map(|value| column_default_sql(value, data_type.kind, &extra));
                 Ok(Column {
                     name,
-                    data_type: map_column_type(&data_type, &column_type),
+                    data_type,
                     nullable: is_nullable.eq_ignore_ascii_case("YES"),
                     default_value,
                     is_primary_key: column_key == "PRI",
@@ -286,6 +297,23 @@ pub async fn list_columns(pool: &MySqlPool, schema: &str, table: &str) -> Result
         .collect::<Result<Vec<_>>>()?;
     ensure_metadata_result_limit(&columns, "列")?;
     Ok(columns)
+}
+
+fn column_default_sql(value: String, kind: ColumnKind, extra: &str) -> String {
+    // INFORMATION_SCHEMA returns the value itself for text and temporal constants.
+    if !matches!(kind, ColumnKind::Text | ColumnKind::DateTime)
+        || has_extra_token(extra, "DEFAULT_GENERATED")
+    {
+        return value;
+    }
+    if value.contains('\\') || value.chars().any(char::is_control) {
+        // A character-set introducer preserves the bytes under either backslash SQL mode.
+        return format!(
+            "_utf8mb4 {}",
+            Value::Bytes(value.into_bytes()).to_sql_literal()
+        );
+    }
+    Value::Text(value).to_sql_literal()
 }
 
 fn has_extra_token(extra: &str, expected: &str) -> bool {

@@ -16,7 +16,7 @@ use gpui_kit::{
     prelude::*, px,
 };
 use operlith_app::ConnectionService;
-use operlith_domain::entities::ConnectionConfig;
+use operlith_domain::entities::{ConnectionConfig, DriverKind};
 
 use super::schema_diff::{
     MetadataDiffKind, MetadataDiffLine, MetadataDiffSection, TableMetadata, build_table_diff,
@@ -25,7 +25,10 @@ use super::schema_diff::{
 use super::schema_migration::build_migration_script;
 
 mod migration;
+mod readback;
+
 use migration::MigrationApprovalRecord;
+use readback::{MigrationReadback, MysqlFailureReadback};
 
 const DIFF_VIEW_WIDTH: f32 = 980.0;
 const DIFF_VIEW_HEIGHT: f32 = 520.0;
@@ -34,48 +37,6 @@ const DIFF_VIEW_HEIGHT: f32 = 520.0;
 struct LoadedMetadata {
     metadata: TableMetadata,
     warnings: Vec<String>,
-}
-
-/// Describes what the post-migration metadata readback proved about the target table.
-/// Missing metadata never counts as success, and remaining differences stay available for review.
-#[derive(Clone, Debug, PartialEq, Eq)]
-enum MigrationReadbackVerdict {
-    Consistent,
-    Incomplete { warnings: Vec<String> },
-    Diverged { difference_count: usize },
-}
-
-/// Compares freshly loaded source and target metadata without issuing another database call.
-fn evaluate_migration_readback(
-    source: &LoadedMetadata,
-    target: &LoadedMetadata,
-) -> MigrationReadbackVerdict {
-    let warnings = source
-        .warnings
-        .iter()
-        .map(|warning| format!("源表：{warning}"))
-        .chain(
-            target
-                .warnings
-                .iter()
-                .map(|warning| format!("目标表：{warning}")),
-        )
-        .take(4)
-        .collect::<Vec<_>>();
-    if !warnings.is_empty() {
-        return MigrationReadbackVerdict::Incomplete { warnings };
-    }
-
-    let difference_count = build_table_diff(&source.metadata, &target.metadata)
-        .into_iter()
-        .flat_map(|section| section.lines)
-        .filter(|line| line.kind != MetadataDiffKind::Context)
-        .count();
-    if difference_count == 0 {
-        MigrationReadbackVerdict::Consistent
-    } else {
-        MigrationReadbackVerdict::Diverged { difference_count }
-    }
 }
 
 pub(crate) struct SchemaDiffDialog {
@@ -90,7 +51,6 @@ pub(crate) struct SchemaDiffDialog {
     target: Option<LoadedMetadata>,
     loading: bool,
     request_generation: u64,
-    error: Option<String>,
     vertical_scroll: ScrollHandle,
     horizontal_scroll: ScrollHandle,
     migration_vertical_scroll: ScrollHandle,
@@ -98,7 +58,8 @@ pub(crate) struct SchemaDiffDialog {
     migration_visible: bool,
     saving_migration: bool,
     executing_migration: bool,
-    readback_pending: bool,
+    readback_pending: Option<MigrationReadback>,
+    mysql_failure_readback: Option<MysqlFailureReadback>,
     migration_execution_generation: u64,
     migration_approvals: Vec<MigrationApprovalRecord>,
     pending_notification: Option<Notification>,
@@ -129,7 +90,6 @@ impl SchemaDiffDialog {
             target: None,
             loading: false,
             request_generation: 0,
-            error: None,
             vertical_scroll: ScrollHandle::new(),
             horizontal_scroll: ScrollHandle::new(),
             migration_vertical_scroll: ScrollHandle::new(),
@@ -137,7 +97,8 @@ impl SchemaDiffDialog {
             migration_visible: false,
             saving_migration: false,
             executing_migration: false,
-            readback_pending: false,
+            readback_pending: None,
+            mysql_failure_readback: None,
             migration_execution_generation: 0,
             migration_approvals: Vec::new(),
             pending_notification: None,
@@ -162,7 +123,9 @@ impl SchemaDiffDialog {
         let target_schema = self.target_schema.clone();
         let target_table = self.target_table.clone();
         self.loading = true;
-        self.error = None;
+        if self.readback_pending.is_none() {
+            self.mysql_failure_readback = None;
+        }
         self.migration_visible = false;
         cx.notify();
 
@@ -193,33 +156,9 @@ impl SchemaDiffDialog {
                     return;
                 }
                 this.loading = false;
+                this.finish_migration_readback(&source, &target);
                 this.source = Some(source);
                 this.target = Some(target);
-                if this.readback_pending {
-                    this.readback_pending = false;
-                    let verdict = match (this.source.as_ref(), this.target.as_ref()) {
-                        (Some(source), Some(target)) => evaluate_migration_readback(source, target),
-                        _ => MigrationReadbackVerdict::Incomplete {
-                            warnings: vec!["源表或目标表回读结果缺失".into()],
-                        },
-                    };
-                    this.pending_notification = Some(match verdict {
-                        MigrationReadbackVerdict::Consistent => {
-                            Notification::success("迁移回读一致：源表和目标表结构已匹配")
-                                .autohide(true)
-                        }
-                        MigrationReadbackVerdict::Incomplete { warnings } => Notification::warning(
-                            format!("迁移已执行，但回读不完整：{}", warnings.join("；")),
-                        )
-                        .autohide(true),
-                        MigrationReadbackVerdict::Diverged { difference_count } => {
-                            Notification::warning(format!(
-                                "迁移已执行，但回读仍有 {difference_count} 项结构差异，请人工复核"
-                            ))
-                            .autohide(true)
-                        }
-                    });
-                }
                 this.vertical_scroll
                     .set_offset(gpui_kit::Point::new(px(0.0), px(0.0)));
                 this.horizontal_scroll
@@ -291,10 +230,16 @@ impl SchemaDiffDialog {
         target: &LoadedMetadata,
         theme: &Theme,
     ) -> Option<gpui_kit::AnyElement> {
-        let warnings = source
-            .warnings
-            .iter()
-            .map(|warning| format!("源表：{warning}"))
+        let warnings = self
+            .mysql_failure_readback
+            .map(|readback| readback.message().to_owned())
+            .into_iter()
+            .chain(
+                source
+                    .warnings
+                    .iter()
+                    .map(|warning| format!("源表：{warning}")),
+            )
             .chain(
                 target
                     .warnings
@@ -326,7 +271,12 @@ impl Render for SchemaDiffDialog {
         }
         let theme = cx.theme().clone();
         let theme = &theme;
-        let body_height = (operlith_ui::responsive_dialog_max_height(window) - px(112.0))
+        let vertical_chrome = if self.mysql_failure_readback.is_some() {
+            px(152.0)
+        } else {
+            px(112.0)
+        };
+        let body_height = (operlith_ui::responsive_dialog_max_height(window) - vertical_chrome)
             .max(px(80.0))
             .min(px(DIFF_VIEW_HEIGHT));
         let sections = self
@@ -372,7 +322,9 @@ impl Render for SchemaDiffDialog {
             .and_then(|(source, target)| self.render_warnings(source, target, theme));
         let body = if self.migration_visible {
             self.render_migration_panel(migration.as_ref(), theme, body_height, cx)
-        } else if self.loading && sections.is_none() {
+        } else if self.loading
+            && (sections.is_none() || self.readback_pending == Some(MigrationReadback::MysqlFailed))
+        {
             v_flex()
                 .h(body_height)
                 .items_center()
@@ -382,16 +334,6 @@ impl Render for SchemaDiffDialog {
                 .text_color(theme.muted_foreground)
                 .child(Spinner::new().small())
                 .child("正在加载两张表的列、索引和外键…")
-                .into_any_element()
-        } else if let Some(error) = &self.error {
-            v_flex()
-                .h(body_height)
-                .items_center()
-                .justify_center()
-                .gap(px(8.0))
-                .text_xs()
-                .text_color(theme.danger)
-                .child(error.clone())
                 .into_any_element()
         } else if let Some(sections) = sections {
             let mut content = v_flex().w(px(DIFF_VIEW_WIDTH)).gap(px(8.0));
@@ -567,6 +509,10 @@ async fn load_table_metadata(
     );
     let mut warnings = Vec::new();
     let columns = match columns_result {
+        Ok(columns) if connection.driver == DriverKind::Mysql && columns.is_empty() => {
+            warnings.push("未读取到任何列，请检查表是否存在及当前账号的访问权限".into());
+            columns
+        }
         Ok(columns) => columns,
         Err(error) => {
             warnings.push(format!("列加载失败：{error}"));

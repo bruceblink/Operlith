@@ -7,6 +7,7 @@ use operlith_domain::entities::{DriverKind, Query};
 
 use super::super::schema_migration::{MigrationScript, build_migration_script};
 use super::SchemaDiffDialog;
+use super::readback::{MigrationReadback, MysqlFailureReadback};
 
 #[path = "approval.rs"]
 mod approval;
@@ -134,7 +135,7 @@ impl SchemaDiffDialog {
         window: &mut gpui_kit::Window,
         cx: &mut Context<Self>,
     ) {
-        if self.saving_migration || self.executing_migration {
+        if self.loading || self.saving_migration || self.executing_migration {
             return;
         }
         if self.target_connection.production {
@@ -205,7 +206,9 @@ impl SchemaDiffDialog {
             script.destructive_statements > 0,
             move |_, app| {
                 entity.update(app, |this, cx| {
-                    let context_changed = this.request_generation != request_generation
+                    let context_changed = this.loading
+                        || this.executing_migration
+                        || this.request_generation != request_generation
                         || this.target_connection.id != target_connection_id
                         || this.source_schema != source_schema
                         || this.source_table != source_table
@@ -241,6 +244,7 @@ impl SchemaDiffDialog {
         let execution_generation = self.migration_execution_generation.wrapping_add(1);
         self.migration_execution_generation = execution_generation;
         self.executing_migration = true;
+        self.mysql_failure_readback = None;
         let service = self.service.clone();
         let target_connection = self.target_connection.clone();
         let target_schema = self.target_schema.clone();
@@ -292,7 +296,7 @@ impl SchemaDiffDialog {
                             ))
                             .autohide(true),
                         );
-                        this.readback_pending = true;
+                        this.readback_pending = Some(MigrationReadback::Executed);
                         this.refresh(cx);
                     }
                     Err(error) => {
@@ -318,7 +322,13 @@ impl SchemaDiffDialog {
                         );
                         this.pending_notification =
                             Some(Notification::error(format!("迁移执行失败：{error_text}")).autohide(true));
-                        cx.notify();
+                        if target_connection.driver == DriverKind::Mysql {
+                            this.readback_pending = Some(MigrationReadback::MysqlFailed);
+                            this.mysql_failure_readback = Some(MysqlFailureReadback::Loading);
+                            this.refresh(cx);
+                        } else {
+                            cx.notify();
+                        }
                     }
                 }
             });
