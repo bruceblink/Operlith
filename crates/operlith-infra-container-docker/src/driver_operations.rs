@@ -1,8 +1,8 @@
 use super::*;
 
 impl DockerDriver {
-    pub const fn new() -> Self {
-        Self
+    pub fn new() -> Self {
+        Self::default()
     }
 
     pub(super) fn validate_profile(profile: &ContainerEndpointProfile) -> Result<()> {
@@ -47,7 +47,7 @@ impl DockerDriver {
         })
     }
 
-    pub(super) async fn connect_and<T, F>(
+    pub(super) async fn connect_and_write<T, F>(
         profile: &ContainerEndpointProfile,
         operation: &'static str,
         action: F,
@@ -173,13 +173,14 @@ impl DockerDriver {
     }
 
     pub(super) async fn list_containers_request(
+        &self,
         profile: &ContainerEndpointProfile,
         query: &ContainerListQuery,
         sort: Option<ContainerNetworkSort>,
     ) -> Result<ContainerPage<DockerContainerSummary>> {
         query.validate().map_err(DomainError::InvalidConfig)?;
         let query = query.clone();
-        Self::connect_and(
+        self.connect_and(
             profile,
             "读取 Docker 容器列表",
             move |docker, profile| {

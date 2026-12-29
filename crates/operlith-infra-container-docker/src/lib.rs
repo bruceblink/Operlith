@@ -5,7 +5,10 @@
 //! 该 crate 不暴露 bollard 类型给应用层；每次查询在独立 Tokio 运行时中执行，
 //! 通过领域模型返回有界的资源摘要和详情。
 
-use std::{sync::atomic::Ordering, time::Duration};
+use std::{
+    sync::{Arc, atomic::Ordering},
+    time::Duration,
+};
 
 use async_trait::async_trait;
 use bollard::{
@@ -48,23 +51,54 @@ mod windows_ssh;
 
 const MAX_DOCKER_RESPONSE_BYTES: usize = 64 * 1024 * 1024;
 
-#[derive(Clone, Copy, Debug, Default)]
-pub struct DockerDriver;
+#[derive(Clone, Default)]
+pub struct DockerDriver {
+    session: Arc<ReadSession>,
+}
+
+impl std::fmt::Debug for DockerDriver {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("DockerDriver")
+            .field("pending_reads", &self.session.pending())
+            .finish_non_exhaustive()
+    }
+}
 
 #[async_trait]
 impl ContainerDriver for DockerDriver {
+    fn open_session(&self) -> Option<Arc<dyn ContainerDriver>> {
+        Some(Arc::new(Self::new()))
+    }
+
+    fn cancel_pending_reads(&self) {
+        self.session.cancel();
+    }
+
+    fn close_session(&self) {
+        self.session.close();
+    }
+
+    fn pending_reads(&self) -> usize {
+        self.session.pending()
+    }
+
     async fn test_connection(
         &self,
         profile: &ContainerEndpointProfile,
     ) -> Result<DockerConnectionInfo> {
-        Self::connect_and(profile, "测试 Docker 连接", |docker, profile| {
-            Box::pin(Self::test_connection_async(docker, profile))
-        })
+        self.connect_read(
+            profile,
+            "测试 Docker 连接",
+            ReadKind::Draft,
+            None,
+            |docker, profile| Box::pin(Self::test_connection_async(docker, profile)),
+        )
         .await
     }
 
     async fn overview(&self, profile: &ContainerEndpointProfile) -> Result<DockerOverview> {
-        Self::connect_and(profile, "读取 Docker 概览", |docker, profile| {
+        self.connect_and(profile, "读取 Docker 概览", |docker, profile| {
             Box::pin(Self::overview_async(docker, profile))
         })
         .await
@@ -78,7 +112,7 @@ impl ContainerDriver for DockerDriver {
     ) -> Result<ContainerPageReport<DockerContainerSummary>> {
         query.validate().map_err(DomainError::InvalidConfig)?;
         let query = query.clone();
-        Self::connect_and(profile, "读取 Docker 容器列表", move |docker, _| {
+        self.connect_and(profile, "读取 Docker 容器列表", move |docker, _| {
             Box::pin(async move {
                 let values = docker
                     .list_containers(Some(
@@ -100,7 +134,7 @@ impl ContainerDriver for DockerDriver {
     ) -> Result<ContainerPageReport<DockerImageSummary>> {
         query.validate().map_err(DomainError::InvalidConfig)?;
         let query = query.clone();
-        Self::connect_and(profile, "读取 Docker 镜像列表", move |docker, _| {
+        self.connect_and(profile, "读取 Docker 镜像列表", move |docker, _| {
             Box::pin(async move {
                 let values = docker
                     .list_images(None::<bollard::query_parameters::ListImagesOptions>)
@@ -120,7 +154,7 @@ impl ContainerDriver for DockerDriver {
     ) -> Result<ContainerPageReport<DockerNetworkSummary>> {
         query.validate().map_err(DomainError::InvalidConfig)?;
         let query = query.clone();
-        Self::connect_and(profile, "读取 Docker 网络列表", move |docker, _| {
+        self.connect_and(profile, "读取 Docker 网络列表", move |docker, _| {
             Box::pin(async move {
                 let values = docker
                     .list_networks(None)
@@ -140,7 +174,7 @@ impl ContainerDriver for DockerDriver {
     ) -> Result<ContainerPageReport<DockerVolumeSummary>> {
         query.validate().map_err(DomainError::InvalidConfig)?;
         let query = query.clone();
-        Self::connect_and(
+        self.connect_and(
             profile,
             "读取 Docker 数据卷列表",
             move |docker, _| {
@@ -165,7 +199,7 @@ impl ContainerDriver for DockerDriver {
         profile: &ContainerEndpointProfile,
         query: &ContainerListQuery,
     ) -> Result<ContainerPage<DockerContainerSummary>> {
-        Self::list_containers_request(profile, query, None).await
+        self.list_containers_request(profile, query, None).await
     }
 
     async fn list_containers_by_networks(
@@ -174,7 +208,8 @@ impl ContainerDriver for DockerDriver {
         query: &ContainerListQuery,
         sort: ContainerNetworkSort,
     ) -> Result<ContainerPage<DockerContainerSummary>> {
-        Self::list_containers_request(profile, query, Some(sort)).await
+        self.list_containers_request(profile, query, Some(sort))
+            .await
     }
 
     async fn get_container(
@@ -183,7 +218,7 @@ impl ContainerDriver for DockerDriver {
         id: &str,
     ) -> Result<DockerContainerDetail> {
         let id = validate_resource_id(id, "容器 ID")?;
-        Self::connect_and(
+        self.connect_and(
             profile,
             "读取 Docker 容器详情",
             move |docker, profile| Box::pin(Self::get_container_async(docker, profile, id)),
@@ -199,9 +234,11 @@ impl ContainerDriver for DockerDriver {
     ) -> Result<DockerContainerStats> {
         let id = validate_resource_id(id, "容器 ID")?;
         ensure_container_stats_active(&cancellation)?;
-        Self::connect_and(
+        self.connect_read(
             profile,
             "读取 Docker 容器指标",
+            ReadKind::Ordinary,
+            Some(cancellation.clone()),
             move |docker, _profile| Box::pin(Self::container_stats_async(docker, id, cancellation)),
         )
         .await
@@ -218,9 +255,11 @@ impl ContainerDriver for DockerDriver {
         query.validate().map_err(DomainError::InvalidConfig)?;
         ensure_container_logs_active(&cancellation)?;
         let query = query.clone();
-        Self::connect_and(
+        self.connect_read(
             profile,
             "读取 Docker 容器日志",
+            ReadKind::Log,
+            Some(cancellation.clone()),
             move |docker, _profile| {
                 Box::pin(Self::container_logs_async(docker, id, query, cancellation))
             },
@@ -242,9 +281,11 @@ impl ContainerDriver for DockerDriver {
             .map_err(DomainError::InvalidConfig)?;
         ensure_container_logs_active(&cancellation)?;
         let query = query.clone();
-        Self::connect_and(
+        self.connect_read(
             profile,
             "持续读取 Docker 容器日志",
+            ReadKind::Log,
+            Some(cancellation.clone()),
             move |docker, _profile| {
                 Box::pin(Self::follow_container_logs_async(
                     docker,
@@ -265,7 +306,7 @@ impl ContainerDriver for DockerDriver {
     ) -> Result<ContainerPage<DockerImageSummary>> {
         query.validate().map_err(DomainError::InvalidConfig)?;
         let query = query.clone();
-        Self::connect_and(
+        self.connect_and(
             profile,
             "读取 Docker 镜像列表",
             move |docker, profile| Box::pin(Self::list_images_async(docker, profile, query)),
@@ -279,7 +320,7 @@ impl ContainerDriver for DockerDriver {
         id: &str,
     ) -> Result<DockerImageDetail> {
         let id = validate_resource_id(id, "镜像 ID")?;
-        Self::connect_and(
+        self.connect_and(
             profile,
             "读取 Docker 镜像详情",
             move |docker, profile| Box::pin(Self::get_image_async(docker, profile, id)),
@@ -306,7 +347,7 @@ impl ContainerDriver for DockerDriver {
         ensure_operation_active(&cancellation)?;
         let request = request.clone();
         let credential = credential.cloned();
-        Self::connect_and(
+        Self::connect_and_write(
             profile,
             "执行 Docker 镜像操作",
             move |docker, profile| {
@@ -329,7 +370,7 @@ impl ContainerDriver for DockerDriver {
     ) -> Result<ContainerPage<DockerNetworkSummary>> {
         query.validate().map_err(DomainError::InvalidConfig)?;
         let query = query.clone();
-        Self::connect_and(
+        self.connect_and(
             profile,
             "读取 Docker 网络列表",
             move |docker, profile| Box::pin(Self::list_networks_async(docker, profile, query)),
@@ -343,7 +384,7 @@ impl ContainerDriver for DockerDriver {
         id: &str,
     ) -> Result<DockerNetworkDetail> {
         let id = validate_resource_id(id, "网络 ID")?;
-        Self::connect_and(
+        self.connect_and(
             profile,
             "读取 Docker 网络详情",
             move |docker, profile| Box::pin(Self::get_network_async(docker, profile, id)),
@@ -358,7 +399,7 @@ impl ContainerDriver for DockerDriver {
     ) -> Result<ContainerPage<DockerVolumeSummary>> {
         query.validate().map_err(DomainError::InvalidConfig)?;
         let query = query.clone();
-        Self::connect_and(
+        self.connect_and(
             profile,
             "读取 Docker 数据卷列表",
             move |docker, profile| Box::pin(Self::list_volumes_async(docker, profile, query)),
@@ -372,7 +413,7 @@ impl ContainerDriver for DockerDriver {
         name: &str,
     ) -> Result<DockerVolumeDetail> {
         let name = validate_resource_id(name, "数据卷名称")?;
-        Self::connect_and(
+        self.connect_and(
             profile,
             "读取 Docker 数据卷详情",
             move |docker, profile| Box::pin(Self::get_volume_async(docker, profile, name)),
@@ -387,6 +428,8 @@ mod container_networks;
 mod driver_helpers;
 #[path = "driver_operations.rs"]
 mod driver_operations;
+#[path = "read_session.rs"]
+mod read_session;
 #[path = "resource_paging.rs"]
 mod resource_paging;
 #[path = "response_mapping.rs"]
@@ -394,6 +437,7 @@ mod response_mapping;
 
 use container_networks::*;
 use driver_helpers::*;
+use read_session::{ReadKind, ReadSession};
 use response_mapping::*;
 
 #[cfg(test)]

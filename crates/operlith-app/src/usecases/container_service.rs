@@ -20,6 +20,7 @@ use operlith_domain::error::{
 use operlith_domain::traits::{ContainerDriver, ContainerOperationCancellation};
 
 mod container_log_follow;
+mod container_session;
 
 #[cfg(test)]
 mod container_service_follow_tests;
@@ -27,14 +28,21 @@ mod container_service_follow_tests;
 #[cfg(test)]
 mod container_service_stats_tests;
 
+#[cfg(test)]
+mod container_session_tests;
+
 /// 容器管理只依赖领域接口；Docker 客户端类型不进入应用层和 UI。
 pub struct ContainerService {
     driver: Arc<dyn ContainerDriver>,
+    owns_session: bool,
 }
 
 impl ContainerService {
     pub fn new(driver: Arc<dyn ContainerDriver>) -> Self {
-        Self { driver }
+        Self {
+            driver,
+            owns_session: false,
+        }
     }
 
     pub fn driver(&self) -> &Arc<dyn ContainerDriver> {

@@ -34,6 +34,7 @@ impl ContainerView {
         self.engine_config_revision = self.engine_config_revision.wrapping_add(1);
         self.engine_draft_check.reset();
         self.invalidate_requests();
+        self.replace_engine_session();
         self.clear_resource_state();
         self.clear_private_search();
         if self.platform == ContainerPlatform::Docker {
@@ -59,6 +60,12 @@ impl ContainerView {
 
     /// 端点或页面上下文变化时结束全部 Engine 读取。单项刷新只失效所属请求。
     pub(super) fn invalidate_requests(&mut self) {
+        if let Some(service) = &self.service {
+            service.cancel_pending_reads();
+        }
+        if self.engine_draft_check.pending {
+            self.engine_draft_check.reset();
+        }
         self.request_id = self.request_id.wrapping_add(1);
         self.advance_engine_session();
         self.loading = false;

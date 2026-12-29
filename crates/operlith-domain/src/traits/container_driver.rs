@@ -32,6 +32,22 @@ pub type ContainerLogSink =
 /// 容器工具只通过该接口访问外部平台；具体 HTTP、socket 和 named pipe 代码留在基础设施层。
 #[async_trait]
 pub trait ContainerDriver: Send + Sync {
+    /// 可选的视图专属驱动。返回 None 时继续使用旧驱动，不管理其生命周期。
+    fn open_session(&self) -> Option<Arc<dyn ContainerDriver>> {
+        None
+    }
+
+    /// 取消本会话的读取。后续读取仍可继续。
+    fn cancel_pending_reads(&self) {}
+
+    /// 同步拒绝后续工作并通知本会话退出。重复调用应安全。
+    fn close_session(&self) {}
+
+    /// 已排队或实际执行中且尚未退出的读取数量。
+    fn pending_reads(&self) -> usize {
+        0
+    }
+
     async fn test_connection(
         &self,
         _profile: &ContainerEndpointProfile,

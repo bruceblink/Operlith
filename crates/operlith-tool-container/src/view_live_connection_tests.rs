@@ -354,3 +354,112 @@ fn real_services_preserve_adopted_targets_after_draft_failure(cx: &mut TestAppCo
         verify_registry(&mut harness, &endpoints);
     }
 }
+
+fn open_engine_view(
+    cx: &mut TestAppContext,
+    service: Arc<ContainerService>,
+) -> (Entity<ContainerView>, VisualTestContext) {
+    let mut entity = None;
+    let window = cx.add_window(|window, cx| {
+        let view = cx.new(|cx| ContainerView::with_service(service, window, cx));
+        entity = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    (
+        entity.expect("容器视图"),
+        VisualTestContext::from_window(*window, cx),
+    )
+}
+
+fn wait_engine_view(
+    visual: &mut VisualTestContext,
+    view: &Entity<ContainerView>,
+    ready: impl Fn(&ContainerView) -> bool,
+) {
+    let deadline = Instant::now() + Duration::from_secs(30);
+    loop {
+        visual.run_until_parked();
+        if visual.update(|_, app| ready(view.read(app))) {
+            return;
+        }
+        assert!(Instant::now() < deadline, "等待专用 Engine 视图超时");
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+#[ignore = "需要显式指定专用 C1 只读 Engine 代理"]
+#[gpui_kit::test]
+fn real_engine_sessions_close_independently(cx: &mut TestAppContext) {
+    use super::ContainerSection;
+    use operlith_domain::entities::ContainerListQuery;
+    use operlith_domain::error::{ContainerErrorCategory, DomainError};
+
+    let endpoints = Endpoints::from_env();
+    cx.update(gpui_kit::component::init);
+    cx.executor().allow_parking();
+    let root = Arc::new(ContainerService::new(Arc::new(DockerDriver::new())));
+    let (view_a, mut visual_a) = open_engine_view(cx, root.clone());
+    let (view_b, mut visual_b) = open_engine_view(cx, root);
+    wait_engine_view(&mut visual_a, &view_a, |view| {
+        view.connection.is_some() && !view.loading
+    });
+    wait_engine_view(&mut visual_b, &view_b, |view| {
+        view.connection.is_some() && !view.loading
+    });
+    view_a.update(&mut visual_a, |view, cx| {
+        view.select_section(ContainerSection::Containers, cx)
+    });
+    view_b.update(&mut visual_b, |view, cx| {
+        view.select_section(ContainerSection::Containers, cx)
+    });
+    wait_engine_view(&mut visual_a, &view_a, |view| {
+        view.containers.is_some() && !view.loading
+    });
+    wait_engine_view(&mut visual_b, &view_b, |view| {
+        view.containers.is_some() && !view.loading
+    });
+    let (session_a, profile) = visual_a.update(|_, app| {
+        let view = view_a.read(app);
+        assert_eq!(view.profile.address, endpoints.engine);
+        (view.service.clone().expect("A 会话"), view.profile.clone())
+    });
+    let weak_a = view_a.downgrade();
+    drop(view_a);
+    visual_a.update(|window, _| window.remove_window());
+    cx.run_until_parked();
+    assert!(weak_a.upgrade().is_none(), "A 视图应已释放");
+
+    let (send, receive) = async_channel::bounded(1);
+    view_b.update(&mut visual_b, |_, cx| {
+        cx.spawn(async move |_, _| {
+            let rejected = matches!(
+                session_a
+                    .list_containers_page(&profile, &ContainerListQuery::default(), None)
+                    .await,
+                Err(DomainError::Container(error))
+                    if error.category == ContainerErrorCategory::Cancelled
+            );
+            let pending = session_a.close_session(Duration::from_millis(120)).await;
+            let _ = send.try_send((rejected, pending));
+        })
+        .detach();
+    });
+    let previous = visual_b.update(|_, app| view_b.read(app).request_id);
+    view_b.update(&mut visual_b, |view, cx| view.refresh(cx));
+    wait_engine_view(&mut visual_b, &view_b, |view| {
+        view.request_id != previous
+            && !view.loading
+            && view.containers.is_some()
+            && view.error.is_none()
+    });
+    let deadline = Instant::now() + Duration::from_secs(30);
+    let result = loop {
+        visual_b.run_until_parked();
+        if let Ok(result) = receive.try_recv() {
+            break result;
+        }
+        assert!(Instant::now() < deadline, "等待 A 会话关闭结果超时");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert_eq!(result, (true, 0), "A 关闭后拒绝新请求且无未退出读取");
+}

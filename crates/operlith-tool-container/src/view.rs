@@ -309,6 +309,8 @@ enum ConnectionIssue {
 /// Docker 连接和资源查询的主视图；没有服务时只渲染静态空状态，供 headless 布局测试使用。
 pub struct ContainerView {
     service: Option<Arc<ContainerService>>,
+    service_root: Option<Arc<ContainerService>>,
+    _quit_subscription: Option<Subscription>,
     registry_service: Option<Arc<ContainerRegistryService>>,
     docker_endpoint_input: Option<Entity<InputState>>,
     docker_input_subscription: Option<Subscription>,
@@ -459,6 +461,8 @@ mod registry_view;
 mod resource_views;
 #[path = "view/resources.rs"]
 mod resources;
+#[path = "view/session.rs"]
+mod session;
 #[path = "view/setup.rs"]
 mod setup;
 #[path = "view/state.rs"]
@@ -492,6 +496,10 @@ mod resource_table_tests;
 #[cfg(test)]
 #[path = "view_paging_tests.rs"]
 mod paging_tests;
+
+#[cfg(test)]
+#[path = "view_session_tests.rs"]
+mod session_tests;
 
 #[cfg(test)]
 #[path = "copy_tests.rs"]
