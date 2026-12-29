@@ -1,7 +1,9 @@
 use gpui_kit::component::notification::Notification;
 use gpui_kit::{Context, ScrollStrategy, Window};
+use operlith_domain::entities::DriverKind;
 
 use super::{TableTreeFilter, TableTreePanel, row::TreeRow};
+use crate::sql_completion::is_system_schema;
 
 impl TableTreePanel {
     /// Makes a SQL table target visible without changing the query execution context.
@@ -24,9 +26,7 @@ impl TableTreePanel {
             self.search_query.clear();
         }
         self.table_filter = TableTreeFilter::All;
-        self.selected = None;
-        self.pending_navigation = Some((schema.clone(), table.clone()));
-        self.active_schema = Some(schema);
+        self.pending_navigation = Some((schema, table));
         self.invalidate_tree_rows();
         self.start_pending_navigation(cx);
         cx.notify();
@@ -36,17 +36,13 @@ impl TableTreePanel {
         let Some((target_schema, target_table)) = self.pending_navigation.clone() else {
             return;
         };
-        let Some(schema) = self
-            .schemas
-            .iter()
-            .find(|item| item.name == target_schema)
-            .or_else(|| {
-                self.schemas
-                    .iter()
-                    .find(|item| item.name.eq_ignore_ascii_case(&target_schema))
-            })
-            .map(|item| item.name.clone())
-        else {
+        let Some(connection) = self.connection.as_ref() else {
+            return;
+        };
+        let Some(schema) = find_object(&self.schemas, &target_schema, connection.driver, |item| {
+            &item.name
+        })
+        .map(|item| item.name.clone()) else {
             if self.loading_schemas {
                 return;
             }
@@ -61,8 +57,6 @@ impl TableTreePanel {
         if schema != target_schema {
             self.pending_navigation = Some((schema.clone(), target_table));
         }
-        self.active_schema = Some(schema.clone());
-
         self.open_schemas.insert(schema.clone());
         let loaded = self
             .expanded
@@ -88,18 +82,12 @@ impl TableTreePanel {
         if entry.loading {
             return;
         }
-        let actual_table = entry
-            .tables
-            .iter()
-            .find(|table| table.name == target_table)
-            .or_else(|| {
-                entry
-                    .tables
-                    .iter()
-                    .find(|table| table.name.eq_ignore_ascii_case(&target_table))
-            })
-            .map(|table| table.name.clone());
-        let Some(actual_table) = actual_table else {
+        let Some(connection) = self.connection.as_ref() else {
+            return;
+        };
+        let Some(table) = find_object(&entry.tables, &target_table, connection.driver, |table| {
+            &table.name
+        }) else {
             self.pending_navigation = None;
             self.pending_notification = Some(
                 Notification::warning(format!("当前连接未找到表：{schema}.{target_table}"))
@@ -109,6 +97,13 @@ impl TableTreePanel {
             return;
         };
 
+        let actual_table = table.name.clone();
+        self.open_schemas.insert(schema.to_string());
+        self.collapsed_table_groups
+            .remove(&(schema.to_string(), table.is_view));
+        if !self.show_system && is_system_schema(schema) {
+            self.toggle_show_system(cx);
+        }
         self.selected = Some((schema.to_string(), actual_table.clone()));
         self.record_recent_table(schema.to_string(), actual_table.clone(), cx);
         self.pending_navigation = None;
@@ -128,4 +123,22 @@ impl TableTreePanel {
             Some(Notification::info(format!("已定位到 {schema}.{actual_table}")).autohide(true));
         cx.notify();
     }
+}
+
+fn find_object<'a, T>(
+    items: &'a [T],
+    target: &str,
+    driver: DriverKind,
+    name: impl Fn(&T) -> &str,
+) -> Option<&'a T> {
+    items.iter().find(|item| name(item) == target).or_else(|| {
+        if driver == DriverKind::Postgres {
+            // SQL references already fold unquoted names. Quoted names must match exactly.
+            None
+        } else {
+            items
+                .iter()
+                .find(|item| name(item).eq_ignore_ascii_case(target))
+        }
+    })
 }

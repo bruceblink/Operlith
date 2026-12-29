@@ -25,7 +25,7 @@ use parking_lot::RwLock;
 use ropey::Rope;
 
 pub use cache::SchemaCache;
-pub(crate) use object_locator::{parse_table_reference, table_reference_at_cursor};
+pub(crate) use object_locator::{TableReference, parse_table_reference, table_reference_at_cursor};
 
 /// 单次补全 / 预拉最多跟踪这些不同表，避免异常长 SQL 发起大量元数据请求。
 const MAX_EXTRACTED_TABLE_REFERENCES: usize = 128;

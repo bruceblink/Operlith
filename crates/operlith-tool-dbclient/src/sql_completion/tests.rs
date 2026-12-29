@@ -1,4 +1,5 @@
 use super::*;
+use operlith_domain::entities::DriverKind;
 
 #[test]
 fn keywords_uppercase_only() {
@@ -174,25 +175,66 @@ fn extract_tables_strip_quotes() {
     assert_eq!(v_mysql, vec![(Some("db".to_string()), "tbl".to_string())]);
 }
 
+fn reference(catalog: Option<&str>, schema: Option<&str>, table: &str) -> Option<TableReference> {
+    Some(TableReference {
+        catalog: catalog.map(str::to_owned),
+        schema: schema.map(str::to_owned),
+        table: table.into(),
+    })
+}
+
 #[test]
 fn parse_table_reference_supports_qualified_and_quoted_names() {
     assert_eq!(
-        parse_table_reference("public.users"),
-        Some((Some("public".to_string()), "users".to_string()))
+        parse_table_reference("public.users", DriverKind::Postgres),
+        reference(None, Some("public"), "users")
     );
     assert_eq!(
-        parse_table_reference("`sales db`.`order.items`"),
-        Some((Some("sales db".to_string()), "order.items".to_string()))
+        parse_table_reference("`sales db`.`order.items`", DriverKind::Mysql),
+        reference(None, Some("sales db"), "order.items")
     );
     assert_eq!(
-        parse_table_reference("catalog.public.audit_log"),
-        Some((Some("public".to_string()), "audit_log".to_string()))
+        parse_table_reference("catalog.public.audit_log", DriverKind::Postgres),
+        reference(Some("catalog"), Some("public"), "audit_log")
     );
     assert_eq!(
-        parse_table_reference("\"FROM\""),
-        Some((None, "FROM".to_string()))
+        parse_table_reference("\"FROM\"", DriverKind::Postgres),
+        reference(None, None, "FROM")
     );
-    assert_eq!(parse_table_reference("SELECT users"), None);
+    assert_eq!(
+        parse_table_reference("SELECT users", DriverKind::Postgres),
+        None
+    );
+}
+
+#[test]
+fn postgres_table_reference_folds_unquoted_names_and_retains_qualifiers() {
+    assert_eq!(
+        parse_table_reference(
+            "Catalog /* note */ . PUBLIC . \"ORDERS\"",
+            DriverKind::Postgres
+        ),
+        reference(Some("catalog"), Some("public"), "ORDERS")
+    );
+    let sql = "SELECT * FROM \"Catalog\".\"PUBLIC\".ORDERS";
+    assert_eq!(
+        table_reference_at_cursor(sql, sql.len(), DriverKind::Postgres),
+        reference(Some("Catalog"), Some("PUBLIC"), "orders")
+    );
+    for invalid in [
+        "catalog.public.",
+        "server.catalog.public.orders",
+        "'catalog'.public.orders",
+        "`orders`",
+        "123",
+        "$1",
+    ] {
+        assert_eq!(
+            parse_table_reference(invalid, DriverKind::Postgres),
+            None,
+            "{invalid}"
+        );
+    }
 }
 
 #[test]
@@ -203,27 +245,20 @@ fn table_reference_at_cursor_matches_only_table_context() {
     let value_cursor = sql.find("value").expect("value is present") + 2;
 
     assert_eq!(
-        table_reference_at_cursor(
-            sql,
-            user_cursor,
-            Some(operlith_domain::entities::DriverKind::Postgres)
-        ),
-        Some((Some("public".to_string()), "users".to_string()))
+        table_reference_at_cursor(sql, user_cursor, DriverKind::Postgres),
+        reference(None, Some("public"), "users")
     );
     assert_eq!(
-        table_reference_at_cursor(
-            sql,
-            order_cursor,
-            Some(operlith_domain::entities::DriverKind::Mysql)
-        ),
-        Some((Some("sales".to_string()), "orders".to_string()))
+        table_reference_at_cursor(sql, order_cursor, DriverKind::Mysql),
+        reference(None, Some("sales"), "orders")
     );
     assert_eq!(
-        table_reference_at_cursor(
-            sql,
-            value_cursor,
-            Some(operlith_domain::entities::DriverKind::Postgres)
-        ),
+        table_reference_at_cursor(sql, value_cursor, DriverKind::Postgres),
+        None
+    );
+    let sql = "SELECT * FROM public.users(1)";
+    assert_eq!(
+        table_reference_at_cursor(sql, 22, DriverKind::Postgres),
         None
     );
 }
@@ -233,23 +268,15 @@ fn table_reference_at_cursor_skips_comments_and_table_modifiers() {
     let sql = "-- FROM hidden\nCREATE TABLE IF NOT EXISTS public.audit_log (id int)";
     let cursor = sql.find("audit_log").expect("audit_log is present") + 3;
     assert_eq!(
-        table_reference_at_cursor(
-            sql,
-            cursor,
-            Some(operlith_domain::entities::DriverKind::Postgres)
-        ),
-        Some((Some("public".to_string()), "audit_log".to_string()))
+        table_reference_at_cursor(sql, cursor, DriverKind::Postgres),
+        reference(None, Some("public"), "audit_log")
     );
 
     let sql = "DROP TABLE IF EXISTS public.old_table";
     let cursor = sql.find("old_table").expect("old_table is present") + 2;
     assert_eq!(
-        table_reference_at_cursor(
-            sql,
-            cursor,
-            Some(operlith_domain::entities::DriverKind::Postgres)
-        ),
-        Some((Some("public".to_string()), "old_table".to_string()))
+        table_reference_at_cursor(sql, cursor, DriverKind::Postgres),
+        reference(None, Some("public"), "old_table")
     );
 }
 

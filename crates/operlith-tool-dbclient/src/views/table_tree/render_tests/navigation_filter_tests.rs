@@ -88,3 +88,116 @@ fn recent_filter_refreshes_after_recording_table(cx: &mut TestAppContext) {
         }));
     });
 }
+
+#[gpui_kit::test]
+fn table_group_header_click_collapses_only_its_group_and_locate_reopens_it(
+    cx: &mut TestAppContext,
+) {
+    cx.update(gpui_kit::component::init);
+    let (service, redis_service, mongo_service) = build_services();
+    let mut panel_entity = None;
+    let (_, cx) = cx.add_window_view(|window, cx| {
+        let connection_list = cx.new(|cx| {
+            ConnectionListPanel::new(
+                service.clone(),
+                redis_service.clone(),
+                mongo_service.clone(),
+                window,
+                cx,
+            )
+        });
+        let panel = cx.new(|cx| {
+            TableTreePanel::new(
+                service.clone(),
+                SchemaCache::new_shared(),
+                connection_list,
+                window,
+                cx,
+            )
+        });
+        panel_entity = Some(panel.clone());
+        gpui_kit::component::Root::new(panel, window, cx)
+    });
+    let panel = panel_entity.expect("表树面板应创建");
+
+    cx.update(|_, app| {
+        panel.update(app, |panel, _| {
+            panel.connection = Some(ConnectionConfig::new_mysql(
+                "测试连接",
+                "127.0.0.1",
+                3306,
+                "root",
+            ));
+            panel.schemas = vec![Schema {
+                name: "public".into(),
+                charset: None,
+                collation: None,
+            }];
+            panel.open_schemas.insert("public".into());
+            panel.expanded.insert(
+                "public".into(),
+                super::super::SchemaTables {
+                    tables: vec![
+                        Table {
+                            name: "users".into(),
+                            schema: "public".into(),
+                            comment: None,
+                            is_view: false,
+                            size_bytes: None,
+                        },
+                        Table {
+                            name: "audit_log".into(),
+                            schema: "public".into(),
+                            comment: None,
+                            is_view: true,
+                            size_bytes: None,
+                        },
+                    ],
+                    ..Default::default()
+                },
+            );
+            panel.invalidate_tree_rows();
+        });
+    });
+    panel.update(cx, |_, cx| cx.notify());
+    cx.run_until_parked();
+
+    let tables_header = cx
+        .debug_bounds("table-group-public-tables")
+        .expect("表分组标题应渲染");
+    assert!(cx.update(|_, app| {
+        panel
+            .read(app)
+            .tree_rows_view("")
+            .rows
+            .iter()
+            .any(|row| matches!(row, super::super::row::TreeRow::Table { key, is_view: false, .. } if key.1 == "users"))
+    }));
+
+    cx.simulate_click(tables_header.center(), Modifiers::default());
+    cx.run_until_parked();
+
+    let rows = cx.update(|_, app| panel.read(app).tree_rows_view("").rows.clone());
+    assert!(!rows.iter().any(|row| {
+        matches!(row, super::super::row::TreeRow::Table { key, is_view: false, .. } if key.1 == "users")
+    }));
+    assert!(rows.iter().any(|row| {
+        matches!(row, super::super::row::TreeRow::Table { key, is_view: true, .. } if key.1 == "audit_log")
+    }));
+
+    panel.update_in(cx, |panel, window, cx| {
+        panel.connection.as_mut().expect("连接存在").driver = DriverKind::Postgres;
+        panel.active_schema = Some("alternate".into());
+        panel.locate_table("public".into(), "users".into(), window, cx);
+        assert_eq!(panel.selected, Some(("public".into(), "users".into())));
+        assert!(panel.tree_rows_view("").rows.iter().any(|row| {
+            matches!(row, super::super::row::TreeRow::Table { key, .. } if key.1 == "users")
+        }));
+
+        for (schema, table) in [("PUBLIC", "users"), ("public", "USERS")] {
+            panel.locate_table(schema.into(), table.into(), window, cx);
+            assert_eq!(panel.selected, Some(("public".into(), "users".into())));
+            assert_eq!(panel.active_schema.as_deref(), Some("alternate"));
+        }
+    });
+}

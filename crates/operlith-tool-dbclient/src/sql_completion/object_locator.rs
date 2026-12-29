@@ -15,38 +15,25 @@ pub(super) struct SqlToken {
     pub kind: TokenKind,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) struct TableReference {
+    pub(crate) catalog: Option<String>,
+    pub(crate) schema: Option<String>,
+    pub(crate) table: String,
+}
+
 /// Parses a selected SQL identifier such as `users` or `public.users`.
-pub(crate) fn parse_table_reference(value: &str) -> Option<(Option<String>, String)> {
-    let value = value.trim();
-    if value.is_empty() {
-        return None;
-    }
-    let tokens = tokenize(value, None);
-    let mut index = 0;
-    let mut parts = Vec::new();
-    while let Some(token) = tokens.get(index) {
-        let TokenKind::Word { .. } = token.kind else {
-            return None;
-        };
-        parts.push(clean_identifier(value, *token)?);
-        index += 1;
-        if index == tokens.len() {
-            break;
-        }
-        if !matches!(tokens[index].kind, TokenKind::Symbol(b'.')) {
-            return None;
-        }
-        index += 1;
-    }
-    qualified_parts(parts)
+pub(crate) fn parse_table_reference(value: &str, driver: DriverKind) -> Option<TableReference> {
+    let tokens = tokenize(value, driver);
+    parse_reference_tokens(value, &tokens, driver)
 }
 
 /// Finds the table reference containing a UTF-8 byte cursor in SQL text.
 pub(crate) fn table_reference_at_cursor(
     sql: &str,
     cursor: usize,
-    driver: Option<DriverKind>,
-) -> Option<(Option<String>, String)> {
+    driver: DriverKind,
+) -> Option<TableReference> {
     let tokens = tokenize(sql, driver);
     let cursor = cursor.min(sql.len());
     let mut index = 0;
@@ -79,26 +66,64 @@ pub(crate) fn table_reference_at_cursor(
 
         let start = tokens[first_index].start;
         let end = tokens[end_index].end;
-        if (start..=end).contains(&cursor)
-            && let Some(reference) = parse_table_reference(&sql[start..end])
-        {
-            return Some(reference);
+        if (start..=end).contains(&cursor) {
+            let next = tokens.get(end_index + 1).map(|token| token.kind);
+            if next == Some(TokenKind::Symbol(b'.')) {
+                return None;
+            }
+            if next == Some(TokenKind::Symbol(b'('))
+                && ["FROM", "JOIN", "USING"]
+                    .iter()
+                    .any(|word| word_is(sql, tokens[index], word))
+            {
+                return None;
+            }
+            return parse_reference_tokens(sql, &tokens[first_index..=end_index], driver);
         }
         index = end_index.saturating_add(1);
     }
     None
 }
 
-fn qualified_parts(mut parts: Vec<(String, bool)>) -> Option<(Option<String>, String)> {
-    if parts.is_empty() {
+fn parse_reference_tokens(
+    sql: &str,
+    tokens: &[SqlToken],
+    driver: DriverKind,
+) -> Option<TableReference> {
+    // Current PostgreSQL database, schema and relation are the maximum qualification.
+    if tokens.len().is_multiple_of(2) || (driver == DriverKind::Postgres && tokens.len() > 5) {
         return None;
     }
-    let (table, quoted) = parts.pop()?;
-    if !quoted && is_reserved_table_word(&table) {
-        return None;
+
+    let mut parts = Vec::new();
+    for (index, token) in tokens.iter().copied().enumerate() {
+        if index % 2 != 0 {
+            if token.kind != TokenKind::Symbol(b'.') {
+                return None;
+            }
+            continue;
+        }
+        let (mut name, quoted) = clean_identifier(sql, token)?;
+        if !quoted && index == tokens.len() - 1 && is_reserved_table_word(&name) {
+            return None;
+        }
+        if driver == DriverKind::Postgres {
+            if name.len() > 63
+                || (!quoted && name.starts_with(|ch: char| ch.is_ascii_digit() || ch == '$'))
+            {
+                return None;
+            }
+            if !quoted {
+                name.make_ascii_lowercase();
+            }
+        }
+        parts.push(name);
     }
-    let schema = parts.pop().map(|(schema, _)| schema);
-    Some((schema, table))
+    Some(TableReference {
+        table: parts.pop()?,
+        schema: parts.pop(),
+        catalog: parts.pop(),
+    })
 }
 
 fn is_reserved_table_word(value: &str) -> bool {
@@ -196,10 +221,10 @@ pub(super) fn word_is(sql: &str, token: SqlToken, expected: &str) -> bool {
         && sql[token.start..token.end].eq_ignore_ascii_case(expected)
 }
 
-fn tokenize(sql: &str, driver: Option<DriverKind>) -> Vec<SqlToken> {
-    tokenize_with_trivia(sql, driver)
+fn tokenize(sql: &str, driver: DriverKind) -> Vec<SqlToken> {
+    tokenize_with_trivia(sql, Some(driver))
         .into_iter()
-        .filter(|token| !matches!(token.kind, TokenKind::Comment | TokenKind::Literal))
+        .filter(|token| token.kind != TokenKind::Comment)
         .collect()
 }
 
