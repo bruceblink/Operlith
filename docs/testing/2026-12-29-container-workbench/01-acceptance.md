@@ -546,6 +546,33 @@ cargo test-all
 
 主仓 `cargo fmt-check`、`make size-check log-check`、`cargo check-all`、`cargo clippy-all`、`cargo build --workspace --locked` 和 `cargo test-all` 通过。全仓 122 组，3,477 项通过、0 项失败、57 项忽略。容器工具 185 项通过、10 项忽略，Shell 定向 30 项通过。Python 10 项通过。另行运行的 11 项真实 Engine 与 Registry 测试全部通过，含五轮 C0 测试。定向与全仓数量不相加。Apple ld `__eh_frame` 和 block 0.1.6 兼容性提示仍在。见[复现说明](lab/01-event-recovery.md)。
 
+### 双容器指标切换（任务 09 第四项）
+
+2026-12-30，父提交为 `e43adb87`，候选源码树为 `66e7443c258dbf55c1aaae6fe0e72639d5f45961`。使用 macOS ARM64、Rust stable 1.101.0 和同一本机 Docker Engine。
+
+两个专属容器使用缓存的 Linux ARM64 Alpine 3.20 镜像，均无网络。镜像 ID 为 `sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc`。私有只读代理只允许这两个容器的请求。
+
+GPUI 离屏先显示 A 的首个样本。代理挂起 A 的第二次真实指标响应。换选 B 后，A 的样本、历史和 CPU 基准清空。B 未自动采样。测试手动开始 B，核对样本身份，停止后再次启动，再关闭视图。代理观察到 A 请求取消，未发送挂起响应。旧回调隔离另由既有受控测试验证。
+
+归档首轮 Rust 测试实际通过，协调程序因 `--nocapture` 输出行格式误报失败。修正精确测试名和统计解析后，归档复跑 1/1 通过，耗时 0.26 秒。专属资源已清理。
+
+主工作区精确测试 1/1 通过，耗时 0.29 秒。代理记录 A 请求 2 次，其中 1 次挂起后取消，挂起的响应未发送。B 请求 2 次。活动读取、事件流、过期和拒绝计数均为 0。视图读取已释放，专属容器和私有目录已清理。诊断保存在 `target/stats-switch-evidence/`。
+
+容器工具包 185 项通过、0 项失败、16 项忽略。离线 Python 代理测试 2 项通过。格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建通过。全仓 `cargo test-all` 共 127 组，3,490 项通过、0 项失败、89 项忽略。真实专项 1 项和离线 Python 代理 2 项均单独执行。
+
+#### 复现条件与命令
+
+使用本机 Docker Unix socket 和缓存镜像。脚本核对本轮专属容器和私有代理身份，运行精确测试后清理资源。见[双容器实验脚本](lab/run-stats-switch.py)。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B docs/testing/2026-12-29-container-workbench/lab/test_stats_switch_proxy.py
+python3 -B docs/testing/2026-12-29-container-workbench/lab/run-stats-switch.py \
+  --target-dir "$(pwd -P)/target/stats-switch-build"
+```
+
+本项只覆盖同一引擎的两个容器。任务 08 的不同实体引擎，以及原生窗口、实际键鼠和跨平台验收仍待完成。
+
 ### 后续范围
 
 任务 07 的队列、退出、脱敏和窗口预算已通过本机专项验证，复制与导出通过代码、离屏交互及隔离文件测试。任务 08 的容器列表和四类资源详情已通过本机专项验证。任务 07、08、09 的原生窗口与跨平台验收仍待完成。任务 09 的持续采样已通过本机专项验证。各节点的直接前置和验收条件见[主计划任务节点表](../../01-development-plan.md#任务节点表)。本记录保留候选和实际验收证据。

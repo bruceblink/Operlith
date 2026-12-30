@@ -1,5 +1,8 @@
 //! C0 专属无网络容器的一次指标读取。仅显式启用时连接本机私有代理。
 
+#[path = "view_stats_switch_live_tests.rs"]
+mod switch_tests;
+
 use std::time::Duration;
 
 use chrono::{DateTime, FixedOffset};
