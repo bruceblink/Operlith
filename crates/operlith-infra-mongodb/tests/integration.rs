@@ -512,3 +512,68 @@ async fn test_insert_many_skips_duplicate_ids() {
 
     let _ = driver.run_command(&cfg, &db, json!({"drop": coll})).await;
 }
+
+#[tokio::test]
+#[ignore = "需要专属回环 MongoDB 和 operlith_objects 数据库"]
+async fn dedicated_database_and_collection_navigation() {
+    let config = build_config_from_env().expect("缺少 MongoDB 专属测试配置");
+    assert!(
+        config
+            .host
+            .parse::<std::net::IpAddr>()
+            .is_ok_and(|ip| ip.is_loopback()),
+        "只允许回环测试地址"
+    );
+    assert_eq!(
+        config.database.as_deref(),
+        Some("operlith_objects"),
+        "需要专属测试数据库"
+    );
+    let db = "operlith_objects";
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("测试时钟")
+        .as_nanos();
+    let collection = format!("objects_probe_{}_{}", std::process::id(), nonce);
+    let driver = MongoDriver::new();
+    // 显式创建成功后才拥有该集合。创建失败时不执行清理。
+    driver
+        .run_command(&config, db, json!({"create": collection}))
+        .await
+        .expect("创建本次专属集合");
+    let evidence: Result<(), &'static str> = async {
+        driver
+            .insert_one(
+                &config,
+                db,
+                &collection,
+                json!({"_id": "probe", "kind": "test"}),
+            )
+            .await
+            .map_err(|_| "写入合成文档失败")?;
+        let databases = driver
+            .list_databases(&config)
+            .await
+            .map_err(|_| "列出数据库失败")?;
+        if !databases.iter().any(|item| item.name == db) {
+            return Err("数据库列表缺少专属数据库");
+        }
+        let collections = driver
+            .list_collections(&config, db)
+            .await
+            .map_err(|_| "列出集合失败")?;
+        if !collections
+            .iter()
+            .any(|item| item.name == collection && item.database == db && !item.is_view)
+        {
+            return Err("集合列表缺少本次专属集合");
+        }
+        Ok(())
+    }
+    .await;
+    let cleanup = driver
+        .run_command(&config, db, json!({"drop": collection}))
+        .await;
+    assert!(cleanup.is_ok(), "清理本次专属集合失败");
+    assert!(evidence.is_ok(), "{evidence:?}");
+}

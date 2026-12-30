@@ -1,4 +1,4 @@
-use std::{net::IpAddr, time::Duration};
+use std::time::Duration;
 
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext as _, Entity, VisualTestContext};
@@ -9,6 +9,8 @@ use operlith_infra_postgres::PostgresDriver;
 
 use super::*;
 
+use crate::views::postgres_test_config;
+
 const EMPTY_JOIN: &str = "SELECT * FROM parents p JOIN children c ON ";
 const WITHOUT_FK: &str = "SELECT * FROM parents p JOIN orphans o ON ";
 const WITH_CONDITION: &str = "SELECT * FROM parents p JOIN children c ON c.parent_id = p.id";
@@ -16,7 +18,8 @@ const WITH_CONDITION: &str = "SELECT * FROM parents p JOIN children c ON c.paren
 #[test]
 fn postgres_config_requires_verified_tls_for_non_loopback_hosts() {
     let config_for = |host: &str| {
-        postgres_config_from_parts(
+        postgres_test_config::postgres_config_from_parts(
+            "外键补全测试",
             host.into(),
             5432,
             "test-user".into(),
@@ -42,7 +45,8 @@ fn postgres_config() -> ConnectionConfig {
             .and_then(|value| value.into_string().ok())
             .expect("缺少或无效的隔离 PostgreSQL 测试配置")
     };
-    postgres_config_from_parts(
+    postgres_test_config::postgres_config_from_parts(
+        "外键补全测试",
         env("OPERLITH_TEST_POSTGRES_HOST"),
         env("OPERLITH_TEST_POSTGRES_PORT")
             .parse()
@@ -51,31 +55,6 @@ fn postgres_config() -> ConnectionConfig {
         env("OPERLITH_TEST_POSTGRES_DB"),
         env("OPERLITH_TEST_POSTGRES_PASSWORD"),
     )
-}
-
-fn postgres_config_from_parts(
-    host: String,
-    port: u16,
-    user: String,
-    database: String,
-    password: String,
-) -> ConnectionConfig {
-    let ip_host = host
-        .strip_prefix('[')
-        .and_then(|value| value.strip_suffix(']'))
-        .unwrap_or(&host);
-    let loopback = host.eq_ignore_ascii_case("localhost")
-        || ip_host
-            .parse::<IpAddr>()
-            .is_ok_and(|address| address.is_loopback());
-    ConnectionConfig {
-        driver: DriverKind::Postgres,
-        database: Some(database),
-        password,
-        tls: !loopback,
-        tls_verify: TlsVerify::Full,
-        ..ConnectionConfig::new_mysql("外键补全测试", host, port, user)
-    }
 }
 
 struct Fixture {

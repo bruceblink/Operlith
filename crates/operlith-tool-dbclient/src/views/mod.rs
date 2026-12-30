@@ -7,6 +7,8 @@ mod connection_target;
 pub mod data_sync_dialog;
 pub mod dbclient_view;
 pub mod history_dialog;
+#[cfg(test)]
+mod postgres_test_config;
 pub mod query_panel;
 pub mod query_tab;
 mod recent_connections_dialog;

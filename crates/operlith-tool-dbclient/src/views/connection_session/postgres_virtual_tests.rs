@@ -6,7 +6,7 @@ use std::sync::Arc;
 use gpui_kit::component::Root;
 use gpui_kit::{AppContext as _, Entity, TestAppContext, VisualTestContext, px, size};
 use operlith_app::ConnectionService;
-use operlith_domain::entities::{ConnectionConfig, DriverKind, Query, Value};
+use operlith_domain::entities::{ConnectionConfig, DriverKind, Query, TlsVerify, Value};
 use operlith_domain::traits::Driver;
 use operlith_infra_postgres::PostgresDriver;
 
@@ -18,6 +18,8 @@ use crate::views::query_tab::QueryTab;
 use crate::views::result_panel::ResultState;
 use crate::views::table_tree::render_tests::build_services;
 
+use crate::views::postgres_test_config;
+
 fn postgres_config() -> ConnectionConfig {
     let host = std::env::var("OPERLITH_TEST_POSTGRES_HOST").expect("缺少测试主机");
     let port = std::env::var("OPERLITH_TEST_POSTGRES_PORT")
@@ -27,11 +29,37 @@ fn postgres_config() -> ConnectionConfig {
     let user = std::env::var("OPERLITH_TEST_POSTGRES_USER").expect("缺少测试账号");
     let password = std::env::var("OPERLITH_TEST_POSTGRES_PASSWORD").expect("缺少测试密码");
     let database = std::env::var("OPERLITH_TEST_POSTGRES_DB").expect("缺少测试数据库");
-    ConnectionConfig {
-        driver: DriverKind::Postgres,
+    postgres_test_config::postgres_config_from_parts(
+        "PostgreSQL 对象树验收",
+        host,
+        port,
+        user,
+        database,
         password,
-        database: Some(database),
-        ..ConnectionConfig::new_mysql("PostgreSQL 对象树验收", host, port, user)
+    )
+}
+
+#[test]
+fn postgres_virtual_config_requires_verified_remote_tls() {
+    let config_for = |host: &str| {
+        postgres_test_config::postgres_config_from_parts(
+            "PostgreSQL 对象树验收",
+            host.into(),
+            5432,
+            "test-user".into(),
+            "test-db".into(),
+            String::new(),
+        )
+    };
+    for host in ["localhost", "127.0.0.1", "::1", "[::1]"] {
+        let config = config_for(host);
+        assert!(!config.tls);
+        assert!(config.tls_verify == TlsVerify::Full);
+    }
+    for host in ["db.example.test", "192.0.2.1"] {
+        let config = config_for(host);
+        assert!(config.tls);
+        assert!(config.tls_verify == TlsVerify::Full);
     }
 }
 
