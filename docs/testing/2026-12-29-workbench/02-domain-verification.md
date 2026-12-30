@@ -278,6 +278,44 @@ cargo +stable test --locked --offline -p operlith-tool-dbclient --lib views::que
 
 其余检查命令见[结果导出专项](#23-结果导出专项)。大负载比较、原生窗口、跨平台和完整结构化结果矩阵仍待验收。
 
+## 24 HTTP 取消结果专项
+
+2026-12-30，父提交为 `dc6c7638`，候选源码树为 `87ceec7e05d8476d27e9962ebead0b4f35fb179a`。macOS ARM64 使用 Rust stable 1.101.0。
+
+隔离候选对同一实际 POST 先运行回归测试。旧版仅因提示文字与预期不符而失败。修复后，活动请求取消时显示“已停止本地等待，服务端结果未知，请核对后决定是否重试”。请求取消和代次检查保持不变。gRPC 描述导入与 Service 发现保留各自的取消提示。
+
+专属回环 HTTP 服务的取消实验路由只接受固定合成标记。服务端收到并记录一次 POST，尚未回复时客户端取消。测试随后放行服务端完成处理。GPUI 离屏通过真实应用服务发送新的 GET，核对成功响应和旧回调被拒绝。旧回调没有覆盖新结果或提示。服务端最终接收计数为 1。
+
+### 复现条件与命令
+
+仅在独立 HTTP 测试服务启用 `OPERLITH_API_CANCEL_OUTCOME_TEST=1`。使用单独的回环端口映射到容器 8080，并将当前 `scripts/api-test/server.py` 只读挂载到 `/app/server.py`。将 `OPERLITH_TEST_API_CANCEL_PORT` 设为该回环端口。每轮使用新的服务实例，避免复用已处理的测试标记。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --locked --offline -p operlith-tool-api --lib \
+  view::cancel_outcome_live_tests::http_cancel_reports_unknown_remote_outcome_on_live_service \
+  -- --ignored --exact --test-threads=1
+```
+
+### 主工作区复跑
+
+主仓候选 `87ceec7e` 的精确实服测试独立运行两次，各通过 1 项。使用本机 Docker Desktop 29.10.1 和已有 ARM64 镜像 `operlith-api-http-test:python-3.12.11-alpine-3.22`。第二次回环端口 63889 映射到容器 8080，健康检查通过。Rust 测试耗时 0.11 秒，测试进程耗时 0.665 秒。Python 语法检查通过，五文件复跑前后 SHA 一致。专属容器和网络已清理。
+
+API 工具包 74 项通过、0 项失败、4 项忽略。取消筛选 4 项通过、0 项失败、1 项忽略。真实服务测试在常规运行中忽略，已单独执行。主仓格式、尺寸和日志检查、全目标编译检查、严格 Clippy 与锁定工作区构建均通过。全仓测试共 122 组，3,483 项通过、0 项失败、67 项忽略。构建仍有既有 block 0.1.6 的 Rust 未来兼容提示和 Apple 链接器的 `__eh_frame` 大小提示。
+
+```sh
+cargo +stable test --locked --offline -p operlith-tool-api --lib -- --test-threads=1
+cargo +stable test --locked --offline -p operlith-tool-api --lib cancel -- --test-threads=1
+cargo fmt-check
+make size-check log-check
+cargo check-all
+cargo clippy-all
+cargo build --workspace --locked
+cargo test-all
+```
+
+本项覆盖 HTTP 合成写入已收到后的本地取消与结果提示。gRPC 真实写入、原生窗口和跨平台仍待验收。
+
 ## 汇合边界
 
-任务 10 至 13、22 和 23 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的 HTTP 取消结果与旧回调检查。当前记录不表示整阶段、所有平台或 CI 已通过。

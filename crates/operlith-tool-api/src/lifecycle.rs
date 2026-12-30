@@ -79,7 +79,7 @@ impl ApiView {
         if request_active || was_discovering || was_importing {
             self.notice = Some((
                 if request_active {
-                    "请求已取消"
+                    "已停止本地等待，服务端结果未知，请核对后决定是否重试"
                 } else if was_importing {
                     "gRPC 描述导入已取消"
                 } else {

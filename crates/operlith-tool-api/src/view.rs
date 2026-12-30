@@ -530,6 +530,9 @@ impl GrpcRequestMessage for GrpcRequestSpec {
 #[path = "body_tests.rs"]
 mod body_tests;
 #[cfg(test)]
+#[path = "cancel_outcome_live_tests.rs"]
+mod cancel_outcome_live_tests;
+#[cfg(test)]
 #[path = "compact_workspace_tests.rs"]
 mod compact_workspace_tests;
 #[cfg(test)]

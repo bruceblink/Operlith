@@ -13,6 +13,12 @@ OAUTH_CLIENT_AUTHORIZATION = "Basic " + base64.b64encode(b"oauth-client:oauth-se
 OAUTH_ACCESS_TOKEN = "docker-oauth-token"
 OAUTH_RESOURCE_REQUESTS = 0
 OAUTH_RESOURCE_REQUESTS_LOCK = threading.Lock()
+CANCEL_OUTCOME_TEST = os.environ.get("OPERLITH_API_CANCEL_OUTCOME_TEST") == "1"
+CANCEL_OUTCOME_MARKER = b"operlith-cancel-outcome"
+CANCEL_OUTCOME_LOCK = threading.Lock()
+CANCEL_OUTCOME_RELEASE = threading.Event()
+CANCEL_OUTCOME_RECEIVED = 0
+CANCEL_OUTCOME_FINISHED = False
 
 
 class ApiHandler(BaseHTTPRequestHandler):
@@ -46,6 +52,14 @@ class ApiHandler(BaseHTTPRequestHandler):
         query = parse_qs(parsed.query, keep_blank_values=True)
         if parsed.path == "/health":
             self.send_json(200, {"status": "healthy"})
+        elif CANCEL_OUTCOME_TEST and parsed.path == "/cancel-outcome/status":
+            with CANCEL_OUTCOME_LOCK:
+                status = {
+                    "fixture": "operlith-cancel-outcome",
+                    "received": CANCEL_OUTCOME_RECEIVED,
+                    "finished": CANCEL_OUTCOME_FINISHED,
+                }
+            self.send_json(200, status)
         elif parsed.path == "/json":
             self.send_json(200, {"ok": True, "service": "operlith-api-http-test"})
         elif parsed.path == "/error":
@@ -89,7 +103,9 @@ class ApiHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urlparse(self.path)
         query = parse_qs(parsed.query, keep_blank_values=True)
-        if parsed.path == "/oauth/token":
+        if CANCEL_OUTCOME_TEST and parsed.path in ("/cancel-outcome", "/cancel-outcome/release"):
+            self.handle_cancel_outcome(parsed.path)
+        elif parsed.path == "/oauth/token":
             self.send_oauth_token(self.read_body())
         elif parsed.path.startswith("/echo/"):
             self.send_echo(parsed.path, query, self.read_body())
@@ -97,6 +113,39 @@ class ApiHandler(BaseHTTPRequestHandler):
             self.send_multipart(self.read_body())
         else:
             self.send_json(404, {"error": "not-found"})
+
+    def handle_cancel_outcome(self, path):
+        global CANCEL_OUTCOME_RECEIVED, CANCEL_OUTCOME_FINISHED
+        if self.headers.get("Content-Length") != str(len(CANCEL_OUTCOME_MARKER)):
+            self.send_json(400, {"error": "invalid-marker"})
+            return
+        if self.rfile.read(len(CANCEL_OUTCOME_MARKER)) != CANCEL_OUTCOME_MARKER:
+            self.send_json(400, {"error": "invalid-marker"})
+            return
+        with CANCEL_OUTCOME_LOCK:
+            if path.endswith("/release"):
+                allowed = CANCEL_OUTCOME_RECEIVED == 1 and not CANCEL_OUTCOME_RELEASE.is_set()
+                if allowed:
+                    CANCEL_OUTCOME_RELEASE.set()
+            else:
+                allowed = CANCEL_OUTCOME_RECEIVED == 0
+                if allowed:
+                    CANCEL_OUTCOME_RECEIVED = 1
+        if not allowed:
+            self.send_json(409, {"error": "fixture-state"})
+            return
+        if path.endswith("/release"):
+            self.send_json(200, {"released": True})
+            return
+        # 先记录合成写入，再等待测试放行。超时也结束请求线程。
+        released = CANCEL_OUTCOME_RELEASE.wait(15)
+        try:
+            self.send_json(200 if released else 504, {"released": released})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            with CANCEL_OUTCOME_LOCK:
+                CANCEL_OUTCOME_FINISHED = True
 
     def send_oauth_token(self, body):
         form = parse_qs(body.decode("utf-8", errors="replace"), keep_blank_values=True)

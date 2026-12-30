@@ -185,7 +185,13 @@ fn api_cancel_clears_active_request_handle_and_invalidates_late_response(cx: &mu
     assert!(!state.0, "取消后请求不能继续显示为加载中");
     assert_eq!(state.1, initial_generation.wrapping_add(1));
     assert!(state.2, "取消后不能保留旧请求句柄");
-    assert_eq!(state.3, Some(("请求已取消".into(), false)));
+    assert_eq!(
+        state.3,
+        Some((
+            "已停止本地等待，服务端结果未知，请核对后决定是否重试".into(),
+            false
+        ))
+    );
     assert!(cancellation.load(Ordering::Relaxed));
 }
 
