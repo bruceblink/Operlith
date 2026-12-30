@@ -552,6 +552,31 @@ cargo +stable test --locked --offline -p operlith-tool-kafka --lib \
 
 Kafka 工具包常规测试 70 项通过、0 项失败、2 项忽略。真实服务测试单独运行。格式、尺寸和日志检查、全目标编译检查、严格 Clippy 与锁定工作区构建均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、76 项忽略。原生窗口、跨平台、重连退避以及任务 25 的其他验收范围仍待核对。
 
+## 25 Kafka 历史分页专项
+
+父提交为 `3ca8c6c5`，候选源码树为 `648d24500496e669396a6112d1a7e336ba80aa4e`。使用 macOS ARM64、Rust stable 1.101.0 和专属 Apache Kafka 4.0.0。镜像 ID 为 `sha256:3f7b939115cd4872e9cee9369d80bd69712fde55f9902f46d793f64848dedc75`。
+
+测试核对专属集群 ID 后，在独立 Topic 的单个分区写入 101 条消息。生产并发上限为 4。离屏测试点击读取，使用起始偏移 0 和排他上界 101。视图收到全部消息后，测试滚动并选择第一页末行 99，核对详情。点击下一页后，旧选择清空。测试选择第二页唯一记录 100，核对详情，再点击上一页并核对选择清空和第一页末行。翻页期间读取请求总数始终为 1。
+
+独立参考组在读取前提交偏移 0。测试在翻页结束后再次从 Broker 回读，偏移仍为 0。主仓回环端口为 63339，精确测试通过 1 项，Rust 耗时 5.81 秒。协调程序核对容器、卷和网络身份，结束后资源计数均为 0。测试只增加 tool-kafka 的 `rdkafka` 测试依赖，产品代码未变。
+
+### 复现条件与命令
+
+复用[持续读取专项](#25-kafka-持续读取专项)的独占 Compose 配置和本机身份检查。此项只启动 Broker 并保持健康，无需停启。协调程序核对 `desktop-linux`、镜像 ID、完整容器 ID、卷、网络与回环端口。不要连接业务 Broker。向测试设置 `OPERLITH_TEST_KAFKA_BOOTSTRAP=127.0.0.1:PORT`、`OPERLITH_TEST_KAFKA_CLUSTER_ID` 和 `OPERLITH_TEST_KAFKA_TAIL_STAGE`。阶段目录须为本轮私有目录，`identity` 保存本轮随机标识。
+
+以下命令须由完成上述隔离和身份核对的程序执行。测试结束后核对精确测试结果与资源身份，再清理本轮专属资源。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --locked --offline -p operlith-tool-kafka --lib \
+  tests::visual_live_page_tests::kafka_view_pages_real_history_without_refetch \
+  -- --ignored --exact --nocapture --test-threads=1
+```
+
+本项验证已加载结果的本地分页与详情选择。消费组其他能力、端点移除、Connect、指标、原生窗口和跨平台仍待核验。
+
+Kafka 工具包常规测试 70 项通过、0 项失败、3 项忽略。真实服务测试单独运行。格式、尺寸和日志检查、全目标编译检查、严格 Clippy 与锁定工作区构建均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、78 项忽略。
+
 ## 26 MQTT 断线与手动重订专项
 
 父提交为 `99a0c77b`，测试与复现源码树为 `3b99eba17692d192d353abc4f5b5bf32afbdc3c6`。本项核对 Broker 断线后动态订阅行的状态和手动重订入口。原生窗口、跨平台、权限与完整矩阵仍待验收。任务 35 需在汇合候选上复验这些行为。

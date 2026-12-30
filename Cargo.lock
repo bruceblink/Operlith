@@ -8679,6 +8679,7 @@ dependencies = [
  "operlith-domain",
  "operlith-infra-kafka",
  "operlith-ui",
+ "rdkafka",
  "rfd",
  "serde",
  "serde_json",

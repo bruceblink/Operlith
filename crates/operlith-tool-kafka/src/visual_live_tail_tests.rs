@@ -17,14 +17,14 @@ use std::time::Instant;
 const WAIT: std::time::Duration = std::time::Duration::from_secs(60);
 type TestResult<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-struct Fixture {
-    config: KafkaClusterConfig,
-    topic: String,
+pub(super) struct Fixture {
+    pub(super) config: KafkaClusterConfig,
+    pub(super) topic: String,
     stage: PathBuf,
 }
 
 impl Fixture {
-    fn from_env() -> TestResult<Self> {
+    pub(super) fn from_env() -> TestResult<Self> {
         let address: SocketAddr = std::env::var("OPERLITH_TEST_KAFKA_BOOTSTRAP")?.parse()?;
         assert!(address.ip() == Ipv4Addr::LOCALHOST && address.port() > 1024);
         let stage = PathBuf::from(
@@ -54,7 +54,7 @@ impl Fixture {
         })
     }
 
-    fn create(&self) -> TestResult<()> {
+    pub(super) fn create(&self) -> TestResult<()> {
         let mut config = self.config.clone();
         config.read_only = operlith_domain::entities::KafkaReadOnlyState::ReadWrite;
         futures::executor::block_on(
@@ -148,8 +148,8 @@ impl KafkaDriver for ObservedDriver {
     }
 }
 
-struct LiveHost {
-    view: gpui_kit::Entity<KafkaView>,
+pub(super) struct LiveHost {
+    pub(super) view: gpui_kit::Entity<KafkaView>,
 }
 
 impl Render for LiveHost {
@@ -158,7 +158,7 @@ impl Render for LiveHost {
     }
 }
 
-fn wait_until(
+pub(super) fn wait_until(
     visual: &mut VisualTestContext,
     mut ready: impl FnMut(&mut VisualTestContext) -> bool,
 ) {
