@@ -1071,6 +1071,30 @@ python3 -B scripts/mqtt-test/run-ui-reconnect.py \
 
 MQTT 基础设施库启用 `native` 后 18 项通过、0 项失败、1 项忽略。格式、尺寸和日志检查、全目标检查、严格 Clippy、锁定构建与 Python 语法检查均通过。全仓 `cargo test-all` 共 129 组，3,491 项通过、0 项失败、92 项忽略。真实测试单独运行。构建仍有 Apple ld `__eh_frame` 和 block v0.1.6 的既有提示。任务 35 需在汇合候选上复验发布拒绝、订阅权限和视图停启。
 
+## 26 MQTT 持续背压取消专项
+
+主仓父提交为 `9f4587e6`，源码树为 `3d6f776b6da8e48bc2dc070171f613b50bcb500d`。使用 macOS ARM64、Rust stable 1.101.0 和本机 Mosquitto 2.0.20。镜像 ID 与[订阅权限专项](#26-mqtt-订阅权限专项)一致。
+
+测试分别为 MQTT 5 和 3.1.1 等待真实订阅确认，再用独立客户端以 QoS 1 发布合成消息。受控接收端至少两次收到同一消息并返回 `Backpressured`，没有接受消息。测试在订阅仍运行时发出取消，两种协议的订阅线程均在两秒内完成 `join`。本项验证持续背压时的取消行为，不测吞吐量或原生界面。
+
+主仓精确测试通过 1 项，Rust 耗时 0.15 秒，回环端口为 63387。同候选的默认订阅权限专项通过 1 项，耗时 0.76 秒，端口为 63396。发布拒绝专项通过 1 项，耗时 0.02 秒，端口为 63424。三轮专属容器、网络和卷均已清理。
+
+### 复现条件与命令
+
+使用本机 Docker Desktop 的 `desktop-linux` 和上述缓存镜像。协调程序每轮创建独占项目和随机回环端口，禁止拉取镜像，核对并清理本轮资源。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B scripts/mqtt-test/run_acl.py --case backpressure-cancel \
+  --target-dir "$(pwd -P)/target/mqtt-acl-build"
+python3 -B scripts/mqtt-test/run_acl.py \
+  --target-dir "$(pwd -P)/target/mqtt-acl-build"
+python3 -B scripts/mqtt-test/run_acl.py --case publish-rejection \
+  --target-dir "$(pwd -P)/target/mqtt-acl-build"
+```
+
+格式、尺寸和日志检查、全目标检查、严格 Clippy、锁定构建、Python 语法和脚本帮助检查均通过。MQTT 基础设施库启用 `native` 后 18 项通过、0 项失败、1 项忽略。全仓 `cargo test-all` 共 130 组，3,491 项通过、0 项失败、93 项忽略。新增真实测试单独运行，不计入常规通过数。构建仍有 Apple ld `__eh_frame` 和 block v0.1.6 的既有提示。管理权限、原生窗口和跨平台仍待验收。任务 35 需在汇合候选上复验持续背压取消、发布拒绝和订阅权限。
+
 ## 27 S3 挂载前缀专项
 
 2026-12-30 主仓候选的父提交为 `51269fff`，源码树为 `7e8a793a84580bde7531b1c4906966a506ec2013`。使用 macOS ARM64 和 Rust stable 1.101.0。归档红例确认 S3 挂载未传入前缀，对象实际写到桶根。修复在 S3 驱动构建时传入挂载根路径。
@@ -1122,4 +1146,4 @@ cargo +stable test --offline --locked -p operlith-tool-object-storage --lib \
 
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组、Schema Registry 版本与端点移除及 Broker JMX 指标检查、任务 26 的 MQTT 断线状态、手动重订和真实订阅权限检查，以及任务 27 的 S3 挂载前缀与只读浏览检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组、Schema Registry 版本与端点移除及 Broker JMX 指标检查、任务 26 的 MQTT 断线状态、手动重订、订阅权限、发布拒绝和持续背压取消检查，以及任务 27 的 S3 挂载前缀与只读浏览检查。当前记录不表示整阶段、所有平台或 CI 已通过。

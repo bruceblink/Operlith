@@ -54,6 +54,8 @@
 
 任务 26 的 MQTT 5 QoS 1 和 QoS 2 发布拒绝已通过本机真实 Broker 专项。驱动将拒绝回执返回为不可重试的 `PermissionDenied`，授权发布仍成功。管理权限、原生窗口和跨平台仍待验收。任务 35 汇合时需复验。见[MQTT 5 发布拒绝专项](testing/2026-12-29-workbench/02-domain-verification.md#26-mqtt-5-发布拒绝专项)。
 
+任务 26 的 MQTT 5 和 3.1.1 持续背压取消已通过本机真实 Broker 专项。受控接收端连续返回 `Backpressured`，取消后两种协议的订阅任务均在两秒内退出。管理权限、原生窗口和跨平台仍待验收。任务 35 汇合时需复验。见[MQTT 持续背压取消专项](testing/2026-12-29-workbench/02-domain-verification.md#26-mqtt-持续背压取消专项)。
+
 任务 27 的 S3 挂载前缀修复已通过本机 RustFS 专项复验。两个挂载的同名相对键分别写入各自前缀，拒绝覆盖和桶根读写也已核对。历史误写到桶根的对象不会自动迁移。COS、OSS、原生窗口和跨平台仍待验收。见[S3 挂载前缀专项](testing/2026-12-29-workbench/02-domain-verification.md#27-s3-挂载前缀专项)。
 
 任务 27 的 S3 只读挂载已通过 RustFS 和 GPUI 离屏复验。测试核对相对键、大小、详情及应用删除拒绝。未操作右键菜单。服务端权限、COS、OSS、原生窗口和跨平台仍待验收。见[S3 只读界面专项](testing/2026-12-29-workbench/02-domain-verification.md#27-s3-只读界面专项)。

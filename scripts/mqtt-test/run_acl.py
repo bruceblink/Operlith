@@ -19,6 +19,7 @@ PLUGIN = Path("/Applications/Docker.app/Contents/Resources/cli-plugins/docker-co
 CASES = {
     "subscribe": ("docker_acl", "docker_mosquitto_rejects_unauthorized_subscriptions"),
     "publish-rejection": ("docker_publish_acl", "docker_mqtt5_publish_rejection_is_not_success"),
+    "backpressure-cancel": ("docker_backpressure_cancel", "docker_mqtt_cancels_while_backpressured"),
 }
 
 
@@ -181,7 +182,7 @@ def main():
             compose(engine, env, root, project, "up", "-d", "--no-build", "--pull", "never")
             initial, port = verify(engine, env, root, project, complete=True)
             wait_ready(port)
-            if args.case == "subscribe":
+            if args.case in ("subscribe", "backpressure-cancel"):
                 env["OPERLITH_TEST_MQTT_ACL_PORT"] = str(port)
             else:
                 env["OPERLITH_TEST_MQTT_PUBLISH_ACL_PORT"] = str(port)
