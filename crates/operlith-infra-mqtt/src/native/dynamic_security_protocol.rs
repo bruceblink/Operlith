@@ -234,6 +234,11 @@
                         })?;
                     publish_sent = true;
                 }
+                rumqttc::v5::Event::Incoming(rumqttc::v5::Incoming::PubAck(ack))
+                    if publish_sent =>
+                {
+                    check_publish_ack(ack.reason)?;
+                }
                 rumqttc::v5::Event::Incoming(rumqttc::v5::Incoming::Publish(publish))
                     if publish.topic.as_ref() == DYNSEC_RESPONSE_TOPIC.as_bytes() =>
                 {

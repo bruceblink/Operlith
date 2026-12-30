@@ -1050,7 +1050,7 @@ python3 -B scripts/mqtt-test/run-ui-reconnect.py \
 
 测试用只读 Dynamic Security 配置设置合成匿名角色。角色允许正主题过滤器，拒绝负主题过滤器。真实驱动收到 MQTT 5 的 `NotAuthorized` 和 MQTT 3.1.1 的通用 `Failure`，并将对应订阅标为 `Rejected`。同一会话仍收到正主题消息，负主题消息未进入该订阅结果。两种协议的订阅任务取消后均完成 `join`。
 
-独立发布端使用 QoS 1，测试核对发布回执。该候选的驱动尚未向调用者返回 MQTT 5 的 PubAck 原因，本项没有核验发布拒绝原因。此项只覆盖真实驱动的订阅阶段。发布拒绝修复见[发布拒绝专项](#26-mqtt-5-发布拒绝专项)。权限管理、原生窗口和跨平台仍待验收。
+独立发布端使用 QoS 1，测试核对发布回执。该候选的驱动尚未向调用者返回 MQTT 5 的 PubAck 原因，本项没有核验发布拒绝原因。此项只覆盖真实驱动的订阅阶段。发布拒绝修复见[发布拒绝专项](#26-mqtt-5-发布拒绝专项)。该候选未核对权限管理、原生窗口和跨平台。
 
 归档首次启动时，镜像声明的两个匿名卷使资源核验失败。核对容器和卷的独占关系后清理。脚本随后用临时内存文件系统覆盖 `/mosquitto/data` 和 `/mosquitto/log`，并核对挂载类型和归属。复跑通过。
 
@@ -1075,7 +1075,7 @@ python3 -B scripts/mqtt-test/run_acl.py --target-dir "$(pwd -P)/target/mqtt-acl-
 
 基线红例耗时 15.02 秒。独立 MQTT 客户端确认 Broker 的 `PUBACK` 和 `PUBREC` 均返回 `NotAuthorized`。旧驱动对这两种拒绝分别返回成功和超时。修复后，MQTT 5 驱动读取拒绝原因，返回不可重试的 `PermissionDenied`。授权发布仍成功。单元测试核对 `NoMatchingSubscribers` 可接受，其他负回执映射为 `Protocol`。QoS 2 收到成功 `PUBREC` 后继续等待 `PUBCOMP`。
 
-主仓真实发布专项通过 1 项，耗时 0.02 秒，回环端口为 62687。同候选的默认订阅权限专项通过 1 项，耗时 0.76 秒，端口为 62715。GPUI 视图停启专项通过 1 项，耗时 3.70 秒，端口为 62744。各轮专属容器、网络和卷清理后计数均为 0。发布拒绝的真实测试覆盖 MQTT 5 QoS 1 和 QoS 2。QoS 0 没有发布回执。MQTT 3.1.1 的发布回执不携带拒绝原因，服务端可按正常 QoS 确认或关闭连接。见 [OASIS MQTT 3.1.1 第 3.3.4 至 3.3.5 节](https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html)。管理权限、原生窗口和跨平台仍待验收。
+主仓真实发布专项通过 1 项，耗时 0.02 秒，回环端口为 62687。同候选的默认订阅权限专项通过 1 项，耗时 0.76 秒，端口为 62715。GPUI 视图停启专项通过 1 项，耗时 3.70 秒，端口为 62744。各轮专属容器、网络和卷清理后计数均为 0。发布拒绝的真实测试覆盖 MQTT 5 QoS 1 和 QoS 2。QoS 0 没有发布回执。MQTT 3.1.1 的发布回执不携带拒绝原因，服务端可按正常 QoS 确认或关闭连接。见 [OASIS MQTT 3.1.1 第 3.3.4 至 3.3.5 节](https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html)。该候选未覆盖管理权限、原生窗口和跨平台。
 
 ### 复现条件与命令
 
@@ -1115,7 +1115,31 @@ python3 -B scripts/mqtt-test/run_acl.py --case publish-rejection \
   --target-dir "$(pwd -P)/target/mqtt-acl-build"
 ```
 
-格式、尺寸和日志检查、全目标检查、严格 Clippy、锁定构建、Python 语法和脚本帮助检查均通过。MQTT 基础设施库启用 `native` 后 18 项通过、0 项失败、1 项忽略。全仓 `cargo test-all` 共 130 组，3,491 项通过、0 项失败、93 项忽略。新增真实测试单独运行，不计入常规通过数。构建仍有 Apple ld `__eh_frame` 和 block v0.1.6 的既有提示。管理权限、原生窗口和跨平台仍待验收。任务 35 需在汇合候选上复验持续背压取消、发布拒绝和订阅权限。
+格式、尺寸和日志检查、全目标检查、严格 Clippy、锁定构建、Python 语法和脚本帮助检查均通过。MQTT 基础设施库启用 `native` 后 18 项通过、0 项失败、1 项忽略。全仓 `cargo test-all` 共 130 组，3,491 项通过、0 项失败、93 项忽略。新增真实测试单独运行，不计入常规通过数。构建仍有 Apple ld `__eh_frame` 和 block v0.1.6 的既有提示。该候选未覆盖管理权限、原生窗口和跨平台。任务 35 需在汇合候选上复验持续背压取消、发布拒绝和订阅权限。
+
+## 26 MQTT 5 管理读取发布拒绝专项
+
+主仓父提交为 `11932f63`，源码树为 `5df20fabc51b961c21fa5d0b52fb44c7b977dc94`。使用 macOS ARM64、Rust stable 1.101.0 和 Mosquitto 2.0.20。镜像 ID 与[订阅权限专项](#26-mqtt-订阅权限专项)一致。
+
+归档红例中，授权角色通过 `MqttService` 读出预置客户端、组和角色。受限角色连接和订阅均成功，独立 MQTT 客户端收到 `PUBACK` 的 `NotAuthorized`。旧产品等待约 15,005 毫秒后返回超时。管理请求复用现有的 MQTT 5 发布回执分类后，产品返回不可重试的 `PermissionDenied`。主仓本次观察此结果用时 1 毫秒。
+
+主仓精确测试通过 1 项，Rust 耗时 0.15 秒。两个独立 Broker 的回环端口为 65507 和 65510。发布拒绝专项再次通过 1 项，耗时 0.02 秒，端口为 65527。默认订阅权限专项通过 1 项，耗时 0.77 秒，端口为 49154。各轮专属资源均已清理。本项覆盖 MQTT 5 管理读取请求的发布拒绝。管理写入、拒绝订阅响应主题、MQTT 3.1.1 管理、原生窗口和跨平台仍待验收。
+
+### 复现条件与命令
+
+使用本机 Docker Desktop 的 ARM64 引擎和上述缓存镜像。协调程序创建两个独立项目，分别配置允许和拒绝管理请求发布的合成角色。脚本使用随机回环端口，禁止拉取镜像，并核对和清理本轮资源。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B scripts/mqtt-test/run_management_read.py \
+  --target-dir "$(pwd -P)/target/mqtt-management-read-build"
+python3 -B scripts/mqtt-test/run_acl.py --case publish-rejection \
+  --target-dir "$(pwd -P)/target/mqtt-acl-build"
+python3 -B scripts/mqtt-test/run_acl.py \
+  --target-dir "$(pwd -P)/target/mqtt-acl-build"
+```
+
+格式、尺寸和日志检查、全目标检查、严格 Clippy、锁定构建、Python 语法和脚本帮助检查均通过。MQTT 基础设施库启用 `native` 后 18 项通过、0 项失败、1 项忽略。包全目标严格 Clippy 通过。全仓 `cargo test-all` 共 131 套件，3,492 项通过、0 项失败、95 项忽略。真实测试单独运行。构建仍有 Apple ld `__eh_frame` 和 block v0.1.6 的既有提示。任务 35 需在汇合候选上复验管理读取发布拒绝。
 
 ## 27 S3 挂载前缀专项
 
@@ -1190,4 +1214,4 @@ cargo +stable clippy --offline --locked -p operlith-tool-object-storage --all-ta
 
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组、Schema Registry 版本与端点移除及 Broker JMX 指标检查、任务 26 的 MQTT 断线状态、手动重订、订阅权限、发布拒绝和持续背压取消检查，以及任务 27 的 S3 挂载前缀、只读浏览和覆盖确认目标检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组、Schema Registry 版本与端点移除及 Broker JMX 指标检查、任务 26 的 MQTT 断线状态、手动重订、订阅权限、发布拒绝、持续背压取消和管理读取发布拒绝检查，以及任务 27 的 S3 挂载前缀、只读浏览和覆盖确认目标检查。当前记录不表示整阶段、所有平台或 CI 已通过。
