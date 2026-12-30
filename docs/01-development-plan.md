@@ -30,11 +30,13 @@
 
 任务 25 的 Schema Registry 端点移除已通过本机合成 HTTP 服务与 GPUI 离屏专项。保存后旧请求结果不会回填，视图后续操作不再访问旧端点。见[Schema Registry 端点移除专项](testing/2026-12-29-workbench/02-domain-verification.md#25-schema-registry-端点移除专项)。
 
-任务 25 的 Kafka Connect 活跃状态已通过本机真实服务和 GPUI 离屏复验。界面刷新后保留连接器选择，并显示连接器和 Task 的运行、暂停及恢复状态。此项未覆盖服务端角色权限、Basic Auth、ksqlDB、指标、原生窗口和跨平台。见[Kafka Connect 状态专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-connect-状态专项)。
+任务 25 的 Kafka Connect 活跃状态已通过本机真实服务和 GPUI 离屏复验。界面刷新后保留连接器选择，并显示连接器和 Task 的运行、暂停及恢复状态。此项未覆盖服务端角色权限、Basic Auth、指标、原生窗口和跨平台。见[Kafka Connect 状态专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-connect-状态专项)。
 
 任务 25 的真实 Schema Registry 版本选择和配置移除已通过 GPUI 离屏复验。重配后视图不复用旧选择，两版内容和 ID 经独立回读保持不变。见[真实 Schema Registry 版本专项](testing/2026-12-29-workbench/02-domain-verification.md#25-真实-schema-registry-版本专项)。
 
-任务 25 的 Broker JMX 指标已通过本机真实服务和 GPUI 离屏复验。测试核对 HTTP 401、保存测试凭据后的四项指标、Broker 停启后的采集失败与恢复。Broker 元数据使用测试替身。真实 HTTP 403、ksqlDB、原生窗口、跨平台和生产遥测仍待验收。见[Broker JMX 指标专项](testing/2026-12-29-workbench/02-domain-verification.md#25-broker-jmx-指标专项)。
+任务 25 的 Broker JMX 指标已通过本机真实服务和 GPUI 离屏复验。测试核对 HTTP 401、保存测试凭据后的四项指标、Broker 停启后的采集失败与恢复。Broker 元数据使用测试替身。真实 HTTP 403、原生窗口、跨平台和生产遥测仍待验收。见[Broker JMX 指标专项](testing/2026-12-29-workbench/02-domain-verification.md#25-broker-jmx-指标专项)。
+
+任务 25 按 Kafka 现行范围验收。ksqlDB 查询和独立 ACL 编辑已退出用户界面与主动验收。历史驱动、存量配置和内部回归继续保留。见 [Kafka 现行范围](07-kafka-workbench.md#现行范围与历史兼容)。
 
 任务 26 已通过 MQTT 断线状态与手动重订的本机专项验证。两种协议的真实驱动测试通过，离屏测试验证了动态订阅行的状态和重订入口。原生窗口、跨平台、权限与完整矩阵仍待核对。任务 35 汇合时需复验断线状态和手动重订。见[MQTT 断线与手动重订专项](testing/2026-12-29-workbench/02-domain-verification.md#26-mqtt-断线与手动重订专项)。
 
@@ -97,7 +99,7 @@ Compose、Podman、多端点、跨工具及 DB-P3–P5 的新增范围须先核�
 | 22 | 00 | DB-P1 对象树与虚拟视图 | 按 DB-RED-01 至 04 验证连接、定位、按需加载、权限和重试。分别记录 SQL、Redis、MongoDB 适用能力及限制。 |
 | 23 | 00 | DB-P2 结构化结果 | 按 DB-RED-05 核对分页、比较、导出范围和长值。10k/100k、宽表、内存预算及独立回读通过。无稳定键时禁止危险写入。 |
 | 24 | 00 | P5 API 请求与失败恢复 | 分别核对 HTTP、gRPC 目标、取消、迟到结果和可能写入后的未知状态。 |
-| 25 | 00 | P5 Kafka | 真实 Broker 核对分页、消费组、可选端点移除、断线和任务退出。Connect 与指标按各自权限验收。 |
+| 25 | 00 | P5 Kafka | 真实 Broker 核对分页、消费组、断线和任务退出。核对现行可选端点移除。Connect 与指标按各自权限验收。 |
 | 26 | 00 | P5 MQTT | 核对 3.1.1、5.0 的订阅、发布、背压、取消及断线恢复。管理权限单独验证。 |
 | 27 | 00 | P5 对象存储 | 分别验证 S3 兼容、COS、OSS 的资源定位、只读、上传下载、拒绝覆盖和回读。 |
 | 28 | 00 | P5 剪贴板 | macOS、Windows 验证采集开关、历史删除、粘贴目标和关闭回收。Linux 标记不适用。 |

@@ -596,6 +596,12 @@ cargo test-all
 
 任务 24 的原生窗口、跨平台及其他请求场景仍待验收。合成状态不能证明外部业务持久化。
 
+## 25 Kafka 验收范围
+
+任务 25 按 Kafka 现行范围执行。Schema Registry、Kafka Connect 和 Broker 指标按各自能力与权限核对。
+ksqlDB 查询和独立 ACL 编辑已退出用户界面与主动验收。历史驱动、存量配置字段和内部回归继续保留，避免破坏已有配置。
+下列专项记录各自的候选和环境。见 [Kafka 现行范围](../../07-kafka-workbench.md#现行范围与历史兼容)。
+
 ## 25 Kafka 持续读取专项
 
 2026-12-30，父提交为 `8a74c277`。测试与复现源码树为 `d7add5f817de84a1bea22923003efc3119860588`。本项使用 macOS ARM64、Rust stable 1.101.0 和本机 Docker Desktop。真实测试使用 Apache Kafka 4.0.0 的 linux/arm64 镜像，镜像 ID 为 `sha256:3f7b939115cd4872e9cee9369d80bd69712fde55f9902f46d793f64848dedc75`。归档实服使用回环端口 50204，精确测试通过 1 项。
@@ -757,7 +763,7 @@ Kafka 工具包常规测试 70 项通过、0 项失败、4 项忽略。真实服
 
 测试随后放行旧响应，等待驱动返回。旧结果没有回填。再次尝试导航和刷新后，服务计数仍为 Subject 请求 2 次、版本与详情请求共 2 次。服务端连接何时关闭仍待测。
 
-此专项范围为真实 HTTP 驱动、合成响应、`FakeKafkaDriver` 和内存 `ProfileStorage`。真实 Registry 的版本选择见[版本专项](#25-真实-schema-registry-版本专项)。Connect、ksqlDB、指标、原生窗口与跨平台仍待验收。
+此专项范围为真实 HTTP 驱动、合成响应、`FakeKafkaDriver` 和内存 `ProfileStorage`。真实 Registry 的版本选择见[版本专项](#25-真实-schema-registry-版本专项)。本项未验证 Connect、指标、原生窗口或跨平台。
 
 ### 复现条件与命令
 
