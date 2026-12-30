@@ -6,6 +6,8 @@
 mod role_tests;
 #[path = "management_suback/mod.rs"]
 mod suback_tests;
+#[path = "management_wildcards/mod.rs"]
+mod wildcard_tests;
 
 use std::sync::Arc;
 use std::time::{Duration, Instant};

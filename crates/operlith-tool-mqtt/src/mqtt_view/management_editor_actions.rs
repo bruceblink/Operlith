@@ -127,7 +127,7 @@ impl MqttView {
 
     fn new_role(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.selected_role_name = None;
-        self.role_allow_wildcards = false;
+        self.role_allow_wildcards = None;
         for field in [
             &self.role_name_editor,
             &self.role_text_name,

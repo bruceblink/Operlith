@@ -214,7 +214,9 @@ impl MqttView {
             role_name: value(&self.role_name_editor, cx),
             text_name: optional_value(&self.role_text_name, cx),
             text_description: optional_value(&self.role_text_description, cx),
-            allow_wildcards_subscriptions: self.role_allow_wildcards,
+            allow_wildcards_subscriptions: self
+                .role_allow_wildcards
+                .filter(|_| self.role_wildcards_editable()),
             acls: parse_acls(&value(&self.role_acls, cx))?,
         };
         role.validate()?;

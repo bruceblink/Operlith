@@ -1,4 +1,82 @@
 impl MqttView {
+    fn role_wildcards_editable(&self) -> bool {
+        self.management_snapshot.as_ref().is_some_and(|snapshot| {
+            if let Some(name) = &self.selected_role_name {
+                snapshot.roles.iter().any(|role| {
+                    &role.role_name == name && role.allow_wildcards_subscriptions.is_some()
+                })
+            } else {
+                snapshot
+                    .roles
+                    .iter()
+                    .any(|role| role.allow_wildcards_subscriptions.is_some())
+            }
+        })
+    }
+
+    fn render_role_wildcards(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
+        let editable = self.role_wildcards_editable();
+        let status = match self.role_allow_wildcards.filter(|_| editable) {
+            Some(true) => "Role 通配订阅：允许",
+            Some(false) => "Role 通配订阅：禁止",
+            None if self.selected_role_name.is_some() => "Role 通配订阅：未报告",
+            None => "Role 通配订阅：使用 Broker 默认",
+        };
+        let mut row = h_flex()
+            .flex_wrap()
+            .gap(px(6.0))
+            .items_center()
+            .child(status);
+        if editable {
+            if self.selected_role_name.is_none() {
+                row = row.child(self.role_wildcard_choice(
+                    "mqtt-role-wildcards-default",
+                    "默认",
+                    None,
+                    cx,
+                ));
+            }
+            row = row
+                .child(self.role_wildcard_choice(
+                    "mqtt-role-wildcards-allow",
+                    "允许",
+                    Some(true),
+                    cx,
+                ))
+                .child(self.role_wildcard_choice(
+                    "mqtt-role-wildcards-deny",
+                    "禁止",
+                    Some(false),
+                    cx,
+                ));
+        }
+        row.into_any_element()
+    }
+
+    fn role_wildcard_choice(
+        &self,
+        id: &'static str,
+        label: &'static str,
+        choice: Option<bool>,
+        cx: &mut Context<Self>,
+    ) -> gpui_kit::component::button::Button {
+        let button = operlith_ui::clickable_button(id)
+            .debug_selector(move || id.into())
+            .xsmall()
+            .label(label);
+        let button = if self.role_allow_wildcards == choice {
+            button.primary()
+        } else {
+            button.ghost()
+        };
+        button
+            .disabled(self.saving_management || self.deleting_management)
+            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
+                this.role_allow_wildcards = choice;
+                cx.notify();
+            }))
+    }
+
     fn confirm_delete_role(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(role_name) = self.selected_role_name.clone() else {
             self.notice = Some(("请先选择要删除的 Role".into(), true));
@@ -48,6 +126,7 @@ impl MqttView {
                     Ok(snapshot) => {
                         this.management_snapshot = Some(snapshot);
                         this.selected_role_name = None;
+                        this.role_allow_wildcards = None;
                         this.notice = Some(("Mosquitto Role 已删除".into(), false));
                     }
                     Err((saved, error)) => {

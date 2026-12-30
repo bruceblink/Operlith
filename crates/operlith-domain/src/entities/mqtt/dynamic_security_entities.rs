@@ -206,9 +206,9 @@ pub struct MosquittoRole {
     pub text_name: Option<String>,
     #[serde(default)]
     pub text_description: Option<String>,
-    /// 是否允许此 Role 使用包含通配符的订阅 ACL；该值必须与 Broker 返回值保持一致。
-    #[serde(default)]
-    pub allow_wildcards_subscriptions: bool,
+    /// Broker 未报告时为 None。发送命令时省略该字段，保留 Broker 的默认值或原值。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub allow_wildcards_subscriptions: Option<bool>,
     #[serde(default)]
     pub acls: Vec<MosquittoAcl>,
 }

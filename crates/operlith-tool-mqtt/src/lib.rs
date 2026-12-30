@@ -221,7 +221,6 @@ pub struct MqttView {
     profile_connection_statuses: HashMap<MqttProfileId, MqttProfileConnectionStatus>,
     section: MqttSection,
     profile_dialog_open: bool,
-    profile_button_focus: FocusHandle,
     name: Entity<InputState>,
     host: Entity<InputState>,
     port: Entity<InputState>,
@@ -290,7 +289,7 @@ pub struct MqttView {
     role_text_name: Entity<InputState>,
     role_text_description: Entity<InputState>,
     role_acls: Entity<InputState>,
-    role_allow_wildcards: bool,
+    role_allow_wildcards: Option<bool>,
     static_content: Entity<InputState>,
     transport: TransportKind,
     protocol: MqttProtocolVersion,
@@ -331,6 +330,12 @@ pub struct MqttView {
     snapshot_error: Option<String>,
     management_error: Option<String>,
     management_operation_id: u64,
+    ui_resources: MqttViewUiResources,
+}
+
+/// 保持视图焦点句柄和输入订阅在视图存续期间有效。
+struct MqttViewUiResources {
+    profile_button_focus: FocusHandle,
     focus_handle: FocusHandle,
     _subscriptions: Vec<Subscription>,
 }
@@ -349,7 +354,7 @@ impl Drop for MqttView {
 
 impl Focusable for MqttView {
     fn focus_handle(&self, _cx: &App) -> FocusHandle {
-        self.focus_handle.clone()
+        self.ui_resources.focus_handle.clone()
     }
 }
 

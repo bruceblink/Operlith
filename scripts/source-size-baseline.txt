@@ -6,9 +6,7 @@ crates/operlith-infra-mqtt/src/native/mqtt_data_plane.rs
 crates/operlith-infra-mqtt/src/tests.rs
 crates/operlith-tool-mqtt/src/mqtt_view/local_server_view.rs
 crates/operlith-tool-mqtt/src/mqtt_view/message_operations_view.rs
-crates/operlith-tool-mqtt/src/mqtt_view/profile_state.rs
 crates/operlith-tool-mqtt/src/visual_message_option_tests.rs
-crates/operlith-tool-mqtt/src/visual_tests.rs
 crates/operlith-tool-api/src/context.rs
 crates/operlith-tool-api/src/view.rs
 crates/operlith-tool-dbclient/src/views/result_table/render.rs

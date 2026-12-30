@@ -55,6 +55,10 @@ impl MosquittoDynamicSecurityDriver for RecordingManagementDriver {
             .push(role.clone());
         Ok(())
     }
+
+    async fn delete_role(&self, _profile: &MqttProfile, _role_name: &str) -> Result<()> {
+        Ok(())
+    }
 }
 
 fn click(cx: &mut VisualTestContext, selector: &'static str) {
@@ -68,6 +72,118 @@ fn click(cx: &mut VisualTestContext, selector: &'static str) {
     cx.simulate_mouse_move(center, None, Modifiers::default());
     cx.simulate_mouse_down(center, gpui_kit::MouseButton::Left, Modifiers::default());
     cx.simulate_mouse_up(center, gpui_kit::MouseButton::Left, Modifiers::default());
+}
+
+#[gpui_kit::test]
+fn role_wildcard_choices_follow_the_current_broker_report(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let snapshot = MosquittoDynamicSecuritySnapshot {
+        clients: Vec::new(),
+        groups: Vec::new(),
+        roles: [("legacy", None), ("modern", Some(true))]
+            .into_iter()
+            .map(|(name, setting)| MosquittoRole {
+                role_name: name.into(),
+                text_name: None,
+                text_description: None,
+                allow_wildcards_subscriptions: setting,
+                acls: Vec::new(),
+            })
+            .collect(),
+    };
+    let mut legacy_snapshot = snapshot.clone();
+    legacy_snapshot
+        .roles
+        .retain(|role| role.role_name == "legacy");
+    let driver = RecordingManagementDriver {
+        snapshot: snapshot.clone(),
+        snapshot_calls: Arc::new(AtomicUsize::new(0)),
+        saved_clients: Arc::new(Mutex::new(Vec::new())),
+        saved_groups: Arc::new(Mutex::new(Vec::new())),
+        saved_roles: Arc::new(Mutex::new(Vec::new())),
+    };
+    let service = Arc::new(
+        MqttService::new(Arc::new(NoopMqttDriver), Arc::new(NoopStorage::default()))
+            .with_dynamic_security_driver(Arc::new(driver)),
+    );
+    let mut view_entity = None;
+    let (_, visual_cx) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| MqttView::new(service, window, cx));
+        view_entity = Some(view.clone());
+        let host = cx.new(|_| MqttTestHost { view });
+        gpui_kit::component::Root::new(host, window, cx)
+    });
+    let view = view_entity.expect("MQTT 视图应初始化");
+    let mut profile = MqttProfile::new("Role test", "127.0.0.1", 18883);
+    profile.management.enabled = true;
+    view.update(visual_cx, |view, cx| {
+        view.loading_profiles = false;
+        view.profiles = vec![profile.clone()];
+        view.selected_profile_id = Some(profile.id.clone());
+        view.management_enabled = true;
+        view.management_snapshot = Some(snapshot);
+        view.section = MqttSection::Mosquitto;
+        view.management_section = MosquittoManagementSection::Roles;
+        cx.notify();
+    });
+    visual_cx.simulate_resize(size(px(1440.0), px(900.0)));
+    visual_cx.update(|window, app| {
+        view.update(app, |view, cx| {
+            view.select_role("modern".into(), window, cx);
+            assert!(view.role_wildcards_editable());
+            view.select_role("legacy".into(), window, cx);
+            assert!(!view.role_wildcards_editable());
+            assert_eq!(view.role_allow_wildcards, None);
+            view.new_role(window, cx);
+            assert!(view.role_wildcards_editable());
+            assert_eq!(view.role_allow_wildcards, None);
+            view.role_name_editor
+                .update(cx, |input, cx| input.set_value("new-role", window, cx));
+            assert_eq!(
+                view.role_from_editor(cx)
+                    .unwrap()
+                    .allow_wildcards_subscriptions,
+                None
+            );
+        });
+    });
+    visual_cx.run_until_parked();
+    click(visual_cx, "mqtt-role-wildcards-deny");
+    visual_cx.run_until_parked();
+    view.update(visual_cx, |view, cx| {
+        assert_eq!(view.role_allow_wildcards, Some(false));
+        assert_eq!(
+            view.role_from_editor(cx)
+                .unwrap()
+                .allow_wildcards_subscriptions,
+            Some(false)
+        );
+        view.selected_role_name = Some("legacy".into());
+        assert!(!view.role_wildcards_editable());
+        view.selected_role_name = Some("modern".into());
+        view.delete_role("modern".into(), cx);
+    });
+    visual_cx.run_until_parked();
+    view.update(visual_cx, |view, _| {
+        assert_eq!(view.selected_role_name, None);
+        assert_eq!(view.role_allow_wildcards, None);
+    });
+    let legacy_profile = MqttProfile::new("Legacy", "127.0.0.1", 18884);
+    visual_cx.update(|window, app| {
+        view.update(app, |view, cx| {
+            view.selected_profile_id = Some(legacy_profile.id.clone());
+            view.set_form_from_profile(&legacy_profile, window, cx);
+            view.management_snapshot = Some(legacy_snapshot);
+            view.select_role("legacy".into(), window, cx);
+            assert!(!view.role_wildcards_editable());
+            assert_eq!(
+                view.role_from_editor(cx)
+                    .unwrap()
+                    .allow_wildcards_subscriptions,
+                None
+            );
+        });
+    });
 }
 
 #[gpui_kit::test]
@@ -116,7 +232,7 @@ fn mqtt_management_editors_reflow_inside_supported_window_widths(cx: &mut TestAp
             role_name: "reader".into(),
             text_name: Some("Reader".into()),
             text_description: None,
-            allow_wildcards_subscriptions: false,
+            allow_wildcards_subscriptions: Some(false),
             acls: vec![MosquittoAcl {
                 acl_type: MosquittoAclType::SubscribeLiteral,
                 topic: "devices/operator/state".into(),

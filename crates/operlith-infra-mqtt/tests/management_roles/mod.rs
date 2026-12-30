@@ -10,10 +10,10 @@ use serde_json::Value;
 
 use super::*;
 
-struct State {
-    roles: BTreeMap<String, Value>,
-    groups: Value,
-    clients: Value,
+pub(super) struct State {
+    pub(super) roles: BTreeMap<String, Value>,
+    pub(super) groups: Value,
+    pub(super) clients: Value,
 }
 
 fn normalize_role(mut role: Value) -> Value {
@@ -23,7 +23,7 @@ fn normalize_role(mut role: Value) -> Value {
     role
 }
 
-fn state(variable: &str) -> TestResult<State> {
+pub(super) fn state(variable: &str) -> TestResult<State> {
     let directory = PathBuf::from(std::env::var_os(variable).ok_or("缺少专属状态目录")?);
     let metadata = std::fs::symlink_metadata(&directory)?;
     assert!(metadata.is_dir(), "状态目录无效");
@@ -60,7 +60,7 @@ fn role(name: &str, version: &str, updated: bool) -> MosquittoRole {
             }
             .into(),
         ),
-        allow_wildcards_subscriptions: false,
+        allow_wildcards_subscriptions: None,
         acls: vec![
             MosquittoAcl {
                 acl_type: MosquittoAclType::PublishClientSend,
@@ -85,7 +85,7 @@ fn role(name: &str, version: &str, updated: bool) -> MosquittoRole {
     }
 }
 
-fn assert_controls(initial: &State, current: &State, target: &str) {
+pub(super) fn assert_controls(initial: &State, current: &State, target: &str) {
     let mut roles = current.roles.clone();
     roles.remove(target);
     assert!(roles == initial.roles, "其他角色发生变化");
@@ -126,9 +126,9 @@ fn assert_role(current: &State, expected: &MosquittoRole) {
         );
         assert_eq!(acl["priority"].as_i64(), Some(i64::from(item.priority)));
     }
-    eprintln!(
-        "Broker 角色通配订阅字段存在：{}",
-        actual.get("allowwildcardsubs").is_some()
+    assert!(
+        actual.get("allowwildcardsubs").is_none(),
+        "Mosquitto 2.0 不应写入通配订阅字段"
     );
 }
 
@@ -139,7 +139,7 @@ fn named_profile(port: u16, version: MqttProtocolVersion, id: &str) -> MqttProfi
     profile
 }
 
-fn service() -> MqttService {
+pub(super) fn service() -> MqttService {
     MqttService::new(
         Arc::new(NativeMqttTransport::new()),
         Arc::new(UnusedStorage),

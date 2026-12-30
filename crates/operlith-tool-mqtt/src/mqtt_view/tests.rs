@@ -44,7 +44,7 @@
                     role_name: "direct-reader".into(),
                     text_name: None,
                     text_description: None,
-                    allow_wildcards_subscriptions: false,
+                    allow_wildcards_subscriptions: Some(false),
                     acls: vec![MosquittoAcl {
                         acl_type: MosquittoAclType::SubscribeLiteral,
                         topic: "devices/operator/state".into(),
@@ -56,7 +56,7 @@
                     role_name: "group-writer".into(),
                     text_name: None,
                     text_description: None,
-                    allow_wildcards_subscriptions: false,
+                    allow_wildcards_subscriptions: Some(false),
                     acls: vec![MosquittoAcl {
                         acl_type: MosquittoAclType::PublishClientSend,
                         topic: "devices/operator/command".into(),

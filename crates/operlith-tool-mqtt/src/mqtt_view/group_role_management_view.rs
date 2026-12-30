@@ -137,7 +137,7 @@ impl MqttView {
             .into_any_element()
     }
 
-    fn render_roles(&self, cx: &mut Context<Self>, narrow: bool) -> gpui_kit::AnyElement {
+    fn render_role_list(&self, cx: &mut Context<Self>) -> gpui_kit::AnyElement {
         let theme = cx.theme().clone();
         let mut list = v_flex().gap(px(4.0));
         if let Some(snapshot) = &self.management_snapshot {
@@ -166,12 +166,12 @@ impl MqttView {
                                 .child(div().text_xs().truncate().child(role.role_name.clone()))
                                 .child(div().text_xs().text_color(theme.muted_foreground).child(
                                     format!(
-                                        "{} 条 ACL · 通配符订阅{}",
+                                        "{} 条 ACL · Role 通配订阅：{}",
                                         role.acls.len(),
-                                        if role.allow_wildcards_subscriptions {
-                                            "允许"
-                                        } else {
-                                            "禁止"
+                                        match role.allow_wildcards_subscriptions {
+                                            Some(true) => "允许",
+                                            Some(false) => "禁止",
+                                            None => "未报告",
                                         }
                                     ),
                                 )),
@@ -179,23 +179,28 @@ impl MqttView {
                 );
             }
         }
-        let has_roles = self
+        if self
             .management_snapshot
             .as_ref()
-            .is_some_and(|snapshot| !snapshot.roles.is_empty());
+            .is_some_and(|snapshot| !snapshot.roles.is_empty())
+        {
+            list.into_any_element()
+        } else {
+            div()
+                .text_xs()
+                .text_color(theme.muted_foreground)
+                .child("暂无 Role 或尚未读取列表")
+                .into_any_element()
+        }
+    }
+
+    fn render_roles(&self, cx: &mut Context<Self>, narrow: bool) -> gpui_kit::AnyElement {
+        let theme = cx.theme().clone();
         v_flex()
             .w_full()
             .gap(px(12.0))
             .child(section_heading("Role 列表", "ACL 来自 Dynamic Security；每行格式为 acltype|topic|allow/deny|priority", &theme))
-            .child(if !has_roles {
-                div()
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child("暂无 Role 或尚未读取列表")
-                    .into_any_element()
-            } else {
-                list.into_any_element()
-            })
+            .child(self.render_role_list(cx))
             .child(
                 v_flex()
                     .id("mqtt-role-editor")
@@ -240,14 +245,7 @@ impl MqttView {
                         "ACL",
                         Input::new(&self.role_acls).h(px(180.0)).small(),
                     ))
-                    .child(toggle_button(
-                        "mqtt-role-wildcards",
-                        "通配符订阅",
-                        self.role_allow_wildcards,
-                        self.saving_management || self.deleting_management,
-                        cx,
-                        |this| this.role_allow_wildcards = !this.role_allow_wildcards,
-                    ))
+                    .child(self.render_role_wildcards(cx))
                     .child(
                         h_flex()
                             .w_full()

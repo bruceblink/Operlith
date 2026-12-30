@@ -92,7 +92,8 @@ def prepare(root, project, case):
     (root / "compose.yaml").write_text(json.dumps(document), encoding="utf8")
 
 
-def verify(engine, env, root, project, complete=False, *, role_state=None):
+def verify(engine, env, root, project, complete=False, *, role_state=None,
+           image_ref=IMAGE, image_id=IMAGE_ID):
     found = resources(engine, env, project)
     if found["volume"] or len(found["container"]) > 1 or len(found["network"]) > 1:
         raise RuntimeError("专属资源数量异常")
@@ -117,8 +118,8 @@ def verify(engine, env, root, project, complete=False, *, role_state=None):
         temporary = [mount for mount in mounts if mount["Type"] == "tmpfs"]
         expected_tmpfs = {"/mosquitto/data", "/mosquitto/log"}
         ports = item["NetworkSettings"]["Ports"].get("1883/tcp") or []
-        if (item["Id"] != cid or item["Name"] != f"/{project}-broker-1" or item["Image"] != IMAGE_ID
-                or item["Config"]["Image"] != IMAGE or labels.get("operlith.run") != project
+        if (item["Id"] != cid or item["Name"] != f"/{project}-broker-1" or item["Image"] != image_id
+                or item["Config"]["Image"] != image_ref or labels.get("operlith.run") != project
                 or labels.get("com.docker.compose.service") != "broker"
                 or item["HostConfig"]["Privileged"] or not item["HostConfig"]["ReadonlyRootfs"]
                 or set(item["NetworkSettings"]["Networks"]) != {project + "_default"}

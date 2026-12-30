@@ -136,6 +136,22 @@
     }
 
     #[test]
+    fn role_wildcard_setting_preserves_missing_and_legacy_booleans()
+    -> std::result::Result<(), serde_json::Error> {
+        for setting in [None, Some(false), Some(true)] {
+            let mut value = serde_json::json!({"role_name": "operator", "acls": []});
+            if let Some(allowed) = setting {
+                value["allow_wildcards_subscriptions"] = allowed.into();
+            }
+            let role: MosquittoRole = serde_json::from_value(value)?;
+            assert_eq!(role.allow_wildcards_subscriptions, setting);
+            let encoded = serde_json::to_value(role)?;
+            assert_eq!(encoded.get("allow_wildcards_subscriptions").and_then(|v| v.as_bool()), setting);
+        }
+        Ok(())
+    }
+
+    #[test]
     fn mosquitto_acl_and_role_validation_bounds_priority_and_acl_count() {
         let acl = MosquittoAcl {
             acl_type: MosquittoAclType::SubscribePattern,
@@ -147,7 +163,7 @@
             role_name: "operator".into(),
             text_name: None,
             text_description: None,
-            allow_wildcards_subscriptions: false,
+            allow_wildcards_subscriptions: Some(false),
             acls: vec![acl],
         };
         assert!(role.validate().is_ok());

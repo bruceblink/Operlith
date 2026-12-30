@@ -1283,7 +1283,7 @@ python3 -B scripts/mqtt-test/run_acl.py --case publish-rejection --target-dir "$
 
 主仓默认订阅权限测试在端口 65118 通过 1/1，耗时 0.75 秒。管理响应订阅拒绝在端口 65128 和 65130 通过 1/1，耗时 0.29 秒，允许发布为 3/3，拒绝为 0/0。各轮专属容器、网络和卷均已清理。
 
-Mosquitto 2.0.20 的本轮落盘配置未出现 `allowwildcardsubs` 字段。通配订阅开关的行为、重启恢复、其他管理写入、原生窗口和跨平台仍待验收。任务 35 需在汇合候选上复验。
+Mosquitto 2.0.20 的本轮落盘配置未出现 `allowwildcardsubs` 字段。该候选未验证通配订阅开关的行为。后续验证见[通配订阅专项](#26-mqtt-role-通配订阅专项)。重启恢复、其他管理写入、原生窗口和跨平台仍待验收。任务 35 需在汇合候选上复验。
 
 MQTT 包启用 `native` 后，8 组测试共 22 项通过、0 项失败、9 项忽略。其中库测试 20/0/1，普通集成测试 2/0/0。4 个真实用例另行运行并通过。Python 语法和帮助检查、格式、尺寸和日志检查、全目标检查、锁定构建、全仓及 MQTT native 全目标严格 Clippy 均通过。全仓 `cargo test-all` 共 131 组，3,497 项通过、0 项失败、104 项默认忽略。构建仍有 Apple `__eh_frame` 和 block v0.1.6 的既有提示。
 
@@ -1295,6 +1295,37 @@ MQTT 包启用 `native` 后，8 组测试共 22 项通过、0 项失败、9 项�
 rustup run stable rustc -Vv
 python3 -B scripts/mqtt-test/run_role_write.py --target-dir "$PWD/target"
 ```
+
+## 26 MQTT Role 通配订阅专项
+
+主仓基线为 `68b741d1`。上次实测代码树为 `8fa70ca965b8ff37cd793c4ec495fa519926cb5c`。本次最终代码树为 `db915b6d401e93ee887b178cb30e28a472a81d1d`。使用 macOS ARM64、Rust stable 1.101.0、Docker Desktop 29.10.1 Linux ARM64、Mosquitto 2.0.20 和 2.1.4-alpine。旧版镜像 ID 与[订阅权限专项](#26-mqtt-订阅权限专项)一致。新版使用 `eclipse-mosquitto@sha256:fa12172a051310efe5bcb7a6a11b77bd5faacb82cbacd7742aa758bf024fd8e4`。镜像来源见 [Docker Official Image](https://hub.docker.com/_/eclipse-mosquitto)。
+
+最终树按职责拆分 MQTT 视图构造和本地 Broker 时间线测试，以满足单函数和文件长度限制。运行行为和测试断言保持不变。
+
+MQTT `native` 驱动红例确认旧版缺少字段时，修改请求仍发送该字段。修复保留字段缺失状态，旧版不发送 `allowwildcardsubs`。协议字段测试分别核对单项读取和列表读取。新版核对默认值与显式值。
+
+产品测试通过两种 MQTT 管理协议访问两个真实 Broker。2.0.20 的读取结果缺少该字段，修改时也省略。ACL 和其他角色、组、客户端保持。2.1.4 创建角色时采用默认 `true`，随后显式设为 `false`。修改描述时省略开关，值仍为 `false`。显式设为 `true` 后，通配订阅回执随开关变化。禁止时 MQTT 5 返回 `NotAuthorized`，3.1.1 返回通用 `Failure`。字面主题订阅仍获授权。独立回读落盘值和 ACL。
+
+GPUI 离屏回归 1/1 通过，核对新角色默认值、显式禁止、旧版字段不可编辑，以及配置切换和删除后的状态。该测试使用受控管理驱动。首次产品实测发现 2.1.4 首次落盘会补齐种子角色的默认字段。修正测试初始数据后，保留对照状态比较。
+
+上次树的协议字段与产品双版本实测均通过。最终树复验协议字段在端口 51960 和 51963 通过 1/1，耗时 0.29 秒。产品测试在端口 51974 和 51976 通过 1/1，耗时 3.39 秒。
+
+旧 Role 写入测试通过 1/1，耗时 0.47 秒。拒绝删除测试通过 1/1，耗时 0.01 秒。两项端口为 52118 和 52120，允许控制发布为 5/5，拒绝为 0/0。各轮专属容器、网络和卷均已清理。
+
+最终树的全仓 `cargo test-all` 共 132 组，3,500 项通过、0 项失败、106 项默认忽略。真实测试单独运行。工作区 `cargo check-all`、严格 `cargo clippy-all`、锁定构建、格式、尺寸和日志检查均通过。拆分文件的独立 rustfmt 检查、Python 语法和帮助检查通过。锁定构建仍有既有 Apple ld `__eh_frame` 和 block v0.1.6 提示。
+
+### 复现条件与命令
+
+使用本机 Docker Desktop ARM64 和上述缓存镜像。脚本核对镜像与专属资源身份。各专项分别运行，使用合成角色和客户端，结束后清理本轮资源。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B scripts/mqtt-test/run_role_wildcards.py --case wire --target-dir "$PWD/target"
+python3 -B scripts/mqtt-test/run_role_wildcards.py --case product --target-dir "$PWD/target"
+python3 -B scripts/mqtt-test/run_role_write.py --target-dir "$PWD/target"
+```
+
+本项未验原生窗口、跨平台、Broker 重启恢复和其他管理写入。任务 35 需在汇合候选上复验。
 
 ## 27 S3 挂载前缀专项
 
@@ -1369,4 +1400,4 @@ cargo +stable clippy --offline --locked -p operlith-tool-object-storage --all-ta
 
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组、Schema Registry 版本与端点移除及 Broker JMX 指标检查、任务 26 的 MQTT 断线状态、手动重订、订阅权限、发布拒绝、持续背压取消、管理读取发布拒绝、管理响应订阅拒绝及 Role 写入检查，以及任务 27 的 S3 挂载前缀、只读浏览和覆盖确认目标检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组、Schema Registry 版本与端点移除及 Broker JMX 指标检查、任务 26 的 MQTT 断线状态、手动重订、订阅权限、发布拒绝、持续背压取消、管理读取发布拒绝、管理响应订阅拒绝、Role 写入及通配订阅检查，以及任务 27 的 S3 挂载前缀、只读浏览和覆盖确认目标检查。当前记录不表示整阶段、所有平台或 CI 已通过。

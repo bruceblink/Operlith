@@ -114,10 +114,9 @@
                 role.text_description.as_deref().unwrap_or_default().into(),
             );
         }
-        object.insert(
-            "allowwildcardsubs".into(),
-            role.allow_wildcards_subscriptions.into(),
-        );
+        if let Some(allowed) = role.allow_wildcards_subscriptions {
+            object.insert("allowwildcardsubs".into(), allowed.into());
+        }
         object.insert(
             "acls".into(),
             role.acls
@@ -479,8 +478,7 @@
             text_description: optional_string(object, "textdescription"),
             allow_wildcards_subscriptions: object
                 .get("allowwildcardsubs")
-                .and_then(serde_json::Value::as_bool)
-                .unwrap_or(false),
+                .and_then(serde_json::Value::as_bool),
             acls,
         })
     }

@@ -10,7 +10,7 @@ impl MqttView {
             .small()
             .icon(IconName::PanelLeft)
             .label("Broker 配置")
-            .track_focus(&self.profile_button_focus)
+            .track_focus(&self.ui_resources.profile_button_focus)
             .on_click(cx.listener(|view, _: &ClickEvent, window, cx| {
                 view.open_profile_dialog(window, cx);
             }))
@@ -20,7 +20,7 @@ impl MqttView {
         if self.profile_dialog_open {
             return;
         }
-        window.focus(&self.profile_button_focus, cx);
+        window.focus(&self.ui_resources.profile_button_focus, cx);
         self.profile_dialog_open = true;
         let view = cx.entity().downgrade();
         window.open_dialog(cx, move |dialog, window, _| {
@@ -84,7 +84,7 @@ impl MqttView {
         if !Self::sidebar_is_narrow(window) {
             cx.on_next_frame(window, |view, window, cx| {
                 if !view.profile_dialog_open && !window.has_active_dialog(cx) {
-                    window.focus(&view.focus_handle, cx);
+                    window.focus(&view.ui_resources.focus_handle, cx);
                 }
             });
         }

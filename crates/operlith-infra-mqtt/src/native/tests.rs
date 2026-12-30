@@ -9,7 +9,7 @@
                 role_name: "test-role".into(),
                 text_name: None,
                 text_description: None,
-                allow_wildcards_subscriptions: false,
+                allow_wildcards_subscriptions: Some(false),
                 acls: Vec::new(),
             };
             let create = role_command(&role, false);
@@ -78,12 +78,32 @@
         }
 
         #[test]
+        fn unreported_role_wildcards_are_omitted_from_commands() -> Result<()> {
+            let role = parse_role(&serde_json::json!({"rolename": "operator", "acls": []}))?;
+            let create = role_command(&role, false);
+            let update = role_command(&role, true);
+            assert!(create.get("allowwildcardsubs").is_none());
+            assert!(update.get("allowwildcardsubs").is_none());
+            assert_eq!(role.allow_wildcards_subscriptions, None);
+            for allowed in [false, true] {
+                let parsed = parse_role(&serde_json::json!({
+                    "rolename": "operator", "acls": [], "allowwildcardsubs": allowed
+                }))?;
+                assert_eq!(parsed.allow_wildcards_subscriptions, Some(allowed));
+                for existing in [false, true] {
+                    assert_eq!(role_command(&parsed, existing)["allowwildcardsubs"], allowed);
+                }
+            }
+            Ok(())
+        }
+
+        #[test]
         fn role_commands_send_the_broker_wildcard_flag_and_supported_acl_types() {
             let role = MosquittoRole {
                 role_name: "operator".into(),
                 text_name: None,
                 text_description: None,
-                allow_wildcards_subscriptions: true,
+                allow_wildcards_subscriptions: Some(true),
                 acls: vec![operlith_domain::entities::MosquittoAcl {
                     acl_type: operlith_domain::entities::MosquittoAclType::SubscribePattern,
                     topic: "devices/%u/#".into(),
@@ -136,7 +156,7 @@
             let allows_wildcards = parse_roles(&response)
                 .ok()
                 .and_then(|roles| roles.first().map(|role| role.allow_wildcards_subscriptions));
-            assert_eq!(allows_wildcards, Some(true));
+            assert_eq!(allows_wildcards, Some(Some(true)));
 
             let unsupported = serde_json::json!({
                 "data": {

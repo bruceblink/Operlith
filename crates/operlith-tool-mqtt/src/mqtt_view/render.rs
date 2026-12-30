@@ -38,7 +38,7 @@ impl Render for MqttView {
         v_flex()
             .id("mqtt-root")
             .debug_selector(|| "mqtt-root".into())
-            .track_focus(&self.focus_handle)
+            .track_focus(&self.ui_resources.focus_handle)
             .size_full()
             .min_w_0()
             .min_h_0()
