@@ -1002,6 +1002,31 @@ cargo +stable test --locked --offline -p operlith-infra-mqtt \
 
 主仓工具包测试 37 项通过。新增离屏测试 2 项通过。MQTT 基础设施库启用 `native` 后 17 项通过、1 项忽略。特性全目标严格 Clippy、工作区格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建均通过。全仓 `cargo test-all` 共 124 组，3,485 项通过、0 项失败、70 项忽略。新增实服测试不计入常规通过数，已单独精确运行。未设置隔离目录时，精确运行明确失败。构建仍有既有的 block 0.1.6 和 Apple ld 提示。
 
+## 26 MQTT 订阅权限专项
+
+主仓候选的父提交为 `c0ed72f0`，源码树为 `879688a11aa7edd87016de20195b9d78900d2454`。使用 macOS ARM64 和 Rust stable 1.101.0。主仓通过实验脚本运行精确测试 1 项，耗时 0.76 秒。回环端口为 61639。Mosquitto 2.0.20 使用 Linux/ARM64 缓存镜像 `sha256:21421af7b32bf9ce508e9090c8eb13bb81f410ca778dc205506180a6f862d0eb`。专属容器、网络和卷均已清理。
+
+测试用只读 Dynamic Security 配置设置合成匿名角色。角色允许正主题过滤器，拒绝负主题过滤器。真实驱动收到 MQTT 5 的 `NotAuthorized` 和 MQTT 3.1.1 的通用 `Failure`，并将对应订阅标为 `Rejected`。同一会话仍收到正主题消息，负主题消息未进入该订阅结果。两种协议的订阅任务取消后均完成 `join`。
+
+独立发布端使用 QoS 1，测试核对发布回执。当前驱动没有向调用者返回 MQTT 5 的 PubAck 原因，本项没有核验发布拒绝原因。此项只覆盖真实驱动的订阅阶段。权限管理、原生窗口和跨平台仍待验收。
+
+归档首次启动时，镜像声明的两个匿名卷使资源核验失败。核对容器和卷的独占关系后清理。脚本随后用临时内存文件系统覆盖 `/mosquitto/data` 和 `/mosquitto/log`，并核对挂载类型和归属。复跑通过。
+
+### 复现条件与命令
+
+使用本机 Docker Desktop 的 ARM64 引擎和已缓存的上述镜像。脚本创建随机独占 Compose 项目，只开放随机 `127.0.0.1` 端口。脚本禁用镜像拉取，挂载只读合成配置。测试结束后核对并清理本轮容器、网络和卷。日志保存在工作区忽略的 `target/mqtt-acl-evidence/`。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B -c 'import ast, pathlib; ast.parse(pathlib.Path("scripts/mqtt-test/run_acl.py").read_text())'
+cargo +stable clippy --offline --locked -p operlith-infra-mqtt --features native --all-targets -- -D warnings
+python3 -B scripts/mqtt-test/run_acl.py --target-dir "$(pwd -P)/target/mqtt-acl-build"
+```
+
+脚本运行 `docker_mosquitto_rejects_unauthorized_subscriptions`，要求精确结果为 1 项通过。MQTT 基础设施库启用 `native` 后 17 项通过、0 项失败、1 项忽略。新增实服测试单独运行。格式、严格 Clippy 和 Python 语法检查通过。
+
+候选全仓 `cargo test-all` 共 128 套件，3,490 项通过、0 项失败、90 项忽略。忽略的实服测试不计入常规通过数。构建仍有既有的 block 0.1.6 未来兼容提示和 Apple ld 提示。上述结果适用于本轮候选和本机环境。
+
 ## 27 S3 挂载前缀专项
 
 2026-12-30 主仓候选的父提交为 `51269fff`，源码树为 `7e8a793a84580bde7531b1c4906966a506ec2013`。使用 macOS ARM64 和 Rust stable 1.101.0。归档红例确认 S3 挂载未传入前缀，对象实际写到桶根。修复在 S3 驱动构建时传入挂载根路径。
@@ -1053,4 +1078,4 @@ cargo +stable test --offline --locked -p operlith-tool-object-storage --lib \
 
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组、Schema Registry 版本与端点移除及 Broker JMX 指标检查、任务 26 的 MQTT 断线状态与手动重订检查，以及任务 27 的 S3 挂载前缀与只读浏览检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组、Schema Registry 版本与端点移除及 Broker JMX 指标检查、任务 26 的 MQTT 断线状态、手动重订和真实订阅权限检查，以及任务 27 的 S3 挂载前缀与只读浏览检查。当前记录不表示整阶段、所有平台或 CI 已通过。
