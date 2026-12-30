@@ -474,6 +474,9 @@ mod log_warnings;
 mod logs;
 #[path = "view/logs_view.rs"]
 mod logs_view;
+#[cfg(all(test, target_os = "macos"))]
+#[path = "view_network_event_live_tests.rs"]
+mod network_event_live_tests;
 #[path = "view/read_state.rs"]
 mod read_state;
 #[path = "view/registry_requests.rs"]

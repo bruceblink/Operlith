@@ -1,7 +1,7 @@
 """仅供专属 C0 容器事件恢复测试。固定本地上游，只提供有限的只读接口。"""
 
 import argparse
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 import http.client
 import json
 import os
@@ -19,6 +19,7 @@ from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
 from resource_proxy import ResourceAccess, discover_resources
+from network_event_proxy import NetworkAccess, network_event, optional_network
 
 PROJECT = "operlith-c0-stream-5372d56d"
 NAME = "/operlith-c0-stream-5372d56d-stream-1"
@@ -90,7 +91,7 @@ def close_socket(sock):
 
 
 @contextmanager
-def upstream(engine, path, state=None, streaming=False):
+def upstream(engine, path, state=None, streaming=False, allow_missing=False):
     """路径由调用方构造。保留 socket 以便退出时中断阻塞读取。"""
     sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
     response = None
@@ -104,7 +105,7 @@ def upstream(engine, path, state=None, streaming=False):
         )
         response = http.client.HTTPResponse(sock)
         response.begin()
-        if response.status != 200:
+        if response.status != 200 and not (allow_missing and response.status == 404):
             raise ValueError("上游请求未成功")
         if streaming:
             sock.settimeout(None)
@@ -182,6 +183,7 @@ class State:
             "forwarded": 0, "dropped": 0, "list_requests": 0,
             "detail_requests": 0, "stats_requests": 0, "denied": 0, "offline_requests": 0,
             "offline_streams": 0,
+            "network_forwarded": 0,
         }
         self.refresh()
         with self.lock:
@@ -283,7 +285,7 @@ def downstream_closed(sock):
         return True
 
 
-def read_events(response, output, stopping, container_id):
+def read_events(response, output, stopping, container_id, network_id=None):
     """后台读取解码后的 HTTP 行，队列有界。"""
     try:
         while not stopping.is_set():
@@ -291,10 +293,14 @@ def read_events(response, output, stopping, container_id):
             if not line or len(line) > MAX_EVENT or not line.endswith(b"\n"):
                 break
             try:
-                allowed = matching_event(json.loads(line), container_id)
+                event = json.loads(line)
+                allowed = network_event(event, network_id) if network_id else matching_event(event, container_id)
             except (ValueError, TypeError):
                 allowed = False
-            item = line if allowed else b""
+            if allowed and network_id:
+                item = json.dumps({"Type": "network", "Actor": {"ID": network_id}}).encode() + b"\n"
+            else:
+                item = line if allowed else b""
             while not stopping.is_set():
                 try:
                     output.put(item, timeout=0.05)
@@ -364,8 +370,14 @@ class Handler(BaseHTTPRequestHandler):
             detail = f"/containers/{self.server.container_id}/json"
             stats = f"/containers/{self.server.container_id}/stats"
             resources = getattr(self.server, "resources", None)
+            network = getattr(self.server, "network", None)
+            if not isinstance(network, NetworkAccess):
+                network = None
+            network_route = network.route(path, url.query) if network else None
             route = resources.route(path, url.query) if isinstance(resources, ResourceAccess) else None
-            if path not in ("/version", "/containers/json", detail, stats, "/events") and not route:
+            if network and path == "/networks":
+                route = None
+            if path not in ("/version", "/containers/json", detail, stats, "/events") and not route and not network_route:
                 self.reject()
                 return
             if path == stats and not stats_query_allowed(url.query):
@@ -377,8 +389,9 @@ class Handler(BaseHTTPRequestHandler):
                 state.increment(detail_requests=1)
             elif path == stats:
                 state.increment(stats_requests=1)
-            elif route:
-                state.increment(**{"list_requests" if route.listing else "detail_requests": 1})
+            elif network_route or route:
+                listing = network_route == "list" if network_route else route.listing
+                state.increment(**{"list_requests" if listing else "detail_requests": 1})
             mode, epoch = state.refresh()
             if mode == "offline":
                 state.increment(offline_requests=1)
@@ -389,6 +402,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.reject(403)
                 else:
                     self.events(epoch)
+                return
+            if network_route:
+                self.read_network(network, network_route)
                 return
             if route:
                 self.read_extra_resource(resources, route)
@@ -432,12 +448,30 @@ class Handler(BaseHTTPRequestHandler):
             return
         self.respond(200, json.dumps(data, separators=(",", ":")).encode())
 
+    def read_network(self, network, route):
+        server = self.server
+        data = network.read(upstream, get_json, MAX_RESPONSE, server.engine, server.state, route)
+        if server.state.refresh()[0] == "offline":
+            self.disconnect()
+            return
+        if data is None:
+            self.respond(404, b'{"message":"network not found"}')
+        else:
+            self.respond(200, json.dumps(data, separators=(",", ":")).encode())
+
     def events(self, epoch):
         server = self.server
         state = server.state
         stopping = threading.Event()
         output = queue.Queue(maxsize=64)
-        with upstream(server.engine, events_path(server.container_id), state, True) as (response, sock):
+        with ExitStack() as stack:
+            sources = [(events_path(server.container_id), None)]
+            if server.network:
+                sources.append((server.network.events_path(), server.network.network_id))
+            streams = [
+                (*stack.enter_context(upstream(server.engine, path, state, True)), network_id)
+                for path, network_id in sources
+            ]
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.send_header("Connection", "close")
@@ -445,11 +479,14 @@ class Handler(BaseHTTPRequestHandler):
             self.wfile.flush()
             self.close_connection = True
             state.increment(event_subscriptions=1, event_active=1)
-            reader = threading.Thread(
-                target=read_events, args=(response, output, stopping, server.container_id),
-                daemon=True,
-            )
-            reader.start()
+            readers = []
+            for response, _, network_id in streams:
+                reader = threading.Thread(
+                    target=read_events, args=(response, output, stopping, server.container_id, network_id),
+                    daemon=True,
+                )
+                reader.start()
+                readers.append(reader)
             try:
                 while not state.stop.is_set():
                     if state.event_action(epoch) == "stop":
@@ -472,12 +509,17 @@ class Handler(BaseHTTPRequestHandler):
                     self.connection.settimeout(2)
                     self.wfile.write(line)
                     self.wfile.flush()
-                    state.increment(forwarded=1)
+                    if server.network and network_event(json.loads(line), server.network.network_id):
+                        state.increment(forwarded=1, network_forwarded=1)
+                    else:
+                        state.increment(forwarded=1)
             finally:
                 stopping.set()
                 # HTTPResponse 由读取线程使用；先中断上游再等待它退出。
-                close_socket(sock)
-                reader.join(timeout=1)
+                for _, sock, _ in streams:
+                    close_socket(sock)
+                for reader in readers:
+                    reader.join(timeout=1)
                 state.increment(event_active=-1)
 
 
@@ -494,6 +536,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("container_id")
+    parser.add_argument("--network-id")
     args = parser.parse_args()
     directory, container_id = args.directory, args.container_id
     try:
@@ -510,6 +553,9 @@ def main():
         detail = get_json(engine, f"/containers/{container_id}/json")
         if not matching_detail(detail, container_id):
             raise ValueError("C0 容器身份不匹配")
+        network = NetworkAccess(args.network_id) if args.network_id else None
+        if network:
+            network.project_detail(optional_network(upstream, MAX_RESPONSE, engine, network.network_id, None))
         ensure_mode(directory / "mode")
     except (OSError, ValueError, TypeError, http.client.HTTPException):
         parser.error("私有目录、固定本地引擎或 C0 容器身份核对失败")
@@ -523,6 +569,7 @@ def main():
             endpoint.chmod(0o600)
             server.state, server.engine, server.container_id = state, engine, container_id
             server.resources = discover_resources(detail, container_id, PROJECT)
+            server.network = network
             server.timeout = 0.1
             signal.signal(signal.SIGTERM, lambda *_: state.stop.set())
             monitor = threading.Thread(target=state.monitor, daemon=True)
