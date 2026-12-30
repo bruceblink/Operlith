@@ -386,6 +386,9 @@ mod visual_navigation_tests;
 mod visual_message_option_tests;
 
 #[cfg(test)]
+mod visual_subscription_reconnect_tests;
+
+#[cfg(test)]
 mod visual_management_tests;
 
 #[cfg(test)]

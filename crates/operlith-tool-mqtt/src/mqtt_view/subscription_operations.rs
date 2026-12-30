@@ -51,6 +51,84 @@ impl MqttView {
         }
     }
 
+    /// 会话结束后只清理仍由该会话持有的状态，保留 Broker 的明确拒绝。
+    fn finish_subscription_statuses(&mut self, error: Option<&str>) {
+        for status in &mut self.subscription_statuses {
+            match status.state {
+                MqttSubscriptionState::Subscribed | MqttSubscriptionState::Unsubscribing => {
+                    status.state = MqttSubscriptionState::Pending;
+                    status.reason = None;
+                }
+                MqttSubscriptionState::Subscribing => {
+                    status.state = if error.is_some() {
+                        MqttSubscriptionState::Rejected
+                    } else {
+                        MqttSubscriptionState::Pending
+                    };
+                    status.reason = error.map(str::to_owned);
+                }
+                MqttSubscriptionState::Pending | MqttSubscriptionState::Rejected => {}
+            }
+        }
+    }
+
+    /// 将消息和订阅确认分别送到当前视图，过期会话不更新界面。
+    fn forward_subscription_updates(
+        &self,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        receiver: async_channel::Receiver<MqttMessage>,
+        status_receiver: async_channel::Receiver<MqttSubscriptionStatus>,
+        cancelled: Arc<AtomicBool>,
+    ) {
+        let request_id = self.subscription_request_id;
+        let profile_context_id = self.profile_context_id;
+        let receiver_cancelled = cancelled.clone();
+        cx.spawn_in(window, async move |this, cx| {
+            while let Ok(message) = receiver.recv().await {
+                if this
+                    .update_in(cx, |this, _, cx| {
+                        if this.subscription_request_id != request_id
+                            || this.profile_context_id != profile_context_id
+                        {
+                            return;
+                        }
+                        if this.append_received_message(message) {
+                            cx.notify();
+                        }
+                    })
+                    .is_err()
+                {
+                    receiver_cancelled.store(true, Ordering::Release);
+                    break;
+                }
+            }
+        })
+        .detach();
+        let status_receiver_cancelled = cancelled;
+        cx.spawn_in(window, async move |this, cx| {
+            while let Ok(status) = status_receiver.recv().await {
+                if this
+                    .update_in(cx, |this, _, cx| {
+                        if this.subscription_request_id != request_id
+                            || this.profile_context_id != profile_context_id
+                            || !this.subscription_running
+                        {
+                            return;
+                        }
+                        this.apply_subscription_status(status);
+                        cx.notify();
+                    })
+                    .is_err()
+                {
+                    status_receiver_cancelled.store(true, Ordering::Release);
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
     fn apply_subscription_status(&mut self, status: MqttSubscriptionStatus) {
         if !self
             .subscription_topics

@@ -407,55 +407,19 @@ impl MqttView {
         });
         let (status_sender, status_receiver) =
             bounded(operlith_domain::entities::MAX_MQTT_SUBSCRIPTIONS);
+        let final_status_receiver = status_receiver.clone();
         let status_sink: MqttSubscriptionStatusSink = Arc::new(move |status| {
             let _ = status_sender.try_send(status);
         });
-        let receiver_cancelled = cancelled.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            while let Ok(message) = receiver.recv().await {
-                if this
-                    .update_in(cx, |this, _, cx| {
-                        if this.subscription_request_id != request_id
-                            || this.profile_context_id != profile_context_id
-                        {
-                            return;
-                        }
-                        if this.append_received_message(message) {
-                            cx.notify();
-                        }
-                    })
-                    .is_err()
-                {
-                    receiver_cancelled.store(true, Ordering::Release);
-                    break;
-                }
-            }
-        })
-        .detach();
-        let status_receiver_cancelled = cancelled.clone();
-        cx.spawn_in(window, async move |this, cx| {
-            while let Ok(status) = status_receiver.recv().await {
-                if this
-                    .update_in(cx, |this, _, cx| {
-                        if this.subscription_request_id != request_id
-                            || this.profile_context_id != profile_context_id
-                        {
-                            return;
-                        }
-                        this.apply_subscription_status(status);
-                        cx.notify();
-                    })
-                    .is_err()
-                {
-                    status_receiver_cancelled.store(true, Ordering::Release);
-                    break;
-                }
-            }
-        })
-        .detach();
+        self.forward_subscription_updates(
+            window,
+            cx,
+            receiver,
+            status_receiver,
+            cancelled.clone(),
+        );
         let service = self.service.clone();
         let operation_cancelled = cancelled;
-        let active_filters_for_task = active_filters.clone();
         cx.spawn_in(window, async move |this, cx| {
             let result = service
                 .subscribe(
@@ -473,6 +437,10 @@ impl MqttView {
                 {
                     return;
                 }
+                // 结束前先处理已到达的 Broker 确认与拒绝。
+                while let Ok(status) = final_status_receiver.try_recv() {
+                    this.apply_subscription_status(status);
+                }
                 this.subscription_running = false;
                 this.subscription_stopping = false;
                 this.message_timeline_paused = false;
@@ -480,18 +448,10 @@ impl MqttView {
                 this.subscription_commands = None;
                 if let Err(error) = result {
                     let reason = error.user_message();
-                    for filter in &active_filters_for_task {
-                        this.set_subscription_status(
-                            filter,
-                            MqttSubscriptionState::Rejected,
-                            Some(reason.clone()),
-                        );
-                    }
+                    this.finish_subscription_statuses(Some(&reason));
                     this.notice = Some((format!("订阅结束：{reason}"), true));
                 } else {
-                    for filter in &active_filters_for_task {
-                        this.set_subscription_status(filter, MqttSubscriptionState::Pending, None);
-                    }
+                    this.finish_subscription_statuses(None);
                     this.notice = Some(("订阅已结束".into(), false));
                 }
                 cx.notify();

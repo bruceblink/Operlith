@@ -453,6 +453,42 @@ cargo build --workspace --locked
 cargo test-all
 ```
 
+## 26 MQTT 断线与手动重订专项
+
+父提交为 `99a0c77b`，测试与复现源码树为 `3b99eba17692d192d353abc4f5b5bf32afbdc3c6`。本项核对 Broker 断线后动态订阅行的状态和手动重订入口。原生窗口、跨平台、权限与完整矩阵仍待验收。任务 35 需在汇合候选上复验这些行为。
+
+两个确定性 GPUI 离屏测试先复现问题，再验证修复。动态新增的 B 原先在传输结束后仍显示 `Subscribed`，点击后订阅调用总数仍为 1。修复后 B 变为 `Pending`，点击后调用总数为 2。另一个测试按 A 收到 SubAck、B 明确拒绝、C 待确认、随后传输报网络错误的顺序投递状态。旧实现将 A 留为已订阅。修复后 A 变为 `Pending`，B 保留 Broker 拒绝原因，C 保留连接错误。
+
+传输结束时，界面按当前订阅行收口，不再只处理启动时的过滤器。点击重订前核对会话运行状态。结束前处理已到达的订阅状态，保留明确拒绝原因。请求代次和配置检查继续阻止旧会话更新新状态。重订由用户点击发起，不承诺自动重连。
+
+本机隔离 Mosquitto 2.0.20 使用 `linux/arm64` 镜像 `sha256:21421af7b32bf9ce508e9090c8eb13bb81f410ca778dc205506180a6f862d0eb`。归档精确实服测试通过 1 项，Rust 耗时 3.39 秒。主仓复跑通过 1 项，回环端口为 54101，Rust 耗时 3.59 秒，进程退出码为 0。MQTT 3.1.1 和 5 均收到 SubAck，停机后均返回 Network 错误。手动重新订阅后均收到新消息，并正常取消退出。协调程序核对同一 Broker 容器停止、恢复健康和身份不变。主仓五文件 SHA 在运行前后一致，专属容器、网络和卷均已清理。
+
+### 复现条件与命令
+
+使用本机 Docker Desktop 的 `desktop-linux` 和已缓存的上述镜像。每轮新建独占 Compose 项目，禁止拉取镜像。服务使用 `restart: unless-stopped`，只将容器 1883 端口映射至随机回环端口。专属 `mosquitto.conf` 以只读方式挂载，内容为下列三行。数据和日志目录使用临时内存文件系统。
+
+```conf
+listener 1883
+allow_anonymous true
+persistence false
+```
+
+健康检查连接本轮 Broker 并读取 `$SYS/broker/version`。协调程序先核对完整容器 ID、专属标签、镜像、端口、挂载和网络。测试进程取得两种协议的 SubAck 后写入 `ready`。协调程序核对身份后停止服务，确认停止并等待测试写入 `disconnected`。随后用原容器启动，确认健康与身份不变，再写入 `online`。测试手动建立新订阅，核对新消息和取消。所有阶段均有超时。清理前再次核对身份，只清理本轮资源。无法确认归属时停止清理。
+
+以下实服命令需要上述协调程序。它设置 `OPERLITH_TEST_MQTT_PORT` 为回环端口数字，设置 `OPERLITH_TEST_MQTT_RECONNECT_DIR` 为本轮私有阶段目录。测试和协调程序通过该目录交换标记。单独设置地址无法验证停启过程。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --locked --offline -p operlith-tool-mqtt --lib \
+  visual_subscription_reconnect_tests -- --test-threads=1
+cargo +stable test --locked --offline -p operlith-infra-mqtt \
+  --features native --test docker_reconnect \
+  docker_mosquitto_disconnect_and_manual_resubscribe_on_live_service \
+  -- --ignored --exact --nocapture --test-threads=1
+```
+
+主仓工具包测试 37 项通过。新增离屏测试 2 项通过。MQTT 基础设施库启用 `native` 后 17 项通过、1 项忽略。特性全目标严格 Clippy、工作区格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建均通过。全仓 `cargo test-all` 共 124 组，3,485 项通过、0 项失败、70 项忽略。新增实服测试不计入常规通过数，已单独精确运行。未设置隔离目录时，精确运行明确失败。构建仍有既有的 block 0.1.6 和 Apple ld 提示。
+
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的 HTTP 取消结果与旧回调检查，以及任务 25 的 Kafka 停启后持续读取和退出检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 停启后持续读取和退出检查，以及任务 26 的 MQTT 断线状态与手动重订检查。当前记录不表示整阶段、所有平台或 CI 已通过。
