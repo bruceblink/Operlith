@@ -12,7 +12,7 @@
 
 任务 20 的自有进程身份、退出和真实权限拒绝已通过 macOS 专项复验。GPUI 离屏验证仅结束选中目标并清除退出详情。1k/10k 合成样本和过期恢复已复跑。真实设备负载、可见反馈、长稳和其他平台仍需补证。见[系统进程权限专项](testing/2026-12-29-workbench/02-domain-verification.md#20-系统进程权限专项)。
 
-任务 21 的 Git 1k、10k、100k 固定负载暂存与撤回功能已通过本机专项验证。独立 Git 回读确认索引、工作区和其他条目保持预期。基线与候选各五轮性能对比、原生窗口和跨平台仍待核对。见[Git 固定负载专项](testing/2026-12-29-workbench/02-domain-verification.md#21-git-固定负载暂存与撤回专项)。
+任务 21 的 Git 1k、10k、100k 固定负载暂存与撤回功能已通过本机专项验证。独立 Git 回读确认索引、工作区和其他条目保持预期。驱动层 Release 基线与候选各五批复测已完成，九项均未触发复查。100k 批间波动较大。原生窗口、可见反馈时延和跨平台仍待核对。见[Git 固定负载专项](testing/2026-12-29-workbench/02-domain-verification.md#21-git-固定负载暂存与撤回专项)。
 
 任务 22 已取得 MySQL、PostgreSQL 的对象和只读会话离屏证据，以及 Redis 扫描、MongoDB 数据库与集合的真实驱动证据。主仓复跑了 PostgreSQL 元数据、MySQL 受限账号和 MongoDB 集合导航。Redis 的真实键树离屏测试已核对 DB 15 与 DB 14 切换和详情区块。MongoDB 对象树的真实服务离屏测试已在主仓通过。原生窗口、权限与断线重试及完整矩阵仍待验收。见[对象树专项记录](testing/2026-12-29-workbench/02-domain-verification.md#22-对象树与虚拟视图专项)、[Redis 键树复验](testing/2026-12-29-workbench/02-domain-verification.md#22-redis-真实键树复验)和 [MongoDB 对象树复验](testing/2026-12-29-workbench/02-domain-verification.md#22-mongodb-真实对象树复验)。
 

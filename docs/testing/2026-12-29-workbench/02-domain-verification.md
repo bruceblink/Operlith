@@ -187,7 +187,154 @@ rustup run stable rustc -Vv
 
 主仓 Git 包常规测试 74 项通过、0 项失败、1 项忽略。上述真实固定负载测试单独运行。格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定工作区构建通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、75 项忽略。
 
-基线和候选各至少五轮的 Release 性能对比仍待执行。原生窗口、物理输入与跨平台仍待核对。历史同产物的交替测量存在波动，见[历史 Git 验证的 P3 节](01-workbench-evidence.md)。
+### 驱动层 Release 五批复测
+
+基线为 `4949bde4585aafab3a5f125f4ba7a56ff0c81f6d`，候选为 `f3a5528ef70f2d97ebff9859287b748b2da1c586`。使用同一台 Apple M5 Pro、64 GiB、macOS 27.2.1 ARM64，Rust stable 1.101.0，Git 2.54.0（Apple Git-157）。两版独立导出、离线锁定编译。基线和候选的测试程序 SHA-256 分别为 `b64e85a4750d87d12dc8e5fdba38dbd47ea0301096a3d8acf8c44fcf07efe171`、`ac2d71e895cbb1a9c46709b241f2fff6b18e12bf080b5ecb734abe339c318f21`。
+
+两版 Git 驱动、基准和样本生成器源码相同。测试程序的 SHA 不同，未确认差异原因。当前主线 `cdb2b09c` 的 Git 驱动、工具和生成器源码与候选一致。其锁文件变更仅涉及 Kafka 测试依赖。此复测用于检查驱动层运行波动和回归，不证明代码带来性能改善。
+
+每规模使用同一专属合成仓库，按基线/候选、候选/基线交替运行五批。每批每项先预热 1 次，再采样 30 次。1k、10k 使用无编译负载的重组批次。100k 单独使用 `maintenance.auto=false` 和 `gc.auto=0`。Trace2 在默认生成时观察到 maintenance、repack 和两次 pack-objects。禁用后未观察到这些进程。早期差异输出变化的原因仍未确定。早期重叠或指纹变化的批次未纳入下表。
+
+下表的中位数为五批各自中位数的中位数。P95 为五批各自 P95 的中位数。单位均为毫秒。
+
+| 规模 | 操作 | 基线中位数 | 候选中位数 | 基线 P95 | 候选 P95 |
+| --- | --- | ---: | ---: | ---: | ---: |
+| 1k | 完整刷新 | 19.246 | 19.408 | 20.682 | 22.088 |
+| 1k | 单路径状态 | 6.218 | 6.216 | 6.359 | 6.372 |
+| 1k | 单路径文件 | 5.710 | 5.730 | 5.832 | 5.916 |
+| 10k | 完整刷新 | 22.775 | 22.717 | 24.715 | 24.539 |
+| 10k | 单路径状态 | 6.915 | 6.932 | 7.175 | 7.226 |
+| 10k | 单路径文件 | 6.076 | 6.053 | 6.381 | 6.249 |
+| 100k | 完整刷新 | 158.730 | 157.514 | 188.020 | 179.883 |
+| 100k | 单路径状态 | 15.967 | 14.683 | 16.575 | 14.978 |
+| 100k | 单路径文件 | 9.930 | 10.164 | 11.024 | 10.782 |
+
+复查条件为候选五批中至少四批高于基线中位数，且候选中位数增幅超过基线极差与基线中位数 10% 中的较大值。九项均未触发。100k 完整刷新基线各批中位数范围为 155.184 至 310.890 毫秒，单路径状态为 13.217 至 52.483 毫秒。波动较大，不能据此认定性能改善或达到可见反馈目标。各规模进程峰值 RSS 分别为 8,896,512、10,534,912、178,438,144 字节。记录包含进程 CPU、时间和逐批 P95。
+
+1k、10k 采样前后核对 HEAD、逻辑索引、原始 index、配置、状态、原始差异和变更文件内容。100k 另核对完整 ID 差异及对象分布。两组正式样本均保持一致。专属临时仓库已清理。原生窗口、物理输入、屏幕可见时延和跨平台仍待核对。历史同产物测量见[历史 Git 验证的 P3 节](01-workbench-evidence.md)。
+
+### Release 复现
+
+在专用 zsh 终端的仓库根目录运行。以下命令只读取现有仓库，并在系统临时目录创建源码副本和合成样本。运行期间停止其他编译和负载。磁盘须预留数 GiB。命令失败时停止，保留临时目录核查。
+
+```zsh
+rustup run stable rustc -Vv
+set -e
+RUN_DIR=$(mktemp -d /tmp/operlith-git-release-XXXXXX)
+RUN_DIR=$(cd "$RUN_DIR" && pwd -P)
+BASE=4949bde4585aafab3a5f125f4ba7a56ff0c81f6d
+CURRENT=f3a5528ef70f2d97ebff9859287b748b2da1c586
+for label in base candidate; do
+  if [[ "$label" == base ]]; then rev=$BASE; else rev=$CURRENT; fi
+  mkdir "$RUN_DIR/$label-src"
+  git archive "$rev" > "$RUN_DIR/$label.tar"
+  tar -xf "$RUN_DIR/$label.tar" -C "$RUN_DIR/$label-src"
+  (cd "$RUN_DIR/$label-src" && \
+    CARGO_TARGET_DIR="$RUN_DIR/$label-target" CARGO_BUILD_JOBS=3 \
+    cargo +stable test --offline --locked --release -p operlith-infra-git \
+      --test performance --no-run --message-format=json \
+      > "$RUN_DIR/$label-artifacts.jsonl")
+done
+artifact() {
+  python3 -B - "$RUN_DIR/$1-artifacts.jsonl" <<'PY'
+import json, pathlib, sys
+items = [json.loads(line) for line in pathlib.Path(sys.argv[1]).read_text().splitlines()]
+paths = [x["executable"] for x in items if x.get("reason") == "compiler-artifact"
+         and x["target"]["name"] == "performance" and "test" in x["target"]["kind"]
+         and x.get("executable")]
+if len(paths) != 1:
+    raise SystemExit("测试程序数量不符")
+print(paths[0])
+PY
+}
+BASE_EXE=$(artifact base)
+CANDIDATE_EXE=$(artifact candidate)
+shasum -a 256 "$BASE_EXE" "$CANDIDATE_EXE"
+BASE_SHA=$(shasum -a 256 "$BASE_EXE" | awk '{print $1}')
+CANDIDATE_SHA=$(shasum -a 256 "$CANDIDATE_EXE" | awk '{print $1}')
+```
+
+每份 JSON 应有一个 `performance` 测试程序。记录本轮程序 SHA-256，运行结束后核对一致。独立构建路径可能导致 SHA 不同，无须与本轮记录值相同。使用[固定样本生成器](../../../scripts/git-test/generate-workload.py)为每个规模创建一个新仓库。生成和运行均禁用系统及用户 Git 配置与网络协议。100k 生成时还须禁用自动维护。生成器会清除 Git 子进程的继承环境，下面用临时 Git 包装脚本传入设置。
+
+```zsh
+mkdir "$RUN_DIR/git-shim"
+printf '#!/bin/sh\nexec /usr/bin/git -c maintenance.auto=false -c gc.auto=0 "$@"\n' \
+  > "$RUN_DIR/git-shim/git"
+chmod 700 "$RUN_DIR/git-shim/git"
+env -i PATH="$RUN_DIR/git-shim:$PATH" HOME="$HOME" \
+  python3 -B "$RUN_DIR/base-src/scripts/git-test/generate-workload.py" \
+  --size 100000 --directory "$RUN_DIR/repo-100k"
+```
+
+上例已创建 100k 样本。1k、10k 使用相同生成器，分别改为对应数量和新目录，`PATH` 不加入包装脚本目录。每次运行前后核对 HEAD、索引、配置、状态、原始差异和变更文件。100k 追加完整 ID 差异与对象分布核对。100k 运行进程也设置自动维护选项。先用每操作 1 次核对两版，再正式采样。
+
+```zsh
+setopt pipefail
+TARGET_PATH=$(python3 -B - "$RUN_DIR/base-src/scripts/git-test/generate-workload.py" <<'PY'
+import runpy, sys
+print(runpy.run_path(sys.argv[1])["object_path"](0).as_posix())
+PY
+)
+git_local() {
+  env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" \
+    GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null \
+    GIT_ATTR_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL= \
+    "${maint[@]}" /usr/bin/git --no-optional-locks -C "$repo" "$@"
+}
+state() {
+  {
+    git_local rev-parse HEAD
+    git_local ls-files --stage -z
+    git_local status --porcelain=v1 -z --untracked-files=all
+    git_local diff --binary --no-ext-diff --no-renames
+    git_local diff --cached --binary --no-ext-diff --no-renames
+    if [[ "$size" == 100000 ]]; then
+      git_local diff --full-index --no-ext-diff --no-renames
+      git_local diff --cached --full-index --no-ext-diff --no-renames
+      git_local count-objects -v
+    fi
+    cat "$repo/.git/index" "$repo/.git/config" "$repo/untracked.txt"
+  } | shasum -a 256
+}
+for size in 1000 10000 100000; do
+  repo="$RUN_DIR/repo-$size"
+  maint=()
+  if [[ "$size" == 100000 ]]; then
+    # 五项变量共同设置自动维护选项。
+    maint=(GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=maintenance.auto \
+      GIT_CONFIG_VALUE_0=false GIT_CONFIG_KEY_1=gc.auto GIT_CONFIG_VALUE_1=0)
+  else
+    env -i PATH="$PATH" HOME="$HOME" python3 -B \
+      "$RUN_DIR/base-src/scripts/git-test/generate-workload.py" \
+      --size "$size" --directory "$repo"
+  fi
+  # 100k 已由上面的包装脚本生成。
+  initial=$(state)
+  for batch in 1 2 3 4 5; do
+    labels=(base candidate)
+    if (( batch % 2 == 0 )); then labels=(candidate base); fi
+    for label in "${labels[@]}"; do
+      if [[ "$label" == base ]]; then exe=$BASE_EXE; else exe=$CANDIDATE_EXE; fi
+      [[ "$(state)" == "$initial" ]]
+      env -i PATH="$PATH" HOME="$HOME" \
+        GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null GIT_CONFIG_GLOBAL=/dev/null \
+        GIT_ATTR_NOSYSTEM=1 GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL= "${maint[@]}" \
+        OPERLITH_PERF_REPO="$repo" OPERLITH_PERF_PATH="$TARGET_PATH" \
+        OPERLITH_PERF_DIFF_PATH="$TARGET_PATH" OPERLITH_PERF_FILE_PATH="$TARGET_PATH" \
+        OPERLITH_PERF_ITERATIONS=30 /usr/bin/time -l "$exe" \
+        reports_workspace_refresh_latency --ignored --exact --nocapture --test-threads=1 \
+        > "$RUN_DIR/$size-$batch-$label.log" 2>&1
+      grep -q 'test result: ok. 1 passed; 0 failed; 0 ignored;' \
+        "$RUN_DIR/$size-$batch-$label.log"
+      [[ "$(state)" == "$initial" ]]
+    done
+  done
+done
+[[ "$(shasum -a 256 "$BASE_EXE" | awk '{print $1}')" == "$BASE_SHA" ]]
+[[ "$(shasum -a 256 "$CANDIDATE_EXE" | awk '{print $1}')" == "$CANDIDATE_SHA" ]]
+```
+
+上面的命令输出每批中位数、P95、进程 CPU 和峰值 RSS。正式记录还在每次进程启动和结束时保存时间。100k 正式运行前应先将两版的 `OPERLITH_PERF_ITERATIONS` 设为 1，各精确运行一次并核对状态。核对专属目录身份与内容后清理。原生可见反馈时延需独立采集。
 
 ## 22 对象树与虚拟视图专项
 
