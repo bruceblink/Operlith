@@ -96,43 +96,62 @@ impl QueryTab {
                 let executed_sql = page_request
                     .and_then(|_| self.pager.as_ref().map(|pager| pager.base_sql.clone()))
                     .unwrap_or_else(|| query.sql.clone());
-                result_handle.update(cx, |r, cx| {
+                let retained = result_handle.update(cx, |r, cx| {
                     r.set_source_sql(Some(title_sql));
                     r.set_executed_sql(executed_sql);
                     r.set_source_schema(query.default_schema.clone());
                     r.set_pinned_target(target_for_result);
                     r.set_state(ResultState::Ok(Arc::new(qr)), cx);
+                    if !matches!(r.state, ResultState::Ok(_)) {
+                        return false;
+                    }
                     r.set_pagination(pagination, cx);
                     if let Some(sort_by) = preserved_sort.flatten() {
                         r.restore_sort(Some(sort_by), cx);
                     }
+                    true
                 });
+                if !retained {
+                    if result_handle == self.result {
+                        self.cancel_total_count(cx);
+                        self.pager = None;
+                    }
+                    return;
+                }
                 // 就绪前禁用行写操作，绝不按列名猜定位键。
                 if let Some((schema, table)) = request_pinned_target {
                     self.fetch_row_identity(schema, table, cx);
                 }
             }
             Err(e) => {
-                let err_msg = e.to_string();
-                if transaction_active && !matches!(e, DomainError::Forbidden(_)) {
-                    self.mark_transaction_error(
-                        e.write_hint("事务语句失败；请回滚或修正后重试"),
-                        cx,
-                    );
-                }
-                // 只读拦截恢复执行前结果，其余错误显示在结果区。
-                if matches!(e, DomainError::Forbidden(_)) {
-                    self.pending_notification = Some(Notification::warning(err_msg).autohide(true));
-                    result_handle.update(cx, |r, cx| {
-                        r.restore_state(prev_state, cx);
-                    });
-                } else {
-                    self.highlight_sql_error(&err_msg, cx);
-                    result_handle.update(cx, |r, cx| {
-                        r.set_state(ResultState::Error(err_msg), cx);
-                    });
-                }
+                self.finish_query_error(e, transaction_active, result_handle, prev_state, cx);
             }
+        }
+    }
+
+    fn finish_query_error(
+        &mut self,
+        error: DomainError,
+        transaction_active: bool,
+        result_handle: Entity<crate::views::result_panel::ResultPanel>,
+        prev_state: ResultState,
+        cx: &mut Context<Self>,
+    ) {
+        let err_msg = error.to_string();
+        if transaction_active && !matches!(error, DomainError::Forbidden(_)) {
+            self.mark_transaction_error(error.write_hint("事务语句失败；请回滚或修正后重试"), cx);
+        }
+        // 只读拦截恢复执行前结果，其余错误显示在结果区。
+        if matches!(error, DomainError::Forbidden(_)) {
+            self.pending_notification = Some(Notification::warning(err_msg).autohide(true));
+            result_handle.update(cx, |r, cx| {
+                r.restore_state(prev_state, cx);
+            });
+        } else {
+            self.highlight_sql_error(&err_msg, cx);
+            result_handle.update(cx, |r, cx| {
+                r.set_state(ResultState::Error(err_msg), cx);
+            });
         }
     }
 }

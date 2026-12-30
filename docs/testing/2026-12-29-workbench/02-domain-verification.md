@@ -576,6 +576,37 @@ cargo +stable clippy --offline --locked -p operlith-tool-dbclient --lib --tests 
 
 主仓精确测试通过 1 项，耗时 0.23 秒。QueryTab 测试 96 项通过、0 项失败、4 项忽略。格式、尺寸和日志检查、全目标检查、严格 Clippy、工具包定向严格 Clippy 与锁定工作区构建均通过。全仓 `cargo test-all` 共 130 组，3,492 项通过、0 项失败、93 项忽略。构建仍有 Apple ld `__eh_frame` 和 block v0.1.6 的既有提示。
 
+## 23 宽表预算与事务统计专项
+
+主仓父提交为 `2b804aa2`，候选源码树为 `1ef480ba756a03e87c0592b405b4d3a62c2b6632`。使用 macOS 27.2.1 ARM64 和 Rust stable 1.101.0。
+
+归档第一轮用真实 SQLite 10k×22 宽表和 GPUI 离屏测试复现问题。共享预算拒绝结果后，结果状态已为 `Released`，翻页控件不可见，但内部分页仍保留。第二轮在真实 SQLite 手动事务中执行 COUNT，再暂缓返回。旧分页清理被事务保护拦住，旧分页仍留在查询标签中。
+
+修复在结果确实保留后才设置分页、排序和请求行标识。预算拒绝时清除旧分页和写入上下文。手动事务 COUNT 没有独立取消句柄，任务保留至实际返回。旧翻页不能启动查询。事务仍可在统计结束后回滚。
+
+归档测试分别生成专属临时 SQLite 的 10k 和 100k 行、22 列数据。GPUI 核对第 1、2 页的真实行 ID 和定位键。独立驱动回读 COUNT 和第 1、100、101、末行的键与内容。测试通过另一结果的预算占用触发 LRU 释放和预算拒绝，检查草稿保留。释放占用后重新运行和翻页。事务用例使用真实 SQLite 执行 COUNT，只暂缓交付结果，核对任务保留、旧翻页不执行、回滚和清理。
+
+### 复现命令
+
+在仓库根目录运行。Python 3 用于生成专属临时负载。宽表测试默认忽略，须显式运行精确名称。测试自行清理临时库和连接池。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B scripts/db-test/test_sqlite_workload.py
+cargo +stable test --locked --offline -p operlith-tool-dbclient --lib \
+  views::query_tab::wide_budget_live_tests::sqlite_wide_pages_recover_after_shared_budget_release \
+  -- --ignored --exact --test-threads=1
+cargo +stable test --locked --offline -p operlith-tool-dbclient --lib \
+  views::query_tab::tests::transaction_running_tests::budget_rejection_preserves_pending_transaction_count \
+  -- --exact --test-threads=1
+```
+
+本项核对共享结果预算的账面占用与释放，不测进程实际 RSS。原生窗口、跨平台和完整结构化结果矩阵仍待验收。任务 34 需在合流候选上复验。
+
+主仓宽表精确测试 1/1 通过，耗时 2.80 秒。两种规模均完成分页与恢复。拒绝后分页、目标、键和来源均为空，分页控件不可见。事务测试前缀共 3 项通过，耗时 0.33 秒，包含新的 COUNT 用例。QueryTab 测试 97 项通过、0 项失败、5 项忽略。
+
+格式、尺寸和日志检查、全目标检查、严格 Clippy、锁定工作区构建及 dbclient 的 `--lib --tests` 严格 Clippy 均通过。Python 负载生成器测试 3/3 通过。全仓 `cargo test-all` 共 131 套件，3,493 项通过、0 项失败、96 项忽略。构建仍有 Apple ld `__eh_frame` 和 block v0.1.6 的既有提示。
+
 ## 24 HTTP 取消结果专项
 
 2026-12-30，父提交为 `dc6c7638`，候选源码树为 `87ceec7e05d8476d27e9962ebead0b4f35fb179a`。macOS ARM64 使用 Rust stable 1.101.0。

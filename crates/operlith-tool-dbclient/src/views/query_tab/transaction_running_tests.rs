@@ -277,3 +277,105 @@ fn replacing_sql_keeps_unconfirmed_transaction_write_attached(cx: &mut TestAppCo
         "事务必须实际回滚"
     );
 }
+
+#[gpui_kit::test]
+fn budget_rejection_preserves_pending_transaction_count(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(gpui_kit::component::init);
+    let directory = tempfile::tempdir().expect("临时目录");
+    let config = ConnectionConfig::new_sqlite(
+        "事务预算测试",
+        directory.path().join("test.sqlite").to_string_lossy(),
+    );
+    let driver = Arc::new(DelayedTransaction {
+        driver: SqliteDriver::new(),
+        entered: AtomicBool::new(false),
+        released: AtomicBool::new(false),
+        rolled_back: AtomicBool::new(false),
+        count_only: AtomicBool::new(true),
+    });
+    let transaction =
+        futures::executor::block_on(driver.begin_transaction(&config)).expect("开启事务");
+    let drivers: HashMap<_, Arc<dyn Driver>> =
+        HashMap::from([(DriverKind::Sqlite, driver.clone() as _)]);
+    let service = Arc::new(ConnectionService::new(drivers, Arc::new(NoopStorage)));
+    let budget = operlith_ui::ResultMemoryBudget::default();
+    let mut tab = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| {
+            QueryTab::new(
+                service,
+                "事务预算",
+                Some(config.clone()),
+                SchemaCache::new_shared(),
+                budget.clone(),
+                window,
+                cx,
+            )
+        });
+        tab = Some(view.clone());
+        gpui_kit::component::Root::new(view, window, cx)
+    });
+    let tab = tab.expect("查询标签");
+    let reserved = budget.register(|_| false);
+    reserved.set_active(true);
+    let reservation =
+        visual.update(|_, app| reserved.update_bytes(operlith_ui::MAX_GLOBAL_RESULT_BYTES, app));
+    assert!(!reservation.current_evicted);
+    tab.update_in(visual, |tab, window, cx| {
+        tab.transaction = Some(TransactionSession {
+            id: transaction,
+            dirty: false,
+            savepoints: Vec::new(),
+            next_savepoint: 1,
+        });
+        tab.editor.update(cx, |editor, cx| {
+            editor.set_value("SELECT 1 AS id", window, cx);
+        });
+        tab.handle_run(window, cx);
+    });
+    let deadline = Instant::now() + Duration::from_secs(10);
+    wait_for_execution(visual, &driver, deadline);
+    loop {
+        visual.run_until_parked();
+        let released = tab.read_with(visual, |tab, cx| {
+            matches!(tab.result.read(cx).state, ResultState::Released(_))
+        });
+        if released {
+            break;
+        }
+        assert!(Instant::now() < deadline, "预算拒绝未完成");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    let (pager_retained, count_retained) = tab.read_with(visual, |tab, cx| {
+        (
+            tab.pager.is_some(),
+            tab.count_task.is_some()
+                && tab.count_cancel_handle.is_none()
+                && tab.manual_transaction_count_pending()
+                && tab.result.read(cx).pagination().is_none(),
+        )
+    });
+    driver.released.store(true, Ordering::SeqCst);
+    while tab.read_with(visual, |tab, _| tab.count_task.is_some()) {
+        visual.run_until_parked();
+        assert!(Instant::now() < deadline, "事务统计未返回");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    tab.update(visual, |tab, cx| {
+        tab.handle_page(1, cx);
+        assert!(!tab.running, "旧翻页请求不得启动查询");
+        tab.rollback_transaction_detached(cx);
+    });
+    while !driver.rolled_back.load(Ordering::SeqCst) {
+        visual.run_until_parked();
+        assert!(Instant::now() < deadline, "事务未回滚");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    visual.update(|window, _| window.remove_window());
+    drop(reserved);
+    driver.driver.evict_pool(&config.id);
+    directory.close().expect("清理事务测试目录");
+    assert!(count_retained, "手动事务统计须保留至真实返回");
+    assert!(!pager_retained, "预算拒绝后不应保留旧分页");
+}

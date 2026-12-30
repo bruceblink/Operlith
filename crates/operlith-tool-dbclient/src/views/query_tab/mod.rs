@@ -42,6 +42,8 @@ mod mysql_explain_live_tests;
 pub(in crate::views) mod tests;
 #[cfg(test)]
 mod virtual_view_tests;
+#[cfg(test)]
+mod wide_budget_live_tests;
 
 pub struct QueryTab {
     pub(super) service: Arc<ConnectionService>,
