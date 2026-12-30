@@ -24,13 +24,15 @@
 
 任务 25 的停止中状态已通过 GPUI 离屏专项验证。界面等待驱动退出后才允许重新启动，保留已有记录并忽略迟到事件。真实 Broker 与 GPUI 联合停启测试已通过。同一视图和读取任务在恢复后收到后续消息，停止后保留记录。实测未出现重连事件，退避分支、原生窗口和跨平台仍待验收。见[Kafka 停止状态专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-停止状态专项)和[Kafka 视图实服专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-视图实服专项)。
 
-任务 25 的真实历史消息分页已通过离屏专项验证。一次有界读取返回 101 条消息，翻页和选择详情未再次读取 Broker。独立参考组的已提交偏移保持不变。消费组其他能力、端点移除、Connect、指标、原生窗口与跨平台仍待验收。见[Kafka 历史分页专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-历史分页专项)。
+任务 25 的真实历史消息分页已通过离屏专项验证。一次有界读取返回 101 条消息，翻页和选择详情未再次读取 Broker。独立参考组的已提交偏移保持不变。消费组其他能力、其他可选端点移除、Connect、指标、原生窗口与跨平台仍待验收。见[Kafka 历史分页专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-历史分页专项)。
 
 任务 25 的活跃消费组状态、分配与偏移分页已通过真实 Broker 和 GPUI 离屏复验。翻页未重新读取或提交偏移。消费组其他能力、Connect、指标、原生窗口与跨平台仍待验收。见[Kafka 活跃消费组专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-活跃消费组专项)。
 
 任务 25 的 Schema Registry 端点移除已通过本机合成 HTTP 服务与 GPUI 离屏专项。保存后旧请求结果不会回填，视图后续操作不再访问旧端点。见[Schema Registry 端点移除专项](testing/2026-12-29-workbench/02-domain-verification.md#25-schema-registry-端点移除专项)。
 
 任务 25 的 Kafka Connect 活跃状态已通过本机真实服务和 GPUI 离屏复验。界面刷新后保留连接器选择，并显示连接器和 Task 的运行、暂停及恢复状态。服务端角色权限、Basic Auth、ksqlDB、指标、原生窗口和跨平台仍待验收。见[Kafka Connect 状态专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-connect-状态专项)。
+
+任务 25 的真实 Schema Registry 版本选择和配置移除已通过 GPUI 离屏复验。重配后视图不复用旧选择，两版内容和 ID 经独立回读保持不变。ksqlDB、指标、原生窗口与跨平台仍待验收。见[真实 Schema Registry 版本专项](testing/2026-12-29-workbench/02-domain-verification.md#25-真实-schema-registry-版本专项)。
 
 任务 26 已通过 MQTT 断线状态与手动重订的本机专项验证。两种协议的真实驱动测试通过，离屏测试验证了动态订阅行的状态和重订入口。原生窗口、跨平台、权限与完整矩阵仍待核对。任务 35 汇合时需复验断线状态和手动重订。见[MQTT 断线与手动重订专项](testing/2026-12-29-workbench/02-domain-verification.md#26-mqtt-断线与手动重订专项)。
 

@@ -757,7 +757,7 @@ Kafka 工具包常规测试 70 项通过、0 项失败、4 项忽略。真实服
 
 测试随后放行旧响应，等待驱动返回。旧结果没有回填。再次尝试导航和刷新后，服务计数仍为 Subject 请求 2 次、版本与详情请求共 2 次。服务端连接何时关闭仍待测。
 
-此专项范围为真实 HTTP 驱动、合成响应、`FakeKafkaDriver` 和内存 `ProfileStorage`。真实 Schema Registry 产品与 Kafka Broker 仍待验证。Connect、ksqlDB、指标、原生窗口与跨平台仍待验收。
+此专项范围为真实 HTTP 驱动、合成响应、`FakeKafkaDriver` 和内存 `ProfileStorage`。真实 Registry 的版本选择见[版本专项](#25-真实-schema-registry-版本专项)。Connect、ksqlDB、指标、原生窗口与跨平台仍待验收。
 
 ### 复现条件与命令
 
@@ -804,6 +804,30 @@ python3 -B target/c1-acceptance/5372d56d.O0Jalc/kafka-connect-ui-proposal/run_ka
 ```
 
 Kafka 工具包常规测试 70 项通过、0 项失败、6 项忽略。精确实服测试单独运行。格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、82 项忽略。
+
+## 25 真实 Schema Registry 版本专项
+
+父提交为 `1532d7b6`，代码树为 `2a05a5c971bb41ef7f8decf84a8ee6d98f99fffa`。使用 macOS ARM64 和 Rust stable 1.101.0。专属 Apache Kafka 4.0.0 的 Linux/ARM64 镜像 ID 为 `sha256:3f7b939115cd4872e9cee9369d80bd69712fde55f9902f46d793f64848dedc75`。cp-schema-registry 8.3.1 镜像 ID 为 `sha256:f0cfd047a839c1ace54d93b92e3459f0d03dc3b5c9db1192a2246fd79b4f44c4`。
+
+协调程序创建独占普通 bridge、带本轮标签的三个 Kafka 卷和 Registry 临时内存挂载。两个服务只向宿主发布回环端口。它只对本轮随机 Subject 设置兼容性为 `NONE`，再注册两版合成 JSON Schema。主仓 Registry 回环端口为 53729，精确测试 1 项通过，耗时 0.21 秒。专属容器、网络和卷均已清理。
+
+GPUI 通过真实 Registry HTTP 驱动读取 Subject 和版本。选中后核对默认第 2 版，再切换到第 1 版和第 2 版。测试检查选中项、版本号、ID、类型与 JSON 内容。通过配置页移除地址并保存后，旧列表、版本和详情选择清空。重新配置后，视图读取列表，不复用旧选择。再次点击 Subject 后才加载详情。协调程序在测试前后独立回读两版，确认内容与 ID 不变。
+
+KafkaService 的 Broker 元数据使用 `FakeKafkaDriver`。真实 Kafka 为 Registry 提供存储。本项不证明 Kafka 元数据界面、原生窗口或跨平台通过。合成 HTTP 在途取消见[端点移除专项](#25-schema-registry-端点移除专项)。
+
+### 复现条件与命令
+
+使用 macOS ARM64 的 Docker Desktop `desktop-linux` 本机 socket，并预先缓存上述镜像。脚本核对镜像 ID，禁止拉取镜像。它核对专属容器、网络、卷的标签、挂载和端口。清理前再次核对卷没有其他容器使用。见[复现脚本](../../../scripts/kafka-test/run-real-schema-registry-ui.py)。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B scripts/kafka-test/run-real-schema-registry-ui.py \
+  --target-dir "$PWD/target/real-schema-registry-ui"
+```
+
+归档首次运行在 Kafka 健康检查阶段失败，尚未进入预置或界面测试。改用已验证的 KRaft 监听、命名卷和健康检查配置后，Kafka 与 Registry 健康。第二版注册返回 HTTP 409。按仓库已有预置步骤仅设置本轮 Subject 的兼容性后，注册与实测通过。未修改 Registry 全局配置。
+
+主仓 Kafka 工具包常规测试 70 项通过、0 项失败、7 项忽略。真实服务测试单独通过 1 项，不计入常规通过数。格式、尺寸和日志检查、全目标检查、严格 Clippy、锁定构建与 Python 语法检查均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、83 项忽略。
 
 ## 26 MQTT 断线与手动重订专项
 
@@ -892,4 +916,4 @@ cargo +stable test --offline --locked -p operlith-tool-object-storage --lib \
 
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组和 Schema Registry 端点移除检查、任务 26 的 MQTT 断线状态与手动重订检查，以及任务 27 的 S3 挂载前缀与只读浏览检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组和 Schema Registry 版本与端点移除检查、任务 26 的 MQTT 断线状态与手动重订检查，以及任务 27 的 S3 挂载前缀与只读浏览检查。当前记录不表示整阶段、所有平台或 CI 已通过。

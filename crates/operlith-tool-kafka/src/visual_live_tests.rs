@@ -8,6 +8,8 @@ use operlith_domain::entities::{
 use operlith_domain::traits::Storage;
 use std::sync::Mutex;
 
+#[path = "real_schema_registry_tests.rs"]
+mod real_schema_registry_tests;
 #[path = "schema_endpoint_removal_live_tests.rs"]
 mod schema_endpoint_removal_live_tests;
 
