@@ -22,7 +22,7 @@
 
 任务 22 已取得 MySQL、PostgreSQL 的对象和只读会话离屏证据，以及 Redis 扫描、MongoDB 数据库与集合的真实驱动证据。主仓复跑了 PostgreSQL 元数据、MySQL 受限账号和 MongoDB 集合导航。Redis 的真实键树离屏测试已核对 DB 15 与 DB 14 切换和详情区块。MongoDB 对象树的真实服务离屏测试已在主仓通过。原生窗口、权限与断线重试及完整矩阵仍待验收。见[对象树专项记录](testing/2026-12-29-workbench/02-domain-verification.md#22-对象树与虚拟视图专项)、[Redis 键树复验](testing/2026-12-29-workbench/02-domain-verification.md#22-redis-真实键树复验)和 [MongoDB 对象树复验](testing/2026-12-29-workbench/02-domain-verification.md#22-mongodb-真实对象树复验)。
 
-任务 23 已验证 SQLite 分页结果的可见行列导出和旧选择拒绝。比较专项的 SQLite 离屏测试已在主仓通过定向复验。10k/100k 驱动负载已有任务 13 的定向证据。原生窗口、其他平台及结构化结果完整矩阵仍待验收。见[结果导出专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果导出专项)和[结果比较专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果比较专项)。
+任务 23 已验证 SQLite 分页结果的可见行列导出和旧选择拒绝。SQLite 比较工具栏的 GPUI 离屏测试已核对保存基准、打开比较、复制报告和清除基准。10k/100k 驱动负载已有任务 13 的定向证据。可见过滤、原生窗口、宽表内存完整矩阵和跨平台仍待验收。见[结果导出专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果导出专项)、[结果比较专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果比较专项)和[SQLite 比较工具栏专项](testing/2026-12-29-workbench/02-domain-verification.md#23-sqlite-比较工具栏专项)。
 
 任务 24 的 HTTP 和 gRPC 取消结果专项已通过本机独立服务与 GPUI 离屏复验。取消已送达服务端的合成写入后，界面提示已停止本地等待，服务端结果未知。后续请求成功时，旧回调不能覆盖新结果。原生窗口、跨平台及其他请求场景仍待验收。见[HTTP 取消结果专项](testing/2026-12-29-workbench/02-domain-verification.md#24-http-取消结果专项)和[gRPC 取消结果专项](testing/2026-12-29-workbench/02-domain-verification.md#24-grpc-取消结果专项)。
 

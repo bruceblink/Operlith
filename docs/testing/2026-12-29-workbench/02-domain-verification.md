@@ -554,6 +554,28 @@ cargo +stable test --locked --offline -p operlith-tool-dbclient --lib views::que
 
 其余检查命令见[结果导出专项](#23-结果导出专项)。大负载比较、原生窗口、跨平台和完整结构化结果矩阵仍待验收。
 
+## 23 SQLite 比较工具栏专项
+
+主仓父提交为 `139eadee`，源码树为 `f6b6365da9b607098fc13b6d27e3a70c78ecf145`。使用 macOS ARM64、Rust stable 1.101.0 和本机临时 SQLite。GPUI 测试窗口通过 QueryTab 的测试动作执行查询，未独立验收点击运行按钮。
+
+测试点击比较菜单保存基准。独立 SQLite 驱动更新、删除和插入合成行后，QueryTab 再次读取结果。测试点击菜单打开比较对话框，再复制完整报告。报告包含变更、新增、删除和未变各一行，并核对旧值、新值、待删值和新增值。测试关闭对话框并点击清除基准菜单项。复制只使用测试窗口的隔离剪贴板。
+
+独立驱动回读数据库，结果为 `(1,new-value)`、`(3,added-value)`、`(4,same-value)`。两个驱动的连接池缓存均已移除，临时数据库目录已清理。此项未覆盖可见过滤。原生窗口、宽表内存完整矩阵和跨平台仍待验收。任务 34 需在合流候选上复验。
+
+### 复现命令
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --locked --offline -p operlith-tool-dbclient --lib \
+  views::query_tab::comparison_live_tests::sqlite_comparison_toolbar_copies_real_result_diff \
+  -- --exact --test-threads=1
+cargo +stable test --locked --offline -p operlith-tool-dbclient --lib \
+  views::query_tab -- --test-threads=1
+cargo +stable clippy --offline --locked -p operlith-tool-dbclient --lib --tests -- -D warnings
+```
+
+主仓精确测试通过 1 项，耗时 0.23 秒。QueryTab 测试 96 项通过、0 项失败、4 项忽略。格式、尺寸和日志检查、全目标检查、严格 Clippy、工具包定向严格 Clippy 与锁定工作区构建均通过。全仓 `cargo test-all` 共 130 组，3,492 项通过、0 项失败、93 项忽略。构建仍有 Apple ld `__eh_frame` 和 block v0.1.6 的既有提示。
+
 ## 24 HTTP 取消结果专项
 
 2026-12-30，父提交为 `dc6c7638`，候选源码树为 `87ceec7e05d8476d27e9962ebead0b4f35fb179a`。macOS ARM64 使用 Rust stable 1.101.0。
