@@ -37,7 +37,7 @@ class Fixture:
         return self.docker("compose", "--env-file", "/dev/null", "-p", PROJECT,
                            "-f", str(self.compose_file), *args)
 
-    def verify(self, complete=False):
+    def verify(self, complete=False, allow_paused=False):
         label = "label=com.docker.compose.project=" + PROJECT
         containers = self.docker("container", "ls", "-aq", "--no-trunc", "--filter", label).split()
         networks = self.docker("network", "ls", "-q", "--filter", label).split()
@@ -56,20 +56,25 @@ class Fixture:
                 and labels.get("operlith.c0.fixture") == "stream-5372d56d"
                 and host["NetworkMode"] == "none" and not host.get("PortBindings")
                 and not host.get("Privileged") and not host.get("PublishAllPorts")
-                and not item["Mounts"] and not item["State"]["Paused"]
+                and not item["Mounts"] and (allow_paused or not item["State"]["Paused"])
                 and (not complete or item["State"]["Running"])
                 and (self.id is None or self.id == identifier), "专属容器身份不匹配")
         return identifier
 
     def cleanup(self):
-        identifier = self.verify()
+        identifier = self.verify(allow_paused=True)
         if identifier:
+            paused = self.docker("container", "inspect", "--format", "{{.State.Paused}}", identifier)
+            if paused == "true":
+                self.docker("container", "unpause", identifier)
+            require(self.verify() == identifier, "清理前容器身份变化")
             self.compose("down")
             self.id = None
         require(self.verify() is None, "专属资源未清理")
 
 
-def execute(source, target):
+def execute(source, target, *, test_name=TEST, proxy_script="event_proxy.py",
+            evidence="stats-restart-evidence", replay=False):
     env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "LC_ALL": "C",
            "CARGO_NET_OFFLINE": "true", "CARGO_BUILD_JOBS": "3", "CARGO_TARGET_DIR": str(target)}
     COMMON["preflight"](env)
@@ -77,15 +82,17 @@ def execute(source, target):
     fixture = Fixture(source, env)
     require(fixture.compose("config", "--quiet") == "" and fixture.verify() is None, "C0 项目已存在")
     cargo = ["cargo", "+stable", "test", "--offline", "--locked", "-p", "operlith-tool-container",
-             "--lib", TEST]
+             "--lib", test_name]
     listing = run([*cargo, "--", "--ignored", "--exact", "--list"], env, cwd=source, timeout=1800)
-    require(listing.splitlines().count(TEST + ": test") == 1, "精确测试不存在或不唯一")
+    require(listing.splitlines().count(test_name + ": test") == 1, "精确测试不存在或不唯一")
     token = secrets.token_hex(8)
     root = Path("/private/tmp") / ("operlith-c2-events." + token)
-    reports = source / "target" / "stats-restart-evidence"
+    reports = source / "target" / evidence
     reports.mkdir(parents=True, exist_ok=True)
     report = Path(tempfile.mkdtemp(prefix="run-", dir=reports))
     root.mkdir(mode=0o700)
+    if replay:
+        write_private(root / "replay", "idle\n")
     proxy = child = None
     try:
         fixture.compose("up", "-d", "--wait", "--pull", "never", "--no-build")
@@ -93,7 +100,7 @@ def execute(source, target):
         fixture.docker("container", "exec", fixture.id, "test", "-f", "/tmp/operlith-stream-ready")
         proxy_env = dict(env, PYTHONPATH=str(LAB))
         with (root / "proxy.log").open("x", encoding="utf8") as output:
-            proxy = subprocess.Popen(["python3", "-B", str(LAB / "event_proxy.py"), str(root), fixture.id],
+            proxy = subprocess.Popen(["python3", "-B", str(LAB / proxy_script), str(root), fixture.id],
                                      env=proxy_env, stdout=output, stderr=subprocess.STDOUT)
         wait_for(lambda: (root / "engine.sock").exists() and (root / "stats.json").exists(),
                  "代理启动超时", proxy)
@@ -106,9 +113,15 @@ def execute(source, target):
         child.wait(timeout=120)
         output = (root / "test.log").read_text(encoding="utf8")
         require(child.returncode == 0 and "running 1 test" in output
-                and sum(line.startswith(f"test {TEST} ...") for line in output.splitlines()) == 1
+                and sum(line.startswith(f"test {test_name} ...") for line in output.splitlines()) == 1
                 and "test result: ok. 1 passed; 0 failed; 0 ignored;" in output, "精确测试失败")
-        print("专属重启测试 1/1 通过", flush=True)
+        if replay:
+            counts = json.loads((root / "stats.json").read_text(encoding="utf8"))
+            require(counts["replayed"] == 20000 and counts["replay_done"] == 1
+                    and counts["replay_failed"] == 0 and counts["captured_unpause"] == 1
+                    and counts["replay_captured"] == 2 and counts["event_active"] == 0,
+                    "重放计数或活动流异常")
+        print("专属事件重放测试 1/1 通过" if replay else "专属重启测试 1/1 通过", flush=True)
     finally:
         try:
             if child and child.poll() is None:
@@ -124,7 +137,7 @@ def execute(source, target):
             if (root / name).is_file():
                 write_private(report / name, (root / name).read_text(encoding="utf8", errors="replace"))
         fixture.cleanup()
-        require(set(p.name for p in root.iterdir()) <= {"mode", "stats.json", "test.log", "proxy.log"},
+        require(set(p.name for p in root.iterdir()) <= {"mode", "stats.json", "test.log", "proxy.log", "replay"},
                 "私有目录含未知文件")
         for path in root.iterdir():
             info = path.lstat()

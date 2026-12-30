@@ -109,11 +109,11 @@ impl Proxy {
         Ok(path)
     }
 
-    fn write_mode(&self, mode: &str) -> io::Result<()> {
+    fn write_control(&self, name: &str, value: &str) -> io::Result<()> {
         static NEXT: AtomicUsize = AtomicUsize::new(0);
-        let destination = self.private_file("mode")?;
+        let destination = self.private_file(name)?;
         let temp = self.directory.join(format!(
-            "mode.{}.{}.tmp",
+            "{name}.{}.{}.tmp",
             std::process::id(),
             NEXT.fetch_add(1, Ordering::Relaxed)
         ));
@@ -123,7 +123,7 @@ impl Proxy {
             .mode(0o600)
             .open(&temp)?;
         let result = (|| {
-            file.write_all(mode.as_bytes())?;
+            file.write_all(value.as_bytes())?;
             drop(file);
             fs::rename(&temp, destination)
         })();
@@ -138,7 +138,11 @@ impl Proxy {
             mode,
             "online" | "offline" | "denied" | "mute" | "hold" | "detail-denied"
         ));
-        self.write_mode(mode).expect("切换测试代理状态");
+        self.write_control("mode", mode).expect("切换测试代理状态");
+    }
+
+    pub(super) fn replay_events(&self) {
+        self.write_control("replay", "run\n").expect("启动事件重放");
     }
 
     pub(super) fn stats(&self) -> Stats {
@@ -176,7 +180,7 @@ impl Proxy {
 
 impl Drop for Proxy {
     fn drop(&mut self) {
-        let _ = self.write_mode("online");
+        let _ = self.write_control("mode", "online");
     }
 }
 

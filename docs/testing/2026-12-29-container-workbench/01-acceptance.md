@@ -569,6 +569,36 @@ DOCKER_HOST="unix://$RUN_DIR/engine.sock" OPERLITH_TEST_STREAM_ID="$STREAM_ID" \
 
 最终树的全仓 `cargo test-all` 共 132 组，3,503 项通过、0 项失败、107 项默认忽略。真实测试单独运行。Rust stable 1.101.0 下，`cargo fmt --all -- --check`、`make size-check log-check`、`cargo check-all`、`cargo clippy-all` 和 `cargo build --workspace --locked` 均通过。Python 语法与帮助检查通过。锁定构建仍有既有 Apple ld `__eh_frame` 和 block v0.1.6 提示。
 
+### 在途列表期间的事件乱序重放（任务 08 第十二项）
+
+基线为 `8506373d`，最终代码树为 `aeea137f8e716d57e3ecf74157ddd6785c81f0fd`。使用 macOS ARM64、Rust stable 1.101.0、Docker Desktop Engine 29.10.1 Linux ARM64 和 Compose 5.8.1。已缓存的 `alpine:3.20` C0 专属容器无网络、端口或挂载。生产事件处理未改。
+
+真实 Docker pause 事件触发列表读取。只读代理暂缓交付已核对的暂停快照。真实 unpause 事件随后到达代理并暂存。代理按指令交替写出 unpause 和旧 pause，最后一帧为旧 pause。这是代理对两条真实事件的有界重放。
+
+测试先推进约 500 ms，重放完成后再推进约 750 ms 的测试时钟。挂起期间列表请求未并发增加。释放后，离屏视图先应用旧暂停快照，再自动补读一次，恢复运行状态。独立 Docker inspect 核对同一容器的运行状态。随后观察 1 秒，没有追加列表读取。测试早于 30 秒周期核对，期间没有手动刷新。
+
+代理写出计数表示代理完成写入，不能证明应用逐帧解码。视图断言核对最终状态与一次补读。应用层四位原子失效集合合并资源类别。此项不测进程 RSS，也不证明 Bollard 原始事件传输有字节上限。
+
+首轮真实重放测试通过。最终树复验通过 1/1，耗时 5.38 秒。重放写完用时 448 ms，释放后补读用时 393 ms，退出用时 30 ms，均为本轮观测。
+
+代理原样转发 3 帧，其中 2 帧为引导事件，1 帧为挂起期间的 pause。代理捕获 pause 和 unpause 各 1 帧，单独暂存 unpause 1 帧，重放写出 20,000 帧。列表请求数从 3 增至 4，释放后增至 5。挂起和释放各 1 次。活动流、拒绝、详情和指标请求均为 0。
+
+同一最终树复跑[单事件在途补读](#在途列表与事件补读任务-08-第十项)通过 1/1，耗时 3.13 秒，释放后补读 410 ms，退出 50 ms。[容器重启指标](#容器重启后的指标基准任务-09-第七项)复跑通过 1/1，耗时 9.77 秒，重启后详情回读 69 ms，退出 20 ms。三轮专属资源和会话均已清理。
+
+41 项 Python 离线代理测试、语法检查和两个入口的帮助检查均通过。测试覆盖事件、端点、权限、资源、网络事件、网络指标和指标换选。
+
+最终树的全仓 `cargo test-all` 共 132 组，3,503 项通过、0 项失败、108 项默认忽略。真实测试单独运行。格式、尺寸、日志检查、`cargo check-all`、严格 `cargo clippy-all` 和 `cargo build --workspace --locked` 均通过。锁定构建仍有既有 Apple ld `__eh_frame` 和 block v0.1.6 提示。
+
+#### 复现命令
+
+使用本机 Docker Desktop 的 ARM64 引擎和已缓存镜像。脚本核对专属 C0 容器身份，运行精确测试后清理资源。测试只暂停和恢复本轮容器。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B docs/testing/2026-12-29-container-workbench/lab/run-event-replay.py \
+  --target-dir "$PWD/target"
+```
+
 ### 单次指标缺失值（任务 09 第一项）
 
 2026-12-30，基线为 `3fdfbbd6`。未计说明文档的候选 Git tree 为 `aa4d3c69511347a24f763ea40ab297979d4729ec`。5 项映射回归在修复前失败，修复后通过。复现步骤见[事件断连与恢复](lab/01-event-recovery.md)。

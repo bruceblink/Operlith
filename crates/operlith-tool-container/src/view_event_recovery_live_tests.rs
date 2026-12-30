@@ -11,6 +11,8 @@ use super::{
 
 #[path = "view_event_inflight_live_tests.rs"]
 mod inflight_tests;
+#[path = "view_event_replay_live_tests.rs"]
+mod replay_tests;
 
 const QUICK: Duration = Duration::from_secs(15);
 

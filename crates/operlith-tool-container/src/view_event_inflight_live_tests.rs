@@ -7,14 +7,14 @@ use serde_json::Value;
 
 use super::{Fixture, Proxy, RecoveryView, initial_event, state_is};
 
-fn hold_count(proxy: &Proxy, key: &str) -> u64 {
+pub(super) fn proxy_count(proxy: &Proxy, key: &str) -> u64 {
     let path = proxy.private_file("stats.json").expect("检查专属统计");
     let data: Value =
         serde_json::from_slice(&std::fs::read(path).expect("读取专属统计")).expect("统计格式无效");
     data.get(key).and_then(Value::as_u64).expect("统计字段无效")
 }
 
-fn wait_for_paused_snapshot(view: &mut RecoveryView, proxy: &Proxy) {
+pub(super) fn wait_for_paused_snapshot(view: &mut RecoveryView, proxy: &Proxy) {
     let deadline = Instant::now() + Duration::from_secs(3);
     loop {
         // 不推进测试时钟，先观察被冻结的旧响应，再允许下一次轮询。
@@ -22,7 +22,7 @@ fn wait_for_paused_snapshot(view: &mut RecoveryView, proxy: &Proxy) {
         let paused = view
             .visual
             .update(|_, app| state_is(view.view.read(app), "paused"));
-        if paused && hold_count(proxy, "hold_sent") == 1 {
+        if paused && proxy_count(proxy, "hold_sent") == 1 {
             return;
         }
         assert!(Instant::now() < deadline, "未观察到旧暂停快照");
@@ -66,7 +66,7 @@ fn real_list_reconciles_event_during_held_response(cx: &mut TestAppContext) {
             v.loading
                 && s.forwarded == baseline.forwarded + 1
                 && s.lists == baseline.lists + 1
-                && hold_count(&proxy, "held") == 1
+                && proxy_count(&proxy, "held") == 1
         },
     );
     fixture.set_paused(false);
@@ -102,10 +102,10 @@ fn real_list_reconciles_event_during_held_response(cx: &mut TestAppContext) {
     assert_eq!(recovered.subscriptions, baseline.subscriptions);
     assert_eq!(recovered.dropped, baseline.dropped);
     assert_eq!(recovered.denied, baseline.denied);
-    assert_eq!(hold_count(&proxy, "hold_attempts"), 1);
-    assert_eq!(hold_count(&proxy, "hold_sent"), 1);
-    assert_eq!(hold_count(&proxy, "hold_cancelled"), 0);
-    assert_eq!(hold_count(&proxy, "hold_expired"), 0);
+    assert_eq!(proxy_count(&proxy, "hold_attempts"), 1);
+    assert_eq!(proxy_count(&proxy, "hold_sent"), 1);
+    assert_eq!(proxy_count(&proxy, "hold_cancelled"), 0);
+    assert_eq!(proxy_count(&proxy, "hold_expired"), 0);
     view.close(cx, &proxy);
     assert_eq!(proxy.stats().active, 0);
 }
