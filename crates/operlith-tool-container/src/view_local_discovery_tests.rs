@@ -1,8 +1,85 @@
 //! 本机发现的真实 GPUI 控件和异步状态回归，使用受控 Driver 结果。
 
 use super::*;
-use gpui_kit::{px, size};
-use operlith_domain::traits::{LocalContainerDiscovery, LocalContainerEnvironment};
+use std::sync::{Arc, Mutex};
+
+use gpui_kit::{VisualTestContext, component::Root, px, size};
+use operlith_app::{ContainerRegistryService, ContainerService};
+use operlith_domain::entities::DockerOverview;
+use operlith_domain::error::Result;
+use operlith_domain::traits::{
+    ContainerDriver, ContainerOperationCancellation, LocalContainerDiscovery,
+    LocalContainerEnvironment,
+};
+
+struct DiscoveryDriver {
+    inner: Arc<ControlledDriver>,
+    discovery: Mutex<Option<LocalContainerDiscovery>>,
+    pending: Mutex<Option<async_channel::Receiver<()>>>,
+}
+
+impl DiscoveryDriver {
+    fn delay_discovery(&self) -> async_channel::Sender<()> {
+        let (sender, receiver) = async_channel::bounded(1);
+        *self.pending.lock().expect("发现请求锁") = Some(receiver);
+        sender
+    }
+}
+
+#[async_trait::async_trait]
+impl ContainerDriver for DiscoveryDriver {
+    fn supports_local_discovery(&self) -> bool {
+        true
+    }
+
+    async fn discover_local_environments(
+        &self,
+        _cancellation: ContainerOperationCancellation,
+    ) -> Result<LocalContainerDiscovery> {
+        let pending = self.pending.lock().expect("发现请求锁").take();
+        if let Some(pending) = pending {
+            // 模拟取消后仍返回的旧发现结果，验证视图拒绝迟到回调。
+            pending.recv().await.expect("释放发现请求");
+        }
+        Ok(self
+            .discovery
+            .lock()
+            .expect("发现结果锁")
+            .clone()
+            .unwrap_or_default())
+    }
+
+    async fn overview(&self, profile: &ContainerEndpointProfile) -> Result<DockerOverview> {
+        self.inner.overview(profile).await
+    }
+}
+
+struct DiscoveryHarness<'a> {
+    view: gpui_kit::Entity<ContainerView>,
+    visual: &'a mut VisualTestContext,
+}
+
+fn setup_discovery<'a>(
+    cx: &'a mut TestAppContext,
+    driver: Arc<DiscoveryDriver>,
+) -> DiscoveryHarness<'a> {
+    cx.update(gpui_kit::component::init);
+    cx.executor().allow_parking();
+    let service = Arc::new(ContainerService::new(driver.clone()));
+    let registry = Arc::new(ContainerRegistryService::new(driver.inner.clone()));
+    let mut view_entity = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let view = cx.new(|cx| ContainerView::with_services(service, registry, window, cx));
+        view_entity = Some(view.clone());
+        Root::new(view, window, cx)
+    });
+    visual.simulate_resize(size(px(1024.0), px(768.0)));
+    visual.run_until_parked();
+    DiscoveryHarness {
+        view: view_entity.expect("发现测试视图"),
+        visual,
+    }
+}
 
 fn environment(name: &str, address: &str, preferred: bool) -> LocalContainerEnvironment {
     let profile = ContainerEndpointProfile::new_docker(name, address);
@@ -21,18 +98,21 @@ fn environment(name: &str, address: &str, preferred: bool) -> LocalContainerEnvi
     }
 }
 
-fn driver(report: LocalContainerDiscovery) -> Arc<ControlledDriver> {
-    let driver = Arc::new(ControlledDriver::default());
-    *driver.discovery.lock().expect("发现结果锁") = Some(report);
-    driver
+fn driver(report: LocalContainerDiscovery) -> Arc<DiscoveryDriver> {
+    Arc::new(DiscoveryDriver {
+        inner: Arc::new(ControlledDriver::default()),
+        discovery: Mutex::new(Some(report)),
+        pending: Mutex::new(None),
+    })
 }
 
 #[gpui_kit::test]
 fn empty_discovery_does_not_query_default_address_and_retry_adopts_one(cx: &mut TestAppContext) {
     let driver = driver(LocalContainerDiscovery::default());
-    let h = setup_driver(cx, driver.clone());
+    let h = setup_discovery(cx, driver.clone());
     assert!(
         !driver
+            .inner
             .calls
             .lock()
             .expect("调用锁")
@@ -79,9 +159,10 @@ fn multiple_environments_require_selection_and_redetection_does_not_switch(
         .profile
         .id
         .clone();
-    let h = setup_driver(cx, driver.clone());
+    let h = setup_discovery(cx, driver.clone());
     assert!(
         !driver
+            .inner
             .calls
             .lock()
             .expect("调用锁")
@@ -139,13 +220,14 @@ fn late_discovery_after_platform_switch_cannot_connect(cx: &mut TestAppContext) 
         available: vec![environment("Docker Desktop", "unix:///tmp/late.sock", true)],
         ..Default::default()
     });
-    let release = driver.delay(Operation::Discover, false);
-    let h = setup_driver(cx, driver.clone());
+    let release = driver.delay_discovery();
+    let h = setup_discovery(cx, driver.clone());
     click(h.visual, "container-platform-kubernetes");
     release.try_send(()).expect("释放旧发现");
     h.visual.run_until_parked();
     assert!(
         !driver
+            .inner
             .calls
             .lock()
             .expect("调用锁")

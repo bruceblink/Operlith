@@ -8,6 +8,9 @@ use operlith_domain::entities::ContainerPlatform;
 mod support;
 use support::*;
 
+#[path = "view_local_discovery_tests.rs"]
+mod local_discovery_tests;
+
 #[gpui_kit::test]
 fn registry_summaries_distinguish_unconfigured_loading_empty_and_denied(cx: &mut TestAppContext) {
     use operlith_domain::error::ContainerErrorCategory;
@@ -580,6 +583,3 @@ fn network_sort_reloads_the_requested_order_and_clears_it_on_other_columns(
 
 #[path = "view_event_refresh_tests.rs"]
 mod event_refresh_tests;
-
-#[path = "view_local_discovery_tests.rs"]
-mod local_discovery_tests;

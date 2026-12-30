@@ -22,7 +22,6 @@ use operlith_domain::entities::{
 use operlith_domain::error::{ContainerError, ContainerErrorCategory, DomainError, Result};
 use operlith_domain::traits::{
     ContainerDriver, ContainerLogSink, ContainerOperationCancellation, ContainerRegistryDriver,
-    LocalContainerDiscovery,
 };
 
 use super::super::ContainerView;
@@ -30,7 +29,6 @@ use super::super::ContainerView;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Operation {
     EngineTest,
-    Discover,
     RegistryTest,
     Overview,
     List,
@@ -54,7 +52,6 @@ type PendingResult = (async_channel::Receiver<()>, Option<PendingFailure>);
 #[derive(Default)]
 pub(super) struct ControlledDriver {
     pub calls: Mutex<Vec<Operation>>,
-    pub discovery: Mutex<Option<LocalContainerDiscovery>>,
     pub network_sorts: Mutex<Vec<ContainerNetworkSort>>,
     pub repositories: Mutex<Option<Vec<ContainerRegistryRepository>>>,
     pending: Mutex<HashMap<Operation, PendingResult>>,
@@ -138,23 +135,6 @@ pub(super) fn detail(id: &str) -> DockerContainerDetail {
 
 #[async_trait]
 impl ContainerDriver for ControlledDriver {
-    fn supports_local_discovery(&self) -> bool {
-        self.discovery.lock().expect("发现结果锁").is_some()
-    }
-
-    async fn discover_local_environments(
-        &self,
-        _cancellation: ContainerOperationCancellation,
-    ) -> Result<LocalContainerDiscovery> {
-        self.complete(Operation::Discover).await?;
-        Ok(self
-            .discovery
-            .lock()
-            .expect("发现结果锁")
-            .clone()
-            .unwrap_or_default())
-    }
-
     async fn test_connection(
         &self,
         profile: &ContainerEndpointProfile,
@@ -400,12 +380,9 @@ pub(super) struct Harness<'a> {
 }
 
 pub(super) fn setup(cx: &mut TestAppContext) -> Harness<'_> {
-    setup_driver(cx, Arc::new(ControlledDriver::default()))
-}
-
-pub(super) fn setup_driver(cx: &mut TestAppContext, driver: Arc<ControlledDriver>) -> Harness<'_> {
     cx.update(gpui_kit::component::init);
     cx.executor().allow_parking();
+    let driver = Arc::new(ControlledDriver::default());
     let service = Arc::new(ContainerService::new(driver.clone()));
     let registry = Arc::new(ContainerRegistryService::new(driver.clone()));
     let (sender, completions) = async_channel::unbounded();
