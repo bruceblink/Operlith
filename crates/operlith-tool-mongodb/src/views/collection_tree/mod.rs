@@ -107,6 +107,7 @@ struct ExpandedState {
     collections: Vec<MongoCollection>,
     retained_bytes: usize,
     error: Option<String>,
+    permission_denied: bool,
     request_generation: u64,
 }
 

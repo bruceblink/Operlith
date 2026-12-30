@@ -14,6 +14,9 @@ use serde_json::json;
 use super::CollectionTreePanel;
 use crate::views::query_tab::tests::NoopStorage;
 
+#[path = "live_acl_revocation_tests.rs"]
+mod acl_revocation_tests;
+
 // 专属实例最多包含三个系统库和一个测试库。
 const DATABASE_ROWS: [&str; 4] = [
     "mongo-db-row-0",

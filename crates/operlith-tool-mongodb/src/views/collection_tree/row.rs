@@ -338,7 +338,11 @@ fn build_tree_rows(
             rows.push(TreeRow::DbPlaceholder {
                 database_index,
                 status: PulseStatus::Failed,
-                label: "加载失败",
+                label: if state.permission_denied {
+                    "访问被拒绝"
+                } else {
+                    "加载失败"
+                },
             });
         }
         if !state.loading && state.error.is_none() && state.collections.is_empty() {

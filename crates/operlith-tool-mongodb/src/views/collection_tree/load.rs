@@ -1,4 +1,5 @@
 use super::*;
+use operlith_domain::error::DomainError;
 
 impl CollectionTreePanel {
     /// 补齐搜索所需的集合列表。
@@ -69,6 +70,18 @@ impl CollectionTreePanel {
             return;
         };
         self.search_loading = true;
+        self.load_search_collections(missing, conf, search_generation, metadata_generation, cx);
+    }
+
+    /// 按库依次补齐搜索所需的集合，丢弃过期请求。
+    fn load_search_collections(
+        &mut self,
+        missing: Vec<String>,
+        conf: ConnectionConfig,
+        search_generation: u64,
+        metadata_generation: u64,
+        cx: &mut Context<Self>,
+    ) {
         let service = self.service.clone();
         cx.spawn(async move |this, cx| {
             for database in missing {
@@ -93,6 +106,7 @@ impl CollectionTreePanel {
                         let state = this.expanded.entry(database.clone()).or_default();
                         state.loading = true;
                         state.error = None;
+                        state.permission_denied = false;
                         state.request_generation = request_generation;
                         this.invalidate_tree_rows();
                         cx.notify();
@@ -106,7 +120,6 @@ impl CollectionTreePanel {
                 if request_generation == 0 {
                     continue;
                 }
-
                 let result = service.list_collections(&conf, &database).await;
                 if let Err(error) = &result {
                     error!(
@@ -160,10 +173,7 @@ impl CollectionTreePanel {
                                 }
                             }
                             Err(error) => {
-                                if let Some(state) = this.expanded.get_mut(&database) {
-                                    state.loading = false;
-                                    state.error = Some(error.to_string());
-                                }
+                                this.collection_load_failed(&database, error);
                             }
                         }
                         this.invalidate_tree_rows();
@@ -297,6 +307,7 @@ impl CollectionTreePanel {
         state.retained_bytes = retained_bytes;
         state.loading = false;
         state.error = None;
+        state.permission_denied = false;
         Ok(())
     }
 
@@ -354,6 +365,7 @@ impl CollectionTreePanel {
         let state = self.expanded.entry(db.clone()).or_default();
         state.loading = true;
         state.error = None;
+        state.permission_denied = false;
         state.request_generation = request_generation;
         self.invalidate_tree_rows();
         cx.notify();
@@ -406,10 +418,7 @@ impl CollectionTreePanel {
                         }
                     }
                     Err(e) => {
-                        if let Some(state) = this.expanded.get_mut(&db_for_async) {
-                            state.loading = false;
-                            state.error = Some(e.to_string());
-                        }
+                        this.collection_load_failed(&db_for_async, e);
                     }
                 }
                 this.invalidate_tree_rows();
@@ -417,6 +426,24 @@ impl CollectionTreePanel {
             });
         })
         .detach();
+    }
+
+    /// 清除被明确拒绝的集合缓存，普通失败继续保留旧数据。
+    pub(super) fn collection_load_failed(&mut self, database: &str, error: DomainError) {
+        let denied = matches!(error, DomainError::Forbidden(_));
+        if let Some(state) = self.expanded.get_mut(database) {
+            state.loading = false;
+            state.permission_denied = denied;
+            state.error = Some(error.to_string());
+            if denied {
+                self.expanded_bytes = self.expanded_bytes.saturating_sub(state.retained_bytes);
+                state.retained_bytes = 0;
+                state.collections = Vec::new();
+            }
+        }
+        if denied && self.selected.as_ref().is_some_and(|(db, _)| db == database) {
+            self.selected = None;
+        }
     }
 
     pub(super) fn select_collection(&mut self, db: String, coll: String, cx: &mut Context<Self>) {

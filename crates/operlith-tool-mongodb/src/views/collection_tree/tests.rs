@@ -1,5 +1,51 @@
 use super::*;
 
+#[gpui_kit::test]
+fn collection_permission_denial_clears_only_the_affected_cache(cx: &mut gpui_kit::TestAppContext) {
+    use operlith_domain::error::DomainError;
+
+    cx.update(gpui_kit::component::init);
+    let service = Arc::new(MongoService::new(
+        Arc::new(operlith_infra_mongodb::MongoDriver::new()),
+        Arc::new(crate::views::query_tab::tests::NoopStorage),
+    ));
+    let (panel, visual) =
+        cx.add_window_view(|window, cx| CollectionTreePanel::new(service, window, cx));
+    panel.update(visual, |panel, _| {
+        for db in ["app", "other"] {
+            panel.expanded.insert(
+                db.into(),
+                ExpandedState {
+                    collections: vec![MongoCollection {
+                        name: "items".into(),
+                        database: db.into(),
+                        is_view: false,
+                    }],
+                    retained_bytes: 100,
+                    ..Default::default()
+                },
+            );
+        }
+        panel.expanded_bytes = 200;
+        panel.selected = Some(("other".into(), "items".into()));
+        panel.collection_load_failed("app", DomainError::ConnectionFailed("断线".into()));
+        assert_eq!(panel.expanded["app"].collections.len(), 1);
+        assert!(!panel.expanded["app"].permission_denied);
+        panel.collection_load_failed("app", DomainError::Forbidden("权限拒绝".into()));
+        assert!(panel.expanded["app"].collections.is_empty());
+        assert!(panel.expanded["app"].permission_denied);
+        assert_eq!(panel.expanded_bytes, 100);
+        assert_eq!(panel.expanded["other"].collections.len(), 1);
+        assert_eq!(
+            panel.selected.as_ref().map(|(db, _)| db.as_str()),
+            Some("other")
+        );
+        panel.collection_load_failed("other", DomainError::Forbidden("权限拒绝".into()));
+        assert!(panel.selected.is_none());
+        assert_eq!(panel.expanded_bytes, 0);
+    });
+}
+
 #[test]
 fn collection_cache_estimate_counts_reserved_structs_and_strings() {
     let mut collections = Vec::with_capacity(8);

@@ -51,6 +51,17 @@ fn diagnostic_message(panel: &CollectionTreePanel, filter: &str) -> Option<Strin
     (!message.is_empty()).then_some(message)
 }
 
+fn visible_permission_denial(panel: &CollectionTreePanel, filter: &str) -> bool {
+    panel.databases.iter().any(|database| {
+        (panel.show_system || !is_system_db(&database.name))
+            && (!filter.is_empty() || panel.open_databases.contains(&database.name))
+            && panel
+                .expanded
+                .get(&database.name)
+                .is_some_and(|state| state.permission_denied)
+    })
+}
+
 pub(super) fn render_feedback(
     panel: &CollectionTreePanel,
     filter: &str,
@@ -63,6 +74,13 @@ pub(super) fn render_feedback(
             PulseStatus::Unavailable,
             "未连接",
             "请先连接 MongoDB。".into(),
+        )
+    } else if visible_permission_denial(panel, filter) && panel.error.is_none() {
+        (
+            "mongo-tree-permission-denied",
+            PulseStatus::Failed,
+            "访问被拒绝",
+            diagnostic_message(panel, filter).unwrap_or_default(),
         )
     } else if let Some(error) = diagnostic_message(panel, filter) {
         ("mongo-tree-error", PulseStatus::Failed, "加载失败", error)

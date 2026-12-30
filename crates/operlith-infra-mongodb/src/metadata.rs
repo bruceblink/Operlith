@@ -4,6 +4,7 @@
 use bson::{Bson, Document, doc};
 use futures::TryStreamExt;
 use mongodb::Client;
+use mongodb::error::{Error as MongoError, ErrorKind};
 use operlith_domain::entities::{
     MAX_METADATA_BYTES, MAX_METADATA_ITEMS, MongoCollection, MongoCollectionStats, MongoDatabase,
     MongoIndex, validate_mongo_collection_name, validate_mongo_database_name,
@@ -37,10 +38,13 @@ pub async fn list_databases(client: &Client) -> Result<Vec<MongoDatabase>> {
 
 pub async fn list_collections(client: &Client, db: &str) -> Result<Vec<MongoCollection>> {
     let database = client.database(db);
-    let mut cursor = database.list_collections().await.map_err(map_mongo_error)?;
+    let mut cursor = database
+        .list_collections()
+        .await
+        .map_err(map_collection_list_error)?;
     let mut out = Vec::new();
     let mut retained_bytes = 0usize;
-    while let Some(spec) = cursor.try_next().await.map_err(map_mongo_error)? {
+    while let Some(spec) = cursor.try_next().await.map_err(map_collection_list_error)? {
         // 系统集合可能需要额外权限，不在客户端中展示。
         if is_system_collection(&spec.name) {
             continue;
@@ -64,6 +68,15 @@ pub async fn list_collections(client: &Client, db: &str) -> Result<Vec<MongoColl
     }
     out.sort_by(|a, b| a.name.cmp(&b.name));
     Ok(out)
+}
+
+/// 仅集合枚举的服务端权限拒绝使用结构化分类。
+fn map_collection_list_error(error: MongoError) -> DomainError {
+    if matches!(error.kind.as_ref(), ErrorKind::Command(command) if command.code == 13) {
+        DomainError::Forbidden("无权列出该数据库的集合，请检查账号权限后刷新".into())
+    } else {
+        map_mongo_error(error)
+    }
 }
 
 /// 判断 MongoDB 系统集合。
