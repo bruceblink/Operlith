@@ -43,6 +43,8 @@ Operlith 提供数据库、Git、SSH、API、消息系统、云存储、容器�
 
 从 [Releases](https://github.com/bruceblink/Operlith/releases) 选择对应平台的安装包。支持 macOS 12+（Apple Silicon）、Windows 10/11 x64 和 Linux x86_64。安装包和校验文件以对应版本的发布页面为准。
 
+当前源码版本为 `0.12.0`，正在准备发布。最新正式版本为 [v0.11.0](https://github.com/bruceblink/Operlith/releases/tag/v0.11.0)。本版使用独立的 Operlith 安装标识、数据目录和系统凭据名称。旧 Ramag 数据和凭据不会自动迁移。
+
 在“设置 → 关于”检查更新。下载后核对 SHA-256，再由用户确认安装。Git 和 SSH 功能需要系统安装 Git 与 OpenSSH。
 
 ### 从源码运行

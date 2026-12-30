@@ -8106,7 +8106,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-app"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "aes-gcm",
  "async-compression",
@@ -8149,7 +8149,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-bin"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8203,7 +8203,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-domain"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-channel 2.5.0",
  "async-trait",
@@ -8220,7 +8220,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-api"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "base64 0.22.1",
@@ -8246,7 +8246,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-clipboard"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-channel 2.5.0",
  "cocoa",
@@ -8263,7 +8263,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-container-docker"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-std",
  "async-trait",
@@ -8283,7 +8283,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-container-registry"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "operlith-domain",
@@ -8299,7 +8299,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-git"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -8315,7 +8315,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-kafka"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -8334,7 +8334,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-mongodb"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "bson",
@@ -8351,7 +8351,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-mqtt"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-channel 2.5.0",
  "async-trait",
@@ -8369,7 +8369,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-mysql"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -8384,7 +8384,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-object-storage"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "bytes",
@@ -8409,7 +8409,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-postgres"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -8425,7 +8425,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-redis"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "dashmap",
@@ -8440,7 +8440,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-sql-shared"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "dashmap",
@@ -8455,7 +8455,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-sqlite"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "operlith-domain",
@@ -8469,7 +8469,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-ssh"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-compression",
  "async-std",
@@ -8495,7 +8495,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-storage"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "aes-gcm",
  "async-trait",
@@ -8520,7 +8520,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-system"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "hmac 0.12.1",
  "libc",
@@ -8536,7 +8536,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-tunnel"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "operlith-domain",
  "tracing",
@@ -8544,7 +8544,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-infra-update"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "directories",
@@ -8564,7 +8564,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-system-model"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -8572,7 +8572,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-terminal"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "alacritty_terminal",
  "gpui-kit",
@@ -8582,7 +8582,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-tool-api"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-channel 2.5.0",
  "async-trait",
@@ -8601,7 +8601,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-tool-clipboard"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -8616,7 +8616,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-tool-container"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-channel 2.5.0",
  "async-trait",
@@ -8633,7 +8633,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-tool-dbclient"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8668,7 +8668,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-tool-kafka"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-channel 2.5.0",
  "async-trait",
@@ -8690,7 +8690,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-tool-mongodb"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8713,7 +8713,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-tool-mqtt"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-channel 2.5.0",
  "async-trait",
@@ -8730,7 +8730,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-tool-object-storage"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "gpui-kit",
@@ -8747,7 +8747,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-tool-redis"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -8769,7 +8769,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-tool-ssh"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "gpui-kit",
@@ -8789,7 +8789,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-tool-system"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "gpui-kit",
  "operlith-domain",
@@ -8804,7 +8804,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-tool-vcs"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "chrono",
@@ -8826,7 +8826,7 @@ dependencies = [
 
 [[package]]
 name = "operlith-ui"
-version = "0.11.0"
+version = "0.12.0"
 dependencies = [
  "async-trait",
  "futures",
