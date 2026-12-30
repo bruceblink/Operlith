@@ -25,6 +25,8 @@ use serde_json::Value;
 
 use super::{ContainerSection, ContainerView};
 
+#[path = "view_event_direct_support.rs"]
+mod direct_support;
 #[path = "view_event_second_fixture.rs"]
 mod second_fixture;
 
@@ -347,18 +349,18 @@ fn advance(cx: &TestAppContext, last_tick: &mut Instant) {
 
 impl RecoveryView {
     pub(super) fn open(cx: &mut TestAppContext, proxy: &Proxy, id: &str) -> Self {
-        Self::open_mode(cx, proxy, id, false)
+        Self::open_mode(cx, proxy.endpoint(), id, false)
     }
 
     pub(super) fn open_shell(cx: &mut TestAppContext, proxy: &Proxy, id: &str) -> Self {
-        Self::open_mode(cx, proxy, id, true)
+        Self::open_mode(cx, proxy.endpoint(), id, true)
     }
 
-    fn open_mode(cx: &mut TestAppContext, proxy: &Proxy, id: &str, with_shell: bool) -> Self {
+    fn open_mode(cx: &mut TestAppContext, endpoint: String, id: &str, with_shell: bool) -> Self {
         cx.update(gpui_kit::component::init);
         cx.executor().allow_parking();
         let service = Arc::new(ContainerService::new(Arc::new(DockerDriver::new())));
-        let profile = ContainerEndpointProfile::new_docker("C2 测试代理", proxy.endpoint());
+        let profile = ContainerEndpointProfile::new_docker("C2 测试端点", endpoint);
         let mut entity = None;
         let mut shell_entity = None;
         let window = cx.add_window(|window, cx| {
@@ -497,6 +499,10 @@ impl RecoveryView {
     }
 
     pub(super) fn close(self, cx: &TestAppContext, proxy: &Proxy) {
+        self.close_when(cx, || proxy.stats().active == 0);
+    }
+
+    fn close_when(self, cx: &TestAppContext, extra: impl Fn() -> bool) {
         let Self {
             view,
             mut visual,
@@ -516,14 +522,13 @@ impl RecoveryView {
         visual.update(|window, _| window.remove_window());
         loop {
             advance(cx, &mut last_tick);
-            let stats = proxy.stats();
             if weak.upgrade().is_none()
                 && engine.driver().pending_reads() == 0
                 && events.driver().pending_reads() == 0
-                && stats.active == 0
+                && extra()
             {
                 println!(
-                    "视图与两类会话已释放，代理活动流=0，耗时={}ms",
+                    "视图与两类会话已释放，耗时={}ms",
                     start.elapsed().as_millis()
                 );
                 break;

@@ -673,6 +673,29 @@ if len(rows) != 1 or rows[0]["name"] != "engine-b" or rows[0]["dir"] != sys.argv
 
 确认私有目录只含本轮生成的 Lima 实例数据、私有缓存、镜像归档和标记后再删除。macOS 上 Lima 的公共下载缓存位于用户标准缓存目录，`XDG_CACHE_HOME` 不覆盖该位置。清理本轮实例时保留公共下载缓存。独立引擎不等于真实授权策略变化。其他平台和原生窗口仍需单独验收。
 
+### 守护进程停启与自动恢复（任务 08 第十四项）
+
+基线为 `9e6bba5b419264e399bb68b926de3390324eada2`，未计说明文档的代码树为 `6fefc94b2842c1a67090dad6b2bb8c5ba2cbbcdf`。候选环境为 macOS ARM64、Rust stable 1.101.0（`4fe83d837`）。私有 Lima 2.3.2 使用 VZ 和 rootful Docker Engine 29.10.2 Linux ARM64，内核为 `7.0.0-48-generic`。来宾无宿主挂载，只运行本轮 C0 容器。`live-restore` 已禁用，镜像与第十三项相同。宿主 Docker Desktop 29.10.1 未执行停启动作。
+
+真实 GPUI 离屏测试通过 1/1，耗时 14.99 秒。初次列表和详情分别用时 29 和 28 ms。停止服务与套接字后，`/_ping` 不再响应。视图保留旧列表与选中详情，标记过期，并禁止详情重读。停止与视图过期确认用时 10,951 ms。从发出启动请求到视图完成列表与同一选中详情的自动回读，用时 1,028 ms，无需手动刷新。后续真实暂停和恢复事件的回读分别用时 346 和 449 ms，均早于周期核对。时间仅为本轮观测。
+
+控制程序确认同一次来宾启动和同一 Engine，服务启动标识已变化，专属容器 ID 不变且启动时间变化。退出后两类会话的待处理读取均为 0。前一次运行因任务中断未写完停机回执，无法判断应用恢复结果。本次从空闲的私有 Engine 开始。测试后已清理专属资源和控制目录。临时虚拟机已停止并删除，私有根目录和套接字已消失，回环 SSH 监听已关闭。宿主 Docker context 保持正常。Lima 公共下载缓存保留。
+
+全仓 `cargo test-all` 共 132 组，3,503 项通过、0 项失败、110 项忽略。真实测试单独计数。`cargo fmt --all -- --check`、`make size-check log-check`、`cargo check-all`、`cargo clippy-all`、`cargo build --workspace --locked` 和 46 项 Python 离线单测均通过。构建保留既有 Apple linker 和第三方 block 兼容性警告。真实授权变化、原生窗口的其他场景和跨平台仍待验收。
+
+同一代码树单独复跑[第十二项](#在途列表期间的事件乱序重放任务-08-第十二项)真实事件乱序重放，1/1 通过，耗时 5.44 秒。补读用时 446 ms，退出用时 74 ms，专属资源已清理。宿主仅对专属容器执行暂停与恢复，Docker Desktop 服务未停启。
+
+#### 复现条件与命令
+
+按[第十三项](#双引擎事件与请求隔离任务-08-第十三项)准备私有 Lima 实例和固定的 `alpine:3.20` 镜像。控制程序要求 `limactl` 位于 `$VM_ROOT/tool/bin`。将官方 ARM64 Lima 2.3.2 完整解包到 `$VM_ROOT/tool`，并使用该目录的 `bin/limactl` 启动实例。本轮使用的归档 SHA256 为 `40fcf4757d218735382c25ac69b82eb6cff87e85f55eb476352372080d92cf51`。运行前确认私有引擎无容器且未启用 `live-restore`。脚本创建本轮专属容器，停机前再次核对只有该容器。
+
+在项目根目录执行。`SECOND_SOCKET` 为私有实例的套接字路径。脚本核对实例和引擎身份，停启来宾 Docker 服务并清理本轮容器。结束后按第十三项的步骤核对实例归属，使用同一 `limactl` 停止并删除实例。宿主 Docker context 保持不变。
+
+```zsh
+python3 -B docs/testing/2026-12-29-container-workbench/lab/run-daemon-restart.py \
+  --second-socket "$SECOND_SOCKET" --target-dir "$PWD/target"
+```
+
 ### 单次指标缺失值（任务 09 第一项）
 
 2026-12-30，基线为 `3fdfbbd6`。未计说明文档的候选 Git tree 为 `aa4d3c69511347a24f763ea40ab297979d4729ec`。5 项映射回归在修复前失败，修复后通过。复现步骤见[事件断连与恢复](lab/01-event-recovery.md)。

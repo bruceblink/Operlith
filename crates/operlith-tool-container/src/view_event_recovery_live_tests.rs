@@ -9,6 +9,8 @@ use super::{
     event_recovery_support::{Fixture, Proxy, RecoveryView, Stats, state_is},
 };
 
+#[path = "view_engine_restart_live_tests.rs"]
+mod daemon_restart_tests;
 #[path = "view_event_inflight_live_tests.rs"]
 mod inflight_tests;
 #[path = "view_event_replay_live_tests.rs"]
