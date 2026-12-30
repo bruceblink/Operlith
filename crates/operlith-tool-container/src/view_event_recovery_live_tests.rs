@@ -9,6 +9,9 @@ use super::{
     event_recovery_support::{Fixture, Proxy, RecoveryView, Stats, state_is},
 };
 
+#[path = "view_event_inflight_live_tests.rs"]
+mod inflight_tests;
+
 const QUICK: Duration = Duration::from_secs(15);
 
 fn initial_event(

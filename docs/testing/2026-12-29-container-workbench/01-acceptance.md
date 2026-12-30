@@ -520,6 +520,39 @@ cargo test-all
 
 隔离服务和代理的准备方式参见[事件断连与恢复](lab/01-event-recovery.md)。临时包基于[原生验收打包脚本](../../../scripts/macos/package-acceptance.sh)的结构，再加入本轮启动包装器和私有配置。本轮只证明同一 Engine 下代理断线与原生窗口的自动恢复。第二实体引擎、真实授权变化和跨平台验收仍待完成。
 
+### 在途列表与事件补读（任务 08 第十项）
+
+基线为 `f1ec57bf`，测试源码树为 `38d237f1875ea669f5f743856e3143ec6db58092`。本项只新增一个默认忽略的 GPUI 离屏实服回归及测试模块声明。使用 macOS ARM64、Rust stable 1.101.0 和 Docker Desktop Engine 29.10.1 Linux ARM64。C0 专属 `alpine:3.20` 容器无网络、端口或挂载。代理复用现有只读接口。
+
+首轮准备脚本因短 ID 与完整 ID 不一致而安全停止。未执行用例。核对归属并清理专属资源后，改用完整 ID。归档精确测试 1/1 通过，耗时 3.11 秒，退出等待 30 ms。主仓精确测试 1/1 通过，耗时 3.12 秒，退出等待 22 ms。
+
+测试先稳定运行状态。暂停事件触发第 4 次列表读取，代理暂缓交付真实的暂停快照。恢复事件在此期间转发。保持旧响应挂起并推进约 500 ms 的测试时钟，覆盖两个 250 ms 的配置检查间隔。列表请求数仍为 4。释放响应后，离屏视图先应用旧暂停快照，再通过第 5 次自动读取恢复运行状态。主仓本轮观察暂停触发旧列表用时 147 ms，自动补读用时 402 ms。总测试早于 30 秒周期核对，期间没有手动刷新。
+
+代理记录订阅 1 次、转发 4 次（含引导事件 2 次）、列表 5 次。丢弃、拒绝、详情和指标请求均为 0。挂起、尝试发送和成功发送各 1 次，取消和超时均为 0。活动流、两会话待处理读取、专属容器、网络、卷和私有目录均已清理或归零。代理离线测试 30 项通过。
+
+容器工具库常规测试 185 项通过、0 项失败、17 项忽略。主仓 `cargo fmt --all -- --check`、`make size-check log-check`、`cargo check-all`、`cargo clippy-all` 和 `cargo build --workspace --locked` 均通过。全仓 `cargo test-all` 共 131 组，3,495 项通过、0 项失败、99 项忽略。新增实服用例在常规测试中默认忽略，已单独运行并通过。构建仍有 Apple 链接器 `__eh_frame` 和 block v0.1.6 的未来兼容提示。
+
+#### 复现命令
+
+先按 [C0 专用服务准备](../2026-12-29-container-c0/lab/stream-test.md#准备专用服务)新建本轮 stream。参考[实验 04](lab/04-endpoint-switch.md#准备)核对本机上下文、完整 ID、名称和三个标签，不创建第二个目标。按[事件实验准备](lab/01-event-recovery.md#准备)创建私有目录。在第一终端运行 `python3 -B "$PROXY_LAB/endpoint_proxy.py" "$RUN_DIR" "$STREAM_ID"`，保持代理运行。
+
+在第二终端使用本轮绝对目录和完整 ID。缺少身份或代理状态不符时停止。
+
+```zsh
+read "REPO_DIR?请输入仓库绝对路径 "
+read "RUN_DIR?请输入本轮私有目录 "
+read "STREAM_ID?请输入本轮完整容器 ID "
+[[ -f "$REPO_DIR/Cargo.toml" && ${#STREAM_ID} -eq 64 && "$STREAM_ID" != *[!0-9a-f]* ]] || exit 1
+cd "$REPO_DIR" || exit 1
+rustup run stable rustc -Vv
+DOCKER_HOST="unix://$RUN_DIR/engine.sock" OPERLITH_TEST_STREAM_ID="$STREAM_ID" \
+  cargo +stable test --offline --locked -p operlith-tool-container --lib \
+  view::event_recovery_live_tests::inflight_tests::real_list_reconciles_event_during_held_response \
+  -- --ignored --exact --nocapture --test-threads=1
+```
+
+要求精确运行并通过 1 项。核对 `stats.json` 中的挂起、发送及活动流计数。测试结束后在第一终端按 Ctrl+C 停止代理，按[事件实验清理](lab/01-event-recovery.md#清理)核对并清理本轮资源。本项不验证不同实体引擎、真实授权变化、原生物理输入或跨平台行为。
+
 ### 单次指标缺失值（任务 09 第一项）
 
 2026-12-30，基线为 `3fdfbbd6`。未计说明文档的候选 Git tree 为 `aa4d3c69511347a24f763ea40ab297979d4729ec`。5 项映射回归在修复前失败，修复后通过。复现步骤见[事件断连与恢复](lab/01-event-recovery.md)。
