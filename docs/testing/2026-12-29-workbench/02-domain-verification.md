@@ -1,6 +1,6 @@
 # 工作台数据路径增量验收
 
-本记录对应[主计划任务节点表](../../01-development-plan.md#任务节点表)中的 10、11、12、13、22、23、24、25、26、27。任务 34 仍须在合流候选上核对数据与写入路径。下列结果只适用于注明的候选和环境。
+本记录对应[主计划任务节点表](../../01-development-plan.md#任务节点表)中的 10、11、12、13、21、22、23、24、25、26、27。任务 34 仍须在合流候选上核对数据与写入路径。下列结果只适用于注明的候选和环境。
 
 ## 10 SFTP 写入能力与未知结果
 
@@ -132,6 +132,39 @@ SQLite 事务筛选 4 项、迁移回归 2 项通过。数据库客户端事务 
 主仓 `cargo fmt-check`、`make size-check log-check`、`cargo check-all`、`cargo clippy-all`、`cargo build --workspace --locked` 和 `cargo test-all` 均通过。全仓 122 组，3,480 项通过、0 项失败、61 项忽略。既有 Apple 链接器与 block 0.1.6 提示仍在。
 
 运行中的手动事务查询或分页统计没有独立取消句柄。界面提示无法取消，须等待结果后再提交或回滚。该提示尚未在原生实窗验证。完整冲突与迁移交互及跨平台验收仍待完成。现有证据不足以判定任务 13 整体通过。
+
+## 21 Git 固定负载暂存与撤回专项
+
+父提交为 `b7af04d8`，主仓测试代码树为 `21223c055bb72e55e5195a9e9f97a0259b730be1`。本机使用 macOS ARM64、Rust stable 1.101.0 和 Git 2.54.0（Apple Git-157）。1k、10k、100k 三个规模分别精确运行 1 项，均通过。测试用例耗时分别为 0.71、5.19、54.23 秒。这些时间包含样本创建和功能核对，不能作为性能对比数据。
+
+测试在每轮新的私有临时目录调用[固定样本生成器](../../../scripts/git-test/generate-workload.py)。样本含中文长路径、3 个未暂存修改、1 个已暂存修改和 1 个未跟踪文件。生产 Git 驱动暂存指定长路径，再撤回暂存。独立 Git CLI 核对目标索引内容、其他索引条目、工作区内容和未选修改。撤回后完整索引、差异和状态须与初始值一致。各轮临时根均为空，已移除。
+
+### 复现命令
+
+在仓库根目录运行。测试自行创建临时仓库，不接受已有仓库路径。以下命令清除继承的环境变量，禁用系统和用户 Git 配置及网络协议。各规模依次运行。每项必须显示 1 项通过。失败时停止后续规模并检查临时目录。
+
+```sh
+rustup run stable rustc -Vv
+(
+  for test_name in \
+    fixed_workload_stage_and_unstage_preserve_other_entries \
+    fixed_10k_workload_stage_and_unstage_preserve_other_entries \
+    fixed_100k_workload_stage_and_unstage_preserve_other_entries
+  do
+    env -i PATH="$PATH" HOME="$HOME" CARGO_BUILD_JOBS=3 \
+      GIT_CONFIG_NOSYSTEM=1 GIT_CONFIG_SYSTEM=/dev/null \
+      GIT_CONFIG_GLOBAL=/dev/null GIT_ATTR_NOSYSTEM=1 \
+      GIT_TERMINAL_PROMPT=0 GIT_ALLOW_PROTOCOL= \
+      cargo +stable test --offline --locked -p operlith-infra-git \
+      --test fixed_workload_index "$test_name" \
+      -- --ignored --exact --nocapture --test-threads=1 || exit 1
+  done
+)
+```
+
+主仓 Git 包常规测试 74 项通过、0 项失败、1 项忽略。上述真实固定负载测试单独运行。格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定工作区构建通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、75 项忽略。
+
+基线和候选各至少五轮的 Release 性能对比仍待执行。原生窗口、物理输入与跨平台仍待核对。历史同产物的交替测量存在波动，见[历史 Git 验证的 P3 节](01-workbench-evidence.md)。
 
 ## 22 对象树与虚拟视图专项
 
