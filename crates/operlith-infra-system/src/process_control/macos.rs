@@ -140,6 +140,10 @@ pub(super) fn send(
 }
 
 #[cfg(test)]
+#[path = "macos/permission_tests.rs"]
+mod permission_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use std::os::unix::process::ExitStatusExt;

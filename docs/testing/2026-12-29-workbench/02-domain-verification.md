@@ -1,6 +1,6 @@
 # 工作台数据路径增量验收
 
-本记录对应[主计划任务节点表](../../01-development-plan.md#任务节点表)中的 10、11、12、13、21、22、23、24、25、26、27。任务 34 仍须在合流候选上核对数据与写入路径。下列结果只适用于注明的候选和环境。
+本记录对应[主计划任务节点表](../../01-development-plan.md#任务节点表)中的 10、11、12、13、20、21、22、23、24、25、26、27。任务 34 仍须在合流候选上核对数据与写入路径。下列结果只适用于注明的候选和环境。
 
 ## 10 SFTP 写入能力与未知结果
 
@@ -132,6 +132,29 @@ SQLite 事务筛选 4 项、迁移回归 2 项通过。数据库客户端事务 
 主仓 `cargo fmt-check`、`make size-check log-check`、`cargo check-all`、`cargo clippy-all`、`cargo build --workspace --locked` 和 `cargo test-all` 均通过。全仓 122 组，3,480 项通过、0 项失败、61 项忽略。既有 Apple 链接器与 block 0.1.6 提示仍在。
 
 运行中的手动事务查询或分页统计没有独立取消句柄。界面提示无法取消，须等待结果后再提交或回滚。该提示尚未在原生实窗验证。完整冲突与迁移交互及跨平台验收仍待完成。现有证据不足以判定任务 13 整体通过。
+
+## 20 系统进程权限专项
+
+2026-12-30，主仓候选父提交为 `e70b1d7b`，源码树为 `f78907a9724f4abdcdee92617003b3d12f4a20b9`。使用 macOS 27.2.1 ARM64 和 Rust stable 1.101.0。
+
+父测试创建并持有专属 `/bin/sleep` 子进程。沙箱辅助进程先核对自己的父进程、目标父进程、PID、启动时间和名称。辅助进程对该目标发送 TERM 和 KILL，系统均返回 `EPERM`。生产发送函数均识别为 `PermissionDenied`。父测试确认目标仍在运行，再通过持有的 Child 终止并等待回收。父测试和辅助测试各通过 1 项，父测试耗时 0.02 秒。
+
+`sandbox-exec` 只限制辅助进程发送信号。测试不修改系统策略，不提权，不操作用户进程。GPUI 离屏定向测试 2 项通过，核对身份、退出后的详情清选，以及确认后只结束选中目标。基础系统包常规测试 124 项通过、0 项失败、1 项忽略。
+
+### 复现命令
+
+仅在 macOS 执行以下精确实测。测试会创建并回收自己的进程。缺少系统沙箱或无法确认目标身份时，测试应失败。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --offline --locked -p operlith-infra-system --lib \
+  process_control::macos::permission_tests::sandbox_denies_owned_signal_without_exit \
+  -- --ignored --exact --test-threads=1 --nocapture
+cargo +stable test --offline --locked -p operlith-tool-system --lib \
+  process_panel::live_process_tests -- --test-threads=1
+```
+
+全仓测试还通过了 1k/10k 合成进程样本的离屏选择、排序、滚动、隐藏恢复，以及过期和缺失样本恢复。格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、77 项忽略。真实设备负载、原生可见反馈 P95、长期运行资源回收及其他平台行为仍待验收。
 
 ## 21 Git 固定负载暂存与撤回专项
 
