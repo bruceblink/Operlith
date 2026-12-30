@@ -190,6 +190,29 @@ cargo test-all
 
 原生窗口和系统保存对话框未在本项测试。任务 13 已单独验证 10k/100k、22 列的驱动分页和预算截断。宽表、比较、写入身份、内存预算与各平台的完整矩阵仍待验收。
 
+## 23 结果比较专项
+
+2026-12-30，父提交为 `5ae2fc4f`，候选测试源码树为 `ce92ae15da738db0f41355e103b2a70d8316b26b`。本轮使用 macOS ARM64 和 Rust stable 1.101.0。
+
+临时 SQLite 包含有主键和无稳定键的两类测试表。GPUI 离屏测试通过 QueryTab 查询，等待真实元数据加载，再通过 ResultPanel 方法保存基准。测试倒序查询后检查差异，并通过面板方法打开和关闭比较对话框。基准捕获和比较使用面板方法，未点击工具栏按钮。
+
+有主键的结果按实际排序后的行核对变更、新增、删除和未变各一条。测试同时核对新旧值及行列位置。无稳定键的结果不推断行增删改，界面明确提示“行差异未判定”。
+
+归档定向测试 1 项通过，耗时 0.39 秒。格式和严格 Clippy 通过，临时数据库已清理。
+
+### 主工作区复跑
+
+精确比较测试 1 项通过。结果差异测试 9 项通过。QueryTab 测试 94 项通过、3 项忽略。各筛选范围有交叉，不相加。主仓格式、尺寸和日志检查、全目标编译检查、严格 Clippy 与锁定工作区构建均通过。全仓测试共 122 组，3,483 项通过、0 项失败、62 项忽略。构建仍有既有 block 0.1.6 的 Rust 未来兼容提示和 Apple 链接器的 `__eh_frame` 大小提示。
+
+```sh
+cargo +stable test --locked --offline -p operlith-tool-dbclient --lib \
+  views::query_tab::comparison_live_tests::sqlite_query_snapshots_compare_by_real_metadata -- --exact --test-threads=1
+cargo +stable test --locked --offline -p operlith-tool-dbclient --lib views::result_diff -- --test-threads=1
+cargo +stable test --locked --offline -p operlith-tool-dbclient --lib views::query_tab -- --test-threads=1
+```
+
+其余检查命令见[结果导出专项](#23-结果导出专项)。大负载比较、原生窗口、跨平台和完整结构化结果矩阵仍待验收。
+
 ## 汇合边界
 
 任务 10 至 13、22 和 23 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。当前记录不表示整阶段、所有平台或 CI 已通过。

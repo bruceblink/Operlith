@@ -12,7 +12,7 @@
 
 任务 22 已取得 MySQL、PostgreSQL 的对象和只读会话离屏证据，以及 Redis 扫描、MongoDB 数据库与集合的真实驱动证据。主仓复跑了 PostgreSQL 元数据、MySQL 受限账号和 MongoDB 集合导航。键树和集合树的离屏测试使用合成数据。原生窗口、真实 Redis 与 MongoDB UI 和完整矩阵仍待验收。见[对象树专项记录](testing/2026-12-29-workbench/02-domain-verification.md#22-对象树与虚拟视图专项)。
 
-任务 23 已验证 SQLite 分页结果的可见行列导出和旧选择拒绝。10k/100k 驱动负载已有任务 13 的定向证据。原生保存对话框、其他平台及结构化结果完整矩阵仍待验收。见[结果导出专项记录](testing/2026-12-29-workbench/02-domain-verification.md#23-结果导出专项)。
+任务 23 已验证 SQLite 分页结果的可见行列导出和旧选择拒绝。比较专项的 SQLite 离屏测试已在主仓通过定向复验。10k/100k 驱动负载已有任务 13 的定向证据。原生窗口、其他平台及结构化结果完整矩阵仍待验收。见[结果导出专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果导出专项)和[结果比较专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果比较专项)。
 
 正式发布版本为 [v0.11.0](https://github.com/bruceblink/Operlith/releases/tag/v0.11.0)。开发进度以候选、工作树和实际证据为准。发布版本不代表后续改动已发布。容器 C0 证据仅适用于 `5372d56d`。
 
