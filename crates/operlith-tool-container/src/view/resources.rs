@@ -23,6 +23,11 @@ fn load_error(result: &LoadResult) -> Option<&operlith_domain::error::DomainErro
 }
 
 impl ContainerView {
+    pub(super) fn refresh_manually(&mut self, cx: &mut Context<Self>) {
+        self.retry_denied_event_stream(cx);
+        self.refresh(cx);
+    }
+
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.platform != ContainerPlatform::Docker {
             return;

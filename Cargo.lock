@@ -8627,6 +8627,7 @@ dependencies = [
  "operlith-infra-container-registry",
  "operlith-ui",
  "rfd",
+ "serde_json",
 ]
 
 [[package]]

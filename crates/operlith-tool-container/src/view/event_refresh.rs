@@ -91,6 +91,7 @@ enum StreamState {
     Connecting,
     Retry(Instant),
     Periodic,
+    Unavailable,
 }
 
 pub(super) struct EventWatch {
@@ -129,6 +130,9 @@ impl EventWatch {
     }
 
     fn stream_finished(&mut self, now: Instant, error: Option<&DomainError>) {
+        if self.inbox.take_observed() {
+            self.stream_delay = MIN_RETRY;
+        }
         // 权限拒绝仅说明事件接口不可用；实际资源查询仍负责判断端点和资源权限。
         self.stream = if error.is_some_and(|error| {
             matches!(
@@ -173,7 +177,7 @@ impl ContainerView {
         };
         let mut watch = EventWatch::new(service, self.profile.clone(), Instant::now());
         if !supports_events {
-            watch.stream = StreamState::Periodic;
+            watch.stream = StreamState::Unavailable;
         }
         let inbox = watch.inbox.clone();
         let cancellation = watch.cancellation.clone();
@@ -218,6 +222,11 @@ impl ContainerView {
         self.event_watch.as_ref().map(|watch| watch.inbox.clone())
     }
 
+    #[cfg(all(test, target_os = "macos"))]
+    pub(super) fn event_service_for_test(&self) -> Option<Arc<ContainerService>> {
+        self.event_watch.as_ref().map(|watch| watch.service.clone())
+    }
+
     fn start_event_stream(&mut self, cx: &mut Context<Self>) {
         let Some(watch) = self.event_watch.as_mut() else {
             return;
@@ -244,6 +253,20 @@ impl ContainerView {
             });
         })
         .detach();
+    }
+
+    pub(super) fn retry_denied_event_stream(&mut self, cx: &mut Context<Self>) {
+        if !resources(self.section) {
+            return;
+        }
+        let Some(watch) = self.event_watch.as_mut() else {
+            return;
+        };
+        if watch.profile != self.profile || watch.stream != StreamState::Periodic {
+            return;
+        }
+        watch.stream_delay = MIN_RETRY;
+        self.start_event_stream(cx);
     }
 
     pub(super) fn event_refresh_tick(
@@ -300,10 +323,14 @@ impl ContainerView {
         self.event_watch.as_ref().map(|watch| match watch.stream {
             StreamState::Connecting => "事件观察 · 定期核对",
             StreamState::Retry(_) => "事件连接恢复中 · 定期核对",
-            StreamState::Periodic => "定期刷新",
+            StreamState::Periodic | StreamState::Unavailable => "定期刷新",
         })
     }
 }
+
+#[cfg(test)]
+#[path = "event_recovery_tests.rs"]
+mod recovery_tests;
 
 #[cfg(test)]
 mod tests {

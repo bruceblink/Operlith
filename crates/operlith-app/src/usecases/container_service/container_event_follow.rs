@@ -2,7 +2,7 @@
 
 use std::sync::{
     Arc,
-    atomic::{AtomicU8, Ordering},
+    atomic::{AtomicBool, AtomicU8, Ordering},
 };
 
 use operlith_domain::{
@@ -36,9 +36,20 @@ pub struct ContainerEventChanges {
 #[derive(Debug, Default)]
 pub struct ContainerEventInbox {
     pending: AtomicU8,
+    observed: AtomicBool,
 }
 
 impl ContainerEventInbox {
+    // 只有驱动交付的已解码事件才说明订阅收到过数据。
+    fn observe(&self, hint: ContainerEventHint) {
+        self.observed.store(true, Ordering::Release);
+        self.record(hint);
+    }
+
+    pub fn take_observed(&self) -> bool {
+        self.observed.swap(false, Ordering::AcqRel)
+    }
+
     pub fn record(&self, hint: ContainerEventHint) {
         use ContainerEventResource as Resource;
         let mask = match hint {
@@ -86,7 +97,7 @@ impl ContainerService {
         let _on_exit = ReconcileOnExit(inbox.clone());
         let sink_inbox = inbox;
         let sink: ContainerEventSink = Arc::new(move |hint| {
-            sink_inbox.record(hint);
+            sink_inbox.observe(hint);
             true
         });
         self.driver

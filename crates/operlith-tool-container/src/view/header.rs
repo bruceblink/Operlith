@@ -154,9 +154,9 @@ impl ContainerView {
                                     .icon(operlith_ui::icons::refresh_cw())
                                     .label("刷新")
                                     .disabled(self.loading)
-                                    .on_click(
-                                        cx.listener(|this, _: &ClickEvent, _, cx| this.refresh(cx)),
-                                    ),
+                                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                                        this.refresh_manually(cx)
+                                    })),
                             )
                     }),
             )
