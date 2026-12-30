@@ -11,6 +11,17 @@ fn page_result<T>(
     }
 }
 
+fn load_error(result: &LoadResult) -> Option<&operlith_domain::error::DomainError> {
+    match result {
+        LoadResult::Overview(result) => result.as_ref().as_ref().err(),
+        LoadResult::Containers(result) => result.as_ref().err(),
+        LoadResult::Images(result) => result.as_ref().err(),
+        LoadResult::Networks(result) => result.as_ref().err(),
+        LoadResult::Volumes(result) => result.as_ref().err(),
+        LoadResult::Registry(result) => result.as_ref().err(),
+    }
+}
+
 impl ContainerView {
     pub(super) fn refresh(&mut self, cx: &mut Context<Self>) {
         if self.platform != ContainerPlatform::Docker {
@@ -50,6 +61,8 @@ impl ContainerView {
             cx.notify();
             return;
         }
+        self.ensure_event_watch(cx);
+        self.event_read_started();
         let request = self.begin_request(RequestKind::Snapshot);
         let container_sort = self.container_sort();
         let image_sort = self.image_sort();
@@ -94,6 +107,7 @@ impl ContainerView {
                 if let Some(scan) = scan {
                     view.resource_scan = Some(scan);
                 }
+                view.event_read_completed(load_error(&result));
                 view.apply_load_result(result);
                 cx.notify();
             });
@@ -242,6 +256,7 @@ impl ContainerView {
         if self.platform == platform {
             return;
         }
+        self.stop_event_watch();
         self.invalidate_requests();
         self.invalidate_registry_requests();
         self.engine_draft_check.reset();

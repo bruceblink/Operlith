@@ -73,6 +73,11 @@ pub trait ContainerDriver: Send + Sync {
         0
     }
 
+    /// 能否尝试订阅事件；不代表目标 Engine 已授予读取事件的权限。
+    fn supports_resource_events(&self) -> bool {
+        false
+    }
+
     /// 读取资源变更提示。正常返回仅表示消费者主动关闭；流中断应返回错误。
     async fn follow_resource_events(
         &self,

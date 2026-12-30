@@ -65,6 +65,7 @@ impl ContainerView {
         Self {
             service: None,
             service_root: None,
+            event_watch: None,
             _quit_subscription: None,
             registry_service: None,
             registry_service_root: None,

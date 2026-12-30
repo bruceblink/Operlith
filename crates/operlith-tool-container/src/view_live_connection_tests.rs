@@ -466,3 +466,6 @@ fn real_engine_sessions_close_independently(cx: &mut TestAppContext) {
 
 #[path = "view_live_connection_tests/registry_session_tests.rs"]
 mod registry_session_tests;
+
+#[path = "view_event_live_tests.rs"]
+mod event_refresh_tests;

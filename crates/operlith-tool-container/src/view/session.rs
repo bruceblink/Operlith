@@ -21,6 +21,9 @@ impl ContainerView {
             view.invalidate_requests();
             view.invalidate_registry_requests();
             let deadline = Instant::now() + QUIT_WAIT;
+            let event_wait = view.take_event_watch_service().map(|service| {
+                service.close_session(deadline.saturating_duration_since(Instant::now()))
+            });
             let engine_wait = view.service.take().map(|service| {
                 service.close_session(deadline.saturating_duration_since(Instant::now()))
             });
@@ -28,6 +31,9 @@ impl ContainerView {
                 service.close_session(deadline.saturating_duration_since(Instant::now()))
             });
             async move {
+                if let Some(wait) = event_wait {
+                    let _ = wait.await;
+                }
                 if let Some(wait) = engine_wait {
                     let _ = wait.await;
                 }
@@ -45,6 +51,7 @@ impl ContainerView {
 
     /// 先关闭旧会话，再为新端点创建会话。A/B/A 不复用第一次 A。
     pub(super) fn replace_engine_session(&mut self) {
+        self.stop_event_watch();
         if let Some(service) = &self.service {
             service.close_session_in_background();
         }
@@ -68,6 +75,7 @@ impl ContainerView {
 
 impl Drop for ContainerView {
     fn drop(&mut self) {
+        self.stop_event_watch();
         self.engine_draft_check.reset();
         self.registry_draft_check.reset();
         self.invalidate_requests();

@@ -84,6 +84,10 @@ impl ContainerDriver for DockerDriver {
         self.session.pending()
     }
 
+    fn supports_resource_events(&self) -> bool {
+        true
+    }
+
     async fn follow_resource_events(
         &self,
         profile: &ContainerEndpointProfile,

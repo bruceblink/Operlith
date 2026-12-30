@@ -34,6 +34,14 @@ impl ContainerView {
                         .flex_1()
                         .min_w_0(),
                 )
+                .when_some(self.event_refresh_label(), |toolbar, label| {
+                    toolbar.child(
+                        div()
+                            .text_xs()
+                            .text_color(theme.muted_foreground)
+                            .child(label),
+                    )
+                })
                 .when(loading, |toolbar| {
                     toolbar.child(operlith_ui::pulse_ui::pulse_status_badge_with_label(
                         operlith_ui::pulse_ui::PulseStatus::Warming,

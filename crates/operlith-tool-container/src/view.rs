@@ -309,6 +309,7 @@ enum ConnectionIssue {
 pub struct ContainerView {
     service: Option<Arc<ContainerService>>,
     service_root: Option<Arc<ContainerService>>,
+    event_watch: Option<event_refresh::EventWatch>,
     _quit_subscription: Option<Subscription>,
     registry_service: Option<Arc<ContainerRegistryService>>,
     registry_service_root: Option<Arc<ContainerRegistryService>>,
@@ -441,6 +442,8 @@ mod detail_view;
 mod details;
 #[path = "view/display_helpers.rs"]
 mod display_helpers;
+#[path = "view/event_refresh.rs"]
+mod event_refresh;
 #[path = "view/header.rs"]
 mod header;
 #[cfg(all(test, unix))]
