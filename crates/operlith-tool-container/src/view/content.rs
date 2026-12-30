@@ -5,6 +5,7 @@ impl ContainerView {
     pub(super) fn render_content(
         &self,
         theme: &gpui_kit::component::theme::Theme,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let resource_list = matches!(
@@ -22,7 +23,7 @@ impl ContainerView {
             .min_h_0()
             // 工作台已提供右侧边距，正文仅在资源导航旁留出间距。
             .pl(px(16.0))
-            .gap(px(12.0));
+            .gap(if compact { px(4.0) } else { px(12.0) });
         let loading = self.loading || self.registry_loading;
         content = content.child(
             operlith_ui::responsive_toolbar()
@@ -89,10 +90,10 @@ impl ContainerView {
         }
         let section_content = match self.section {
             ContainerSection::Overview => self.render_overview(theme, cx),
-            ContainerSection::Containers => self.render_containers(theme, cx),
-            ContainerSection::Images => self.render_images(theme, cx),
-            ContainerSection::Networks => self.render_networks(theme, cx),
-            ContainerSection::Volumes => self.render_volumes(theme, cx),
+            ContainerSection::Containers => self.render_containers(theme, compact, cx),
+            ContainerSection::Images => self.render_images(theme, compact, cx),
+            ContainerSection::Networks => self.render_networks(theme, compact, cx),
+            ContainerSection::Volumes => self.render_volumes(theme, compact, cx),
             ContainerSection::Logs => self.render_logs(theme, cx),
             ContainerSection::Registry => self.render_registry(theme, cx),
         };

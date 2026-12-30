@@ -110,6 +110,8 @@ impl ContainerView {
     }
 
     pub(super) fn stop_stats_request(&mut self) {
+        self.stats_sampling = None;
+        self.stats_visibility = None;
         self.cancel_stats_request();
         self.stats_cpu_baseline = None;
     }
@@ -203,6 +205,7 @@ impl ContainerView {
         }
         self.container_stats = None;
         self.container_stats_history.clear();
+        self.stats_source = None;
         self.stats_stale = false;
         self.stats_error = None;
     }

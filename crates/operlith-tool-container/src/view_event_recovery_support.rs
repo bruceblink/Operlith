@@ -20,6 +20,7 @@ use gpui_kit::{
 use operlith_app::ContainerService;
 use operlith_domain::entities::ContainerEndpointProfile;
 use operlith_infra_container_docker::DockerDriver;
+use operlith_ui::{NavTarget, Shell};
 use serde_json::Value;
 
 use super::{ContainerSection, ContainerView};
@@ -280,6 +281,7 @@ impl Drop for Fixture {
 pub(super) struct RecoveryView {
     pub(super) view: Entity<ContainerView>,
     pub(super) visual: VisualTestContext,
+    shell: Option<Entity<Shell>>,
     last_tick: Instant,
 }
 
@@ -292,11 +294,20 @@ fn advance(cx: &TestAppContext, last_tick: &mut Instant) {
 
 impl RecoveryView {
     pub(super) fn open(cx: &mut TestAppContext, proxy: &Proxy, id: &str) -> Self {
+        Self::open_mode(cx, proxy, id, false)
+    }
+
+    pub(super) fn open_shell(cx: &mut TestAppContext, proxy: &Proxy, id: &str) -> Self {
+        Self::open_mode(cx, proxy, id, true)
+    }
+
+    fn open_mode(cx: &mut TestAppContext, proxy: &Proxy, id: &str, with_shell: bool) -> Self {
         cx.update(gpui_kit::component::init);
         cx.executor().allow_parking();
         let service = Arc::new(ContainerService::new(Arc::new(DockerDriver::new())));
         let profile = ContainerEndpointProfile::new_docker("C2 测试代理", proxy.endpoint());
         let mut entity = None;
+        let mut shell_entity = None;
         let window = cx.add_window(|window, cx| {
             let view = cx.new(|cx| {
                 let mut view = ContainerView::without_service();
@@ -310,15 +321,45 @@ impl RecoveryView {
                 view
             });
             entity = Some(view.clone());
-            Root::new(view, window, cx)
+            if with_shell {
+                let registry = Arc::new(operlith_app::ToolRegistry::new());
+                registry.register(Arc::new(crate::ContainerTool::new()));
+                let host = Arc::new(operlith_app::StaticPluginHost::new(registry.clone()));
+                let gate = Arc::new(operlith_app::DataSyncGate::default());
+                let shell = cx.new(|cx| {
+                    let mut shell = Shell::new(registry, host, gate, window, cx);
+                    shell.register_tool_view(crate::ContainerTool::ID, view.into());
+                    shell
+                });
+                shell.update(cx, |shell, cx| {
+                    shell.navigate_to(NavTarget::Tool(crate::ContainerTool::ID.into()), window, cx);
+                });
+                shell_entity = Some(shell.clone());
+                Root::new(shell, window, cx)
+            } else {
+                Root::new(view, window, cx)
+            }
         });
         let visual = VisualTestContext::from_window(*window, cx);
-        visual.simulate_resize(size(px(1024.0), px(768.0)));
+        if with_shell {
+            visual.simulate_resize(size(px(1440.0), px(900.0)));
+        } else {
+            visual.simulate_resize(size(px(1024.0), px(768.0)));
+        }
         Self {
             view: entity.expect("创建容器视图"),
             visual,
+            shell: shell_entity,
             last_tick: Instant::now(),
         }
+    }
+
+    pub(super) fn navigate(&mut self, target: NavTarget) {
+        let shell = self.shell.as_ref().expect("需要工作台导航");
+        self.visual.update(|window, cx| {
+            shell.update(cx, |shell, cx| shell.navigate_to(target, window, cx));
+        });
+        self.visual.run_until_parked();
     }
 
     pub(super) fn wait(
@@ -406,6 +447,7 @@ impl RecoveryView {
         let Self {
             view,
             mut visual,
+            shell,
             mut last_tick,
         } = self;
         let weak = view.downgrade();
@@ -417,6 +459,7 @@ impl RecoveryView {
         });
         let start = Instant::now();
         drop(view);
+        drop(shell);
         visual.update(|window, _| window.remove_window());
         loop {
             advance(cx, &mut last_tick);
@@ -438,6 +481,15 @@ impl RecoveryView {
             );
             std::thread::sleep(Duration::from_millis(20));
         }
+    }
+}
+
+pub(super) fn observe_after_close(cx: &TestAppContext, duration: Duration) {
+    let start = Instant::now();
+    let mut last_tick = start;
+    while start.elapsed() < duration {
+        advance(cx, &mut last_tick);
+        std::thread::sleep(Duration::from_millis(20));
     }
 }
 

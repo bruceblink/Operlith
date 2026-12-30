@@ -369,6 +369,10 @@ impl Shell {
         self._subscriptions.push(subscription);
     }
 
+    pub fn is_tool_selected(&self, tool_id: &str) -> bool {
+        !self.settings_selected && self.selected.as_deref() == Some(tool_id)
+    }
+
     /// 程序内导航
     pub fn navigate_to(&mut self, target: NavTarget, window: &mut Window, cx: &mut Context<Self>) {
         if self.data_sync_gate.is_blocking() {

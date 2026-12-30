@@ -108,6 +108,7 @@ impl ContainerView {
     pub(super) fn render_containers(
         &self,
         theme: &gpui_kit::component::theme::Theme,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let rows = self
@@ -153,7 +154,7 @@ impl ContainerView {
             &CONTAINER_TABLE_COLUMNS,
             rows,
             "暂无容器",
-            theme,
+            (theme, compact),
             cx,
         )
     }
@@ -161,6 +162,7 @@ impl ContainerView {
     pub(super) fn render_images(
         &self,
         theme: &gpui_kit::component::theme::Theme,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let rows = self
@@ -199,12 +201,20 @@ impl ContainerView {
                     .collect::<Vec<_>>()
             })
             .unwrap_or_default();
-        self.render_resource_list("image", &IMAGE_TABLE_COLUMNS, rows, "暂无镜像", theme, cx)
+        self.render_resource_list(
+            "image",
+            &IMAGE_TABLE_COLUMNS,
+            rows,
+            "暂无镜像",
+            (theme, compact),
+            cx,
+        )
     }
 
     pub(super) fn render_networks(
         &self,
         theme: &gpui_kit::component::theme::Theme,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let rows = self
@@ -245,7 +255,7 @@ impl ContainerView {
             &NETWORK_TABLE_COLUMNS,
             rows,
             "暂无网络",
-            theme,
+            (theme, compact),
             cx,
         )
     }
@@ -253,6 +263,7 @@ impl ContainerView {
     pub(super) fn render_volumes(
         &self,
         theme: &gpui_kit::component::theme::Theme,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> AnyElement {
         let rows = self
@@ -297,7 +308,7 @@ impl ContainerView {
             &VOLUME_TABLE_COLUMNS,
             rows,
             "暂无数据卷",
-            theme,
+            (theme, compact),
             cx,
         )
     }

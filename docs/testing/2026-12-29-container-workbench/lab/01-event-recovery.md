@@ -41,20 +41,21 @@ IDENTITY=$(docker --context desktop-linux inspect --format '{{.Name}} {{index .C
 python3 -B "$PROXY_LAB/event_proxy.py" "$RUN_DIR" "$STREAM_ID"
 ```
 
-四项测试分四轮运行。每轮按[准备专用服务](../../2026-12-29-container-c0/lab/stream-test.md#准备专用服务)新建容器，核对身份并启动新的私有代理。第一轮验证容器列表，第二轮验证已选容器详情。第三轮验证单次指标，第四轮验证手动相邻样本和断连后的过期提示。后两轮不暂停容器。每轮结束后先核对统计并清理，再准备下一轮。不要复用容器或并行运行。
+五项测试分五轮运行。每轮按[准备专用服务](../../2026-12-29-container-c0/lab/stream-test.md#准备专用服务)新建容器，核对身份并启动新的私有代理。第一轮验证容器列表，第二轮验证已选容器详情。第三轮验证单次指标，第四轮验证手动相邻样本和断连后的过期提示。第五轮验证持续采样。只有前两轮暂停和恢复专属容器，后三轮只读。每轮结束后先核对统计并清理，再准备下一轮。不要复用容器或并行运行。
 
-在第二终端输入本轮目录和完整 ID。按本轮编号选择精确测试名。第一、二轮测试自行核对身份，并只暂停和恢复该合成容器。第三、四轮只读，不暂停容器。测试通过模式文件模拟断线、事件拒绝和丢失。
+在第二终端输入本轮目录和完整 ID。按本轮编号选择精确测试名。测试自行核对身份。前两轮只暂停和恢复该合成容器。断线、事件拒绝和丢失由代理模式文件模拟。
 
 ```zsh
 read "REPO_DIR?请输入仓库绝对路径 "
 read "RUN_DIR?请输入本轮私有目录绝对路径 "
 read "STREAM_ID?请输入本轮完整容器 ID "
-read "ROUND?请输入本轮编号 1、2、3 或 4 "
+read "ROUND?请输入本轮编号 1、2、3、4 或 5 "
 case "$ROUND" in
   1) TEST_NAME=view::event_recovery_live_tests::real_stream_disconnect_and_reconcile ;;
   2) TEST_NAME=view::event_recovery_live_tests::real_selected_detail_reconciles_after_disconnect ;;
   3) TEST_NAME=view::stats_live_tests::real_one_shot_preserves_missing_counters ;;
   4) TEST_NAME=view::stats_live_tests::real_adjacent_samples_reset_after_disconnect ;;
+  5) TEST_NAME=view::stats_live_tests::real_visible_sampling_stops_on_hide_and_close ;;
   *) exit 1 ;;
 esac
 TMP_ROOT=$(cd /tmp && pwd -P)
@@ -70,7 +71,9 @@ TEST_EXIT=$?
 print -r -- "测试退出码=$TEST_EXIT"
 ```
 
-每轮必须实际运行 1 个测试且 1 个通过。零用例即使退出码为 0 也不算通过。四轮均执行下方统计核对和清理，再用新资源运行下一轮。第四轮在离屏视图中读取两对样本。每对内部间隔至少 1.1 秒，两对之间模拟断连与重连。每次读取只允许一个采样请求。
+每轮必须实际运行 1 个测试且 1 个通过。零用例即使退出码为 0 也不算通过。五轮均执行下方统计核对和清理，再用新资源运行下一轮。第四轮在离屏视图中读取两对样本。每对内部间隔至少 1.1 秒，两对之间模拟断连与重连。每次读取只允许一个采样请求。
+
+第五轮启动后立即读取一次，约 5 秒后再次读取。停止、隐藏导航、切回和关闭后分别观察 6 秒，期间不得追加采样。测试还会再次启动采样并直接关闭。全程应有 4 次指标请求。核对普通与事件读取退出、代理活动流归零及专属资源清理。
 
 测试退出后核对统计。活动事件流必须归零，模式必须恢复为 `online`。等待超时时保留结果并检查进程，不继续清理未知资源。
 
@@ -141,4 +144,4 @@ rm -f -- "$RUN_DIR/mode" "$RUN_DIR/stats.json"
 rmdir -- "$RUN_DIR"
 ```
 
-本实验验证专属容器的真实事件、列表、已选容器详情和手动指标。代理模拟传输中断、事件拒绝和事件丢失。离屏结果不证明原生窗口、物理输入、持续采样或其他资源详情。保留测试退出码和匿名计数，失败时先分析原因再用新容器复验。
+本实验验证专属容器的真实事件、列表、已选容器详情和指标。代理模拟传输中断、事件拒绝和事件丢失。离屏结果不证明原生窗口、物理输入或其他资源详情。保留测试退出码和匿名计数，失败时先分析原因再用新容器复验。

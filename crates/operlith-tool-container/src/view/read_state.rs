@@ -45,6 +45,7 @@ impl ContainerView {
         }
         if self.selected_detail.is_some() {
             self.detail_refresh_error = Some(error.user_message());
+            self.stop_stats_for_stale_input("详情可能过期，指标读取已停止");
         }
     }
 
@@ -83,6 +84,10 @@ impl ContainerView {
                 self.snapshot_stale = self.snapshot_at.is_some();
             }
             ReadFailure::Unverified => {
+                if scope != ReadScope::Stats {
+                    self.stop_stats_for_stale_input("连接状态待核对");
+                }
+                self.stop_stats_request();
                 self.connection_issue = Some(ConnectionIssue::Unverified);
                 self.snapshot_stale |=
                     self.snapshot_at.is_some() && matches!(scope, ReadScope::Snapshot);
@@ -115,8 +120,10 @@ impl ContainerView {
                 self.clear_denied_read(scope);
             }
             ReadFailure::Other => {
-                self.snapshot_stale |=
-                    self.snapshot_at.is_some() && matches!(scope, ReadScope::Snapshot);
+                if self.snapshot_at.is_some() && matches!(scope, ReadScope::Snapshot) {
+                    self.snapshot_stale = true;
+                    self.stop_stats_for_stale_input("资源列表可能过期，指标读取已停止");
+                }
             }
         }
         self.error = Some(error.user_message());

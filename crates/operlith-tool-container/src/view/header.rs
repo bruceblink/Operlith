@@ -29,7 +29,7 @@ impl Render for ContainerView {
                     .map(|item| resource_button(item, section, cx))
                     .collect::<Vec<_>>(),
             );
-        let content = self.render_content(&theme, cx);
+        let content = self.render_content(&theme, compact, cx);
         let body = if compact {
             v_flex()
                 .flex_1()

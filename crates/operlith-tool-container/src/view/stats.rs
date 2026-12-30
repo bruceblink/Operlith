@@ -1,10 +1,25 @@
-//! 手动单次采样。CPU 基准只属于当前会话和选中的容器。
+//! 指标样本及 CPU 基准只属于当前会话和选中的容器。
 
 use super::*;
 use operlith_domain::error::DomainError;
 
+#[derive(Clone, Copy)]
+pub(super) enum StatsSource {
+    Manual,
+    Periodic,
+}
+
 impl ContainerView {
     pub(super) fn load_container_stats(&mut self, container_id: String, cx: &mut Context<Self>) {
+        self.read_container_stats(container_id, StatsSource::Manual, cx);
+    }
+
+    pub(super) fn read_container_stats(
+        &mut self,
+        container_id: String,
+        source: StatsSource,
+        cx: &mut Context<Self>,
+    ) {
         if !self.can_use_selected_detail()
             || !matches!(
                 &self.selected_detail,
@@ -41,14 +56,21 @@ impl ContainerView {
                 if !view.is_current_request(&request) {
                     return;
                 }
-                view.apply_container_stats_sample(result);
+                view.apply_container_stats_sample(result, source);
+                if !view.stats_sampling_active() {
+                    view.stats_visibility = None;
+                }
                 cx.notify();
             });
         })
         .detach();
     }
 
-    fn apply_container_stats_sample(&mut self, result: Result<DockerContainerStatsSample>) {
+    fn apply_container_stats_sample(
+        &mut self,
+        result: Result<DockerContainerStatsSample>,
+        source: StatsSource,
+    ) {
         self.stats_loading = false;
         self.stats_cancellation = None;
         match result {
@@ -68,6 +90,7 @@ impl ContainerView {
                 self.stats_cpu_baseline = if out_of_order { None } else { sample.cpu };
                 self.stats_stale = false;
                 self.stats_error = None;
+                self.stats_source = Some(source);
                 self.engine_read_succeeded();
                 self.container_stats = Some(sample.stats.clone());
                 self.container_stats_history.push_back(sample.stats);
@@ -85,9 +108,15 @@ impl ContainerView {
 
     /// 失去连接或本次读取失败后，旧样本仍可查看，但不能参与下次计算。
     pub(super) fn mark_stats_stale(&mut self, error: Option<String>) {
-        self.stats_cpu_baseline = None;
+        self.stop_stats_request();
         self.stats_stale = self.container_stats.is_some();
         self.stats_error = error;
+    }
+
+    pub(super) fn stop_stats_for_stale_input(&mut self, reason: &str) {
+        if self.stats_sampling_active() || self.stats_loading {
+            self.mark_stats_stale(Some(reason.into()));
+        }
     }
 
     pub(super) fn render_stats_notice(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
@@ -138,7 +167,13 @@ impl ContainerView {
     }
 
     pub(super) fn stats_explanation(&self, stats: &DockerContainerStats) -> String {
-        let mut notes = vec!["来源为 Docker Engine 手动单次采样。网络收发为累计字节。"];
+        let source = match self.stats_source {
+            Some(StatsSource::Periodic) => {
+                "来源为 Docker Engine 持续采样，每 5 秒采样，前一次未完成时跳过本轮。网络收发为累计字节。"
+            }
+            _ => "来源为 Docker Engine 手动单次采样。网络收发为累计字节。",
+        };
+        let mut notes = vec![source];
         if stats.cpu_percent.is_none() {
             notes.push(if self.stats_cpu_baseline.is_some() {
                 "CPU 需要同一容器的有效相邻样本。"
@@ -163,6 +198,7 @@ impl ContainerView {
     pub(super) fn apply_container_stats_result(&mut self, result: Result<DockerContainerStats>) {
         self.apply_container_stats_sample(
             result.map(|stats| DockerContainerStatsSample { stats, cpu: None }),
+            StatsSource::Manual,
         );
     }
 }

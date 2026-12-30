@@ -380,6 +380,9 @@ pub struct ContainerView {
     container_stats: Option<DockerContainerStats>,
     container_stats_history: VecDeque<DockerContainerStats>,
     stats_cpu_baseline: Option<DockerCpuCounters>,
+    stats_source: Option<stats::StatsSource>,
+    stats_sampling: Option<stats_sampling::StatsSampling>,
+    stats_visibility: Option<stats_sampling::StatsVisibility>,
     stats_stale: bool,
     stats_error: Option<String>,
     stats_loading: bool,
@@ -498,6 +501,8 @@ mod setup;
 mod state;
 #[path = "view/stats.rs"]
 mod stats;
+#[path = "view/stats_sampling.rs"]
+mod stats_sampling;
 #[path = "view/table_helpers.rs"]
 mod table_helpers;
 #[path = "view/table_view.rs"]

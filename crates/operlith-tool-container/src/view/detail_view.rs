@@ -4,6 +4,7 @@ impl ContainerView {
     pub(super) fn render_detail(
         &self,
         theme: &gpui_kit::component::theme::Theme,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let detail = match &self.selected_detail {
@@ -54,7 +55,11 @@ impl ContainerView {
                     .map_or_else(|| "未知".into(), |count| count.to_string())
             ),
         };
-        let detail_actions = self.render_detail_actions(cx);
+        let detail_actions = if compact {
+            None
+        } else {
+            self.render_detail_actions(false, cx)
+        };
         let content = self.render_detail_information(detail, theme, cx);
         let mut panel = operlith_ui::pulse_ui::pulse_panel(cx)
             .id("container-detail-panel")
@@ -63,7 +68,8 @@ impl ContainerView {
             .min_w_0()
             .min_h_0()
             .gap(px(8.0))
-            .child(self.render_detail_heading(cx));
+            .when(compact, |panel| panel.p(px(6.0)).gap(px(4.0)))
+            .child(self.render_detail_heading(compact, cx));
         if let Some(detail_actions) = detail_actions {
             panel = panel.child(detail_actions);
         }
@@ -83,7 +89,12 @@ impl ContainerView {
         Some(panel.into_any_element())
     }
 
-    fn render_detail_heading(&self, cx: &mut Context<Self>) -> AnyElement {
+    fn render_detail_heading(&self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
+        let actions = if compact {
+            self.render_detail_actions(true, cx)
+        } else {
+            None
+        };
         h_flex()
             .w_full()
             .flex_none()
@@ -136,6 +147,7 @@ impl ContainerView {
                     )
                 })
             })
+            .when_some(actions, |row, actions| row.child(actions))
             .child(
                 operlith_ui::clickable_button("container-detail-close")
                     .debug_selector(|| "container-detail-close".into())
@@ -150,14 +162,19 @@ impl ContainerView {
             )
             .into_any_element()
     }
-    fn render_detail_actions(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
+    fn render_detail_actions(&self, compact: bool, cx: &mut Context<Self>) -> Option<AnyElement> {
         match &self.selected_detail {
             Some(SelectedDetail::Container(value)) => {
                 let container_id_for_logs = value.summary.id.clone();
                 let container_id_for_refresh = value.summary.id.clone();
                 let container_id_for_stats = value.summary.id.clone();
-                Some(
+                let toolbar = if compact {
+                    h_flex().flex_none().items_center().gap(px(2.0))
+                } else {
                     operlith_ui::responsive_toolbar()
+                };
+                Some(
+                    toolbar
                         .id("container-detail-actions")
                         .debug_selector(|| "container-detail-actions".into())
                         .child(
@@ -165,7 +182,8 @@ impl ContainerView {
                                 .ghost()
                                 .small()
                                 .icon(operlith_ui::icons::refresh_cw())
-                                .label("刷新状态")
+                                .when(!compact, |button| button.label("刷新状态"))
+                                .accessibility_label("刷新状态")
                                 .debug_selector(|| "container-detail-refresh".into())
                                 .tooltip("重新读取容器状态和健康检查")
                                 .disabled(
@@ -177,56 +195,15 @@ impl ContainerView {
                                     this.load_detail(container_id_for_refresh.clone(), cx);
                                 })),
                         )
-                        .child(
-                            div()
-                                .flex_none()
-                                .when(self.stats_stale, |element| {
-                                    element.debug_selector(|| "container-detail-stats-stale".into())
-                                })
-                                .child(
-                                    operlith_ui::clickable_button("container-detail-stats")
-                                        .ghost()
-                                        .small()
-                                        .icon(if self.stats_stale {
-                                            IconName::Info
-                                        } else if self.stats_error.is_some() {
-                                            IconName::CircleX
-                                        } else {
-                                            IconName::MemoryStick
-                                        })
-                                        .label(if self.stats_loading {
-                                            "读取指标中..."
-                                        } else if self.stats_stale {
-                                            "指标过期 · 重试"
-                                        } else if self.stats_error.is_some() {
-                                            "指标失败 · 重试"
-                                        } else {
-                                            "刷新指标"
-                                        })
-                                        .debug_selector(|| "container-detail-stats".into())
-                                        .tooltip("读取一次容器 CPU、内存和网络指标")
-                                        .disabled(
-                                            self.service.is_none()
-                                                || self.detail_loading
-                                                || self.stats_loading
-                                                || !self.can_use_selected_detail(),
-                                        )
-                                        .on_click(cx.listener(
-                                            move |this, _: &ClickEvent, _, cx| {
-                                                this.load_container_stats(
-                                                    container_id_for_stats.clone(),
-                                                    cx,
-                                                );
-                                            },
-                                        )),
-                                ),
-                        )
+                        .child(self.render_stats_control(container_id_for_stats, compact, cx))
+                        .child(self.render_stats_sampling_control(compact, cx))
                         .child(
                             operlith_ui::clickable_button("container-open-logs")
                                 .ghost()
                                 .small()
                                 .icon(operlith_ui::icons::scroll_text())
-                                .label("查看日志")
+                                .when(!compact, |button| button.label("查看日志"))
+                                .accessibility_label("查看日志")
                                 .debug_selector(|| "container-open-logs".into())
                                 .disabled(
                                     self.service.is_none()
@@ -246,6 +223,109 @@ impl ContainerView {
             }
             _ => None,
         }
+    }
+
+    fn render_stats_control(
+        &self,
+        container_id: String,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
+        div()
+            .flex_none()
+            .when(self.stats_stale, |element| {
+                element.debug_selector(|| "container-detail-stats-stale".into())
+            })
+            .child(
+                operlith_ui::clickable_button("container-detail-stats")
+                    .ghost()
+                    .small()
+                    .icon(if self.stats_stale {
+                        IconName::Info
+                    } else if self.stats_error.is_some() {
+                        IconName::CircleX
+                    } else {
+                        IconName::MemoryStick
+                    })
+                    .when(
+                        !compact || self.stats_stale || self.stats_error.is_some(),
+                        |button| {
+                            button.label(if compact && self.stats_stale {
+                                "过期"
+                            } else if compact && self.stats_error.is_some() {
+                                "失败"
+                            } else if self.stats_loading {
+                                "读取指标中..."
+                            } else if self.stats_stale {
+                                "指标过期 · 重试"
+                            } else if self.stats_error.is_some() {
+                                "指标失败 · 重试"
+                            } else {
+                                "刷新指标"
+                            })
+                        },
+                    )
+                    .accessibility_label(if self.stats_stale {
+                        "指标过期，重试"
+                    } else if self.stats_error.is_some() {
+                        "指标失败，重试"
+                    } else {
+                        "刷新指标"
+                    })
+                    .debug_selector(|| "container-detail-stats".into())
+                    .tooltip("读取一次容器 CPU、内存和网络指标")
+                    .disabled(
+                        self.service.is_none()
+                            || self.detail_loading
+                            || self.stats_loading
+                            || self.stats_sampling_active()
+                            || !self.can_use_selected_detail(),
+                    )
+                    .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
+                        this.load_container_stats_visible(container_id.clone(), window, cx);
+                    })),
+            )
+            .into_any_element()
+    }
+
+    fn render_stats_sampling_control(&self, compact: bool, cx: &mut Context<Self>) -> AnyElement {
+        operlith_ui::clickable_button("container-detail-stats-sampling")
+            .ghost()
+            .small()
+            .icon(if self.stats_sampling_active() {
+                IconName::CircleX
+            } else {
+                IconName::Play
+            })
+            .label(if compact {
+                "5 秒"
+            } else if self.stats_sampling_active() {
+                "停止采样 · 5 秒"
+            } else {
+                "持续采样 · 5 秒"
+            })
+            .accessibility_label(if self.stats_sampling_active() {
+                "停止持续采样"
+            } else {
+                "持续采样，间隔 5 秒"
+            })
+            .debug_selector(|| "container-detail-stats-sampling".into())
+            .tooltip(if self.stats_sampling_active() {
+                "停止持续采样"
+            } else {
+                "每 5 秒读取一次指标。切换或隐藏工作台时停止。"
+            })
+            .disabled(
+                !self.stats_sampling_active()
+                    && (self.service.is_none()
+                        || self.detail_loading
+                        || self.stats_loading
+                        || !self.can_use_selected_detail()),
+            )
+            .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
+                this.toggle_stats_sampling(window, cx);
+            }))
+            .into_any_element()
     }
 
     fn render_detail_information(

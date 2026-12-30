@@ -5,10 +5,11 @@ use std::time::Duration;
 use chrono::{DateTime, FixedOffset};
 
 use gpui_kit::TestAppContext;
+use operlith_ui::NavTarget;
 
 use super::{
     ContainerView,
-    event_recovery_support::{Fixture, Proxy, RecoveryView, state_is},
+    event_recovery_support::{Fixture, Proxy, RecoveryView, observe_after_close, state_is},
 };
 
 fn verify_sample(view: &ContainerView, id: &str) {
@@ -269,4 +270,92 @@ fn real_adjacent_samples_reset_after_disconnect(cx: &mut TestAppContext) {
         "关闭后不应追加指标请求"
     );
     println!("相邻采样与断连重置通过，指标请求=4");
+}
+
+fn wait_for_sampling(
+    cx: &TestAppContext,
+    view: &mut RecoveryView,
+    proxy: &Proxy,
+    expected: u64,
+    timeout: Duration,
+) {
+    view.wait(cx, proxy, "等待持续指标", timeout, |view, stats| {
+        !view.stats_loading && view.container_stats.is_some() && stats.stats_requests >= expected
+    });
+    assert_eq!(
+        proxy.stats().stats_requests,
+        expected,
+        "持续采样请求次数不符"
+    );
+}
+
+#[ignore = "需要显式指定私有代理与已核对的 C0 合成容器"]
+#[gpui_kit::test]
+fn real_visible_sampling_stops_on_hide_and_close(cx: &mut TestAppContext) {
+    let proxy = Proxy::from_env();
+    let fixture = Fixture::from_env();
+    let mut view = RecoveryView::open_shell(cx, &proxy, &fixture.id);
+    select_fixture(cx, &mut view, &proxy, &fixture.id);
+    const BUTTON: &str = "container-detail-stats-sampling";
+    assert!(
+        view.visual.debug_bounds(BUTTON).is_some(),
+        "持续采样按钮不可见"
+    );
+    let initial = proxy.stats().stats_requests;
+    let start = std::time::Instant::now();
+    view.click(BUTTON);
+    wait_for_sampling(cx, &mut view, &proxy, initial + 1, Duration::from_secs(4));
+    assert!(start.elapsed() < Duration::from_secs(4), "启动后未立即采样");
+    wait_for_sampling(cx, &mut view, &proxy, initial + 2, Duration::from_secs(9));
+    assert!(start.elapsed() >= Duration::from_secs(4), "第二次采样过早");
+    view.click(BUTTON);
+    view.observe_for(cx, Duration::from_secs(6));
+    assert_eq!(
+        proxy.stats().stats_requests,
+        initial + 2,
+        "停止后不应继续采样"
+    );
+
+    view.click(BUTTON);
+    wait_for_sampling(cx, &mut view, &proxy, initial + 3, Duration::from_secs(4));
+    view.navigate(NavTarget::Home);
+    view.observe_for(cx, Duration::from_secs(6));
+    assert_eq!(
+        proxy.stats().stats_requests,
+        initial + 3,
+        "隐藏后不应继续采样"
+    );
+    view.navigate(NavTarget::Tool(crate::ContainerTool::ID.into()));
+    view.wait(
+        cx,
+        &proxy,
+        "切回已选详情",
+        Duration::from_secs(15),
+        |view, _| {
+            !view.detail_loading
+                && matches!(&view.selected_detail,
+            Some(super::SelectedDetail::Container(detail)) if detail.summary.id == fixture.id)
+        },
+    );
+    assert!(
+        view.visual.debug_bounds(BUTTON).is_some(),
+        "切回后采样按钮不可见"
+    );
+    view.observe_for(cx, Duration::from_secs(6));
+    assert_eq!(
+        proxy.stats().stats_requests,
+        initial + 3,
+        "切回不应自动重启"
+    );
+
+    view.click(BUTTON);
+    wait_for_sampling(cx, &mut view, &proxy, initial + 4, Duration::from_secs(4));
+    view.close(cx, &proxy);
+    observe_after_close(cx, Duration::from_secs(6));
+    assert_eq!(
+        proxy.stats().stats_requests,
+        initial + 4,
+        "关闭后不应继续采样"
+    );
+    println!("持续采样、停止、隐藏和关闭通过，指标请求=4");
 }

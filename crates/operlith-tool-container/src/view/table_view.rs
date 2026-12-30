@@ -7,15 +7,59 @@ impl ContainerView {
         columns: &'static [ResourceTableColumn],
         rows: Vec<ResourceTableRow>,
         empty: &'static str,
-        theme: &gpui_kit::component::theme::Theme,
+        presentation: (&gpui_kit::component::theme::Theme, bool),
         cx: &mut Context<Self>,
     ) -> AnyElement {
+        let (theme, compact) = presentation;
         let sort = self.resource_sorts.get(kind).copied();
         let rows = if self.service.is_none() {
             sort_resource_rows(rows, columns, sort)
         } else {
             rows
         };
+        let resource_count = rows.len();
+        let pagination = self.render_resource_pagination(cx);
+        let body = self.render_resource_table_body(kind, columns, rows, empty, theme, cx);
+        let detail = self.render_detail(theme, compact, cx);
+        let short_list_with_detail = detail.is_some() && (1..=4).contains(&resource_count);
+        // The table and details share the available height. Each owns its scroll
+        // viewport, keeping selection and actions visible without page scrolling.
+        v_flex()
+            .id("container-resource-panel")
+            .debug_selector(|| "container-resource-panel".into())
+            .w_full()
+            .min_w_0()
+            .flex_1()
+            .min_h_0()
+            .gap(if compact { px(6.0) } else { px(12.0) })
+            .child(
+                operlith_ui::pulse_ui::pulse_panel(cx)
+                    .flex_1()
+                    .flex_grow(1.4)
+                    .min_w_0()
+                    .min_h_0()
+                    .when(compact, |panel| panel.p(px(6.0)))
+                    .when(short_list_with_detail, |panel| {
+                        // Space for the header, rendered rows, scrollbar and panel padding.
+                        panel.max_h(rems(1.75 * (resource_count + 1) as f32 + 2.75))
+                    })
+                    .overflow_hidden()
+                    .child(body),
+            )
+            .when_some(pagination, |panel, pagination| panel.child(pagination))
+            .when_some(detail, |panel, detail| panel.child(detail))
+            .into_any_element()
+    }
+
+    fn render_resource_table_body(
+        &self,
+        kind: &'static str,
+        columns: &'static [ResourceTableColumn],
+        rows: Vec<ResourceTableRow>,
+        empty: &'static str,
+        theme: &gpui_kit::component::theme::Theme,
+        cx: &mut Context<Self>,
+    ) -> AnyElement {
         let resource_count = rows.len();
         let kind_label = match kind {
             "container" => "容器",
@@ -24,7 +68,7 @@ impl ContainerView {
             "volume" => "数据卷",
             _ => "资源",
         };
-        let body = if rows.is_empty() {
+        if rows.is_empty() {
             div()
                 .flex_1()
                 .min_h_0()
@@ -90,36 +134,7 @@ impl ContainerView {
                     Scrollbar::horizontal(&self.resource_table_scroll).mode(ScrollbarMode::Always),
                 )
                 .into_any_element()
-        };
-        let detail = self.render_detail(theme, cx);
-        let pagination = self.render_resource_pagination(cx);
-        let short_list_with_detail = detail.is_some() && (1..=4).contains(&resource_count);
-        // The table and details share the available height. Each owns its scroll
-        // viewport, keeping selection and actions visible without page scrolling.
-        v_flex()
-            .id("container-resource-panel")
-            .debug_selector(|| "container-resource-panel".into())
-            .w_full()
-            .min_w_0()
-            .flex_1()
-            .min_h_0()
-            .gap(px(12.0))
-            .child(
-                operlith_ui::pulse_ui::pulse_panel(cx)
-                    .flex_1()
-                    .flex_grow(1.4)
-                    .min_w_0()
-                    .min_h_0()
-                    .when(short_list_with_detail, |panel| {
-                        // Space for the header, rendered rows, scrollbar and panel padding.
-                        panel.max_h(rems(1.75 * (resource_count + 1) as f32 + 2.75))
-                    })
-                    .overflow_hidden()
-                    .child(body),
-            )
-            .when_some(pagination, |panel, pagination| panel.child(pagination))
-            .when_some(detail, |panel, detail| panel.child(detail))
-            .into_any_element()
+        }
     }
 
     fn render_resource_table_header(
