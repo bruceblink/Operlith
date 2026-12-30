@@ -7,6 +7,10 @@ on:
         description: "Build verified release packages (main only)"
         type: boolean
         default: false
+      local_macos:
+        description: "Build macOS packages locally when packaging Windows and Linux"
+        type: boolean
+        default: false
   pull_request:
     branches:
       - main
@@ -100,6 +104,8 @@ jobs:
     name: Source quality gates
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      platform-matrix: ${{ steps.platform-matrix.outputs.value }}
     steps:
       - name: Reject packaging outside main
         if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref != 'refs/heads/main'
@@ -111,6 +117,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+
+      - name: Select platform matrix
+        id: platform-matrix
+        shell: bash
+        env:
+          LOCAL_MACOS: ${{ github.event_name == 'workflow_dispatch' && inputs.build_packages && inputs.local_macos && github.ref == 'refs/heads/main' }}
+        run: |
+          set -euo pipefail
+          matrix='{"include":[{"name":"Linux x86_64 quality gates","runner":"ubuntu-24.04","cache-key":"linux-quality"},{"name":"macOS quality gates","runner":"macos-15","cache-key":"macos-quality"},{"name":"Windows x64 quality gates","runner":"windows-2025","cache-key":"windows-quality"}]}'
+          if [[ "$LOCAL_MACOS" == true ]]; then
+            matrix=$(jq -c 'del(.include[] | select(.["cache-key"] == "macos-quality"))' <<<"$matrix")
+          fi
+          printf 'value=%s\n' "$matrix" >>"$GITHUB_OUTPUT"
 
       - name: Install formatting toolchain
         shell: bash
@@ -137,16 +156,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: Linux x86_64 quality gates
-            runner: ubuntu-24.04
-            cache-key: linux-quality
-          - name: macOS quality gates
-            runner: macos-15
-            cache-key: macos-quality
-          - name: Windows x64 quality gates
-            runner: windows-2025
-            cache-key: windows-quality
+        include: ${{ fromJSON(needs.source-quality.outputs.platform-matrix).include }}
     steps:
       - name: Checkout source
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
