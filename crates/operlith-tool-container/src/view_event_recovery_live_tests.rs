@@ -2,7 +2,7 @@
 
 use std::time::{Duration, Instant};
 
-use gpui_kit::{TestAppContext, test::TestWindowExt as _};
+use gpui_kit::TestAppContext;
 
 use super::{
     ConnectionIssue, ContainerView, SelectedDetail,
@@ -162,27 +162,6 @@ fn selected_is(view: &ContainerView, id: &str, state: &str) -> bool {
         )
 }
 
-fn click(view: &mut RecoveryView, selector: &'static str) {
-    view.visual.run_until_parked();
-    let bounds = view.visual.debug_bounds(selector).expect("目标控件不可见");
-    view.visual
-        .simulate_click(bounds.center(), gpui_kit::Modifiers::default());
-    view.visual.run_until_parked();
-}
-
-fn select_container(view: &mut RecoveryView, id: &str) {
-    view.visual.run_until_parked();
-    let bounds = view.visual.update(|window, _| {
-        window
-            .try_find(format!("container-resource-container-{id}-cell-name"))
-            .map(|item| item.bounds())
-            .expect("目标容器行不可见")
-    });
-    view.visual
-        .simulate_click(bounds.center(), gpui_kit::Modifiers::default());
-    view.visual.run_until_parked();
-}
-
 #[ignore = "需要显式指定私有代理与已核对的 C0 合成容器"]
 #[gpui_kit::test]
 fn real_selected_detail_reconciles_after_disconnect(cx: &mut TestAppContext) {
@@ -193,7 +172,7 @@ fn real_selected_detail_reconciles_after_disconnect(cx: &mut TestAppContext) {
     view.wait(cx, &proxy, "初始容器列表", QUICK, |view, stats| {
         state_is(view, "running") && stats.active > 0
     });
-    select_container(&mut view, &id);
+    view.select_container(&id);
     let initial = view.wait(cx, &proxy, "选中容器详情", QUICK, |view, _| {
         selected_is(view, &id, "running")
     });
@@ -251,7 +230,7 @@ fn real_selected_detail_reconciles_after_disconnect(cx: &mut TestAppContext) {
                 && stats.details > offline.details
         },
     );
-    click(&mut view, "container-detail-close");
+    view.click("container-detail-close");
     view.visual.update(|_, app| {
         let view = view.view.read(app);
         assert!(view.selected_detail.is_none() && !view.detail_loading);

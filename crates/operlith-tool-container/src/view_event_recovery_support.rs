@@ -15,6 +15,7 @@ use std::{
 
 use gpui_kit::{
     AppContext as _, Entity, TestAppContext, VisualTestContext, component::Root, px, size,
+    test::TestWindowExt as _,
 };
 use operlith_app::ContainerService;
 use operlith_domain::entities::ContainerEndpointProfile;
@@ -40,6 +41,7 @@ pub(super) struct Stats {
     pub(super) dropped: u64,
     pub(super) lists: u64,
     pub(super) details: u64,
+    pub(super) stats_requests: u64,
     pub(super) denied: u64,
     pub(super) offline_requests: u64,
     pub(super) offline_streams: u64,
@@ -158,6 +160,7 @@ impl Proxy {
             dropped: number("dropped"),
             lists: number("list_requests"),
             details: number("detail_requests"),
+            stats_requests: number("stats_requests"),
             denied: number("denied"),
             offline_requests: number("offline_requests"),
             offline_streams: number("offline_streams"),
@@ -336,7 +339,7 @@ impl RecoveryView {
                 .update(|_, app| ready(self.view.read(app), &stats))
             {
                 println!(
-                    "{stage} 耗时={}ms 订阅={} 活动={} 转发={} 丢弃={} 列表={} 详情={} 拒绝={}",
+                    "{stage} 耗时={}ms 订阅={} 活动={} 转发={} 丢弃={} 列表={} 详情={} 指标={} 拒绝={}",
                     start.elapsed().as_millis(),
                     stats.subscriptions,
                     stats.active,
@@ -344,34 +347,50 @@ impl RecoveryView {
                     stats.dropped,
                     stats.lists,
                     stats.details,
+                    stats.stats_requests,
                     stats.denied,
                 );
                 return stats;
             }
             assert!(
                 start.elapsed() < timeout,
-                "{stage} 超时，订阅={} 活动={} 转发={} 丢弃={} 列表={} 详情={} 拒绝={}",
+                "{stage} 超时，订阅={} 活动={} 转发={} 丢弃={} 列表={} 详情={} 指标={} 拒绝={}",
                 stats.subscriptions,
                 stats.active,
                 stats.forwarded,
                 stats.dropped,
                 stats.lists,
                 stats.details,
+                stats.stats_requests,
                 stats.denied,
             );
             std::thread::sleep(Duration::from_millis(20));
         }
     }
 
-    pub(super) fn manual_refresh(&mut self) {
+    pub(super) fn click(&mut self, selector: &'static str) {
         self.visual.run_until_parked();
-        let bounds = self
-            .visual
-            .debug_bounds("container-refresh")
-            .expect("刷新按钮");
+        let bounds = self.visual.debug_bounds(selector).expect("目标控件不可见");
         self.visual
             .simulate_click(bounds.center(), gpui_kit::Modifiers::default());
         self.visual.run_until_parked();
+    }
+
+    pub(super) fn select_container(&mut self, id: &str) {
+        self.visual.run_until_parked();
+        let bounds = self.visual.update(|window, _| {
+            window
+                .try_find(format!("container-resource-container-{id}-cell-name"))
+                .map(|item| item.bounds())
+                .expect("目标容器行不可见")
+        });
+        self.visual
+            .simulate_click(bounds.center(), gpui_kit::Modifiers::default());
+        self.visual.run_until_parked();
+    }
+
+    pub(super) fn manual_refresh(&mut self) {
+        self.click("container-refresh");
     }
 
     pub(super) fn observe_for(&mut self, cx: &TestAppContext, duration: Duration) {

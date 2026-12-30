@@ -8,7 +8,7 @@ import stat
 import tempfile
 import threading
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
 import event_proxy as proxy
@@ -18,6 +18,51 @@ CONTAINER_ID = "a" * 64
 
 
 class ProxyTests(unittest.TestCase):
+    def test_stats_query_only_allows_single_nonstreaming_sample(self):
+        for query in ("stream=false&one-shot=true", "one-shot=1&stream=0", "stream=False&one-shot=True"):
+            with self.subTest(query=query):
+                self.assertTrue(proxy.stats_query_allowed(query))
+        for query in ("", "stream=false", "one-shot=true", "stream=true&one-shot=true",
+                      "stream=false&one-shot=false", "stream=false&one-shot=true&extra=1",
+                      "stream=false&stream=false", "stream=false&one-shot=true&one-shot=true",
+                      "stream=&one-shot=true", "stream=false&one-shot", "stream=false&one-shot=yes"):
+            with self.subTest(query=query):
+                self.assertFalse(proxy.stats_query_allowed(query))
+
+    def test_stats_read_uses_fixed_id_and_rejects_other_response_ids(self):
+        handler = proxy.Handler.__new__(proxy.Handler)
+        handler.server = Mock(container_id=CONTAINER_ID, engine="unused")
+        handler.server.state.refresh.return_value = ("online", 0)
+        handler.respond = Mock()
+        path = f"/containers/{CONTAINER_ID}/stats"
+        with patch.object(proxy, "get_json", return_value={"id": CONTAINER_ID}) as upstream:
+            handler.read_resource(path)
+            upstream.assert_called_once_with("unused", proxy.stats_path(CONTAINER_ID), handler.server.state)
+            handler.respond.assert_called_once()
+        with patch.object(proxy, "get_json", return_value={"id": "b" * 64}):
+            with self.assertRaises(ValueError):
+                handler.read_resource(path)
+
+    def test_stats_route_rejects_other_ids_and_invalid_queries(self):
+        handler = proxy.Handler.__new__(proxy.Handler)
+        handler.server = Mock(container_id=CONTAINER_ID)
+        handler.server.state.refresh.return_value = ("online", 0)
+        handler.reject = Mock()
+        handler.read_resource = Mock()
+        for path in (f"/containers/{'b' * 64}/stats?stream=false&one-shot=true",
+                     f"/containers/{CONTAINER_ID}/stats?stream=true&one-shot=true",
+                     f"/containers/{CONTAINER_ID}/stats?stream=false"):
+            with self.subTest(path=path):
+                handler.path = path
+                handler.do_GET()
+                handler.reject.assert_called_once()
+                handler.read_resource.assert_not_called()
+                handler.reject.reset_mock()
+        handler.path = f"/containers/{CONTAINER_ID}/stats?stream=false&one-shot=true"
+        handler.do_GET()
+        handler.server.state.increment.assert_called_once_with(stats_requests=1)
+        handler.read_resource.assert_called_once_with(f"/containers/{CONTAINER_ID}/stats")
+
     def test_upstream_filters_are_fixed_to_the_requested_id(self):
         listing = urlsplit(proxy.list_path(CONTAINER_ID))
         events = urlsplit(proxy.events_path(CONTAINER_ID))

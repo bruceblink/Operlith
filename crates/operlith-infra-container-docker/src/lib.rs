@@ -500,12 +500,15 @@ mod read_session;
 mod resource_paging;
 #[path = "response_mapping.rs"]
 mod response_mapping;
+#[path = "stats_mapping.rs"]
+mod stats_mapping;
 
 use container_networks::*;
 use driver_helpers::*;
 use log_assembly::{HistoryLogs, LogAssembler, LogReadOptions};
 use read_session::{ReadKind, ReadSession};
 use response_mapping::*;
+use stats_mapping::*;
 
 #[cfg(test)]
 #[path = "network_mapping_tests.rs"]
@@ -513,6 +516,9 @@ mod network_mapping_tests;
 #[cfg(test)]
 #[path = "resource_paging_tests.rs"]
 mod resource_paging_tests;
+#[cfg(test)]
+#[path = "stats_mapping_tests.rs"]
+mod stats_mapping_tests;
 
 #[cfg(test)]
 #[path = "driver_engine_tests.rs"]

@@ -473,6 +473,9 @@ mod read_state;
 mod registry_requests;
 #[path = "view/requests.rs"]
 mod requests;
+#[cfg(all(test, target_os = "macos"))]
+#[path = "view_stats_live_tests.rs"]
+mod stats_live_tests;
 use registry_requests::RegistryReadScope;
 use requests::{RequestKind, RequestScopes, RequestToken};
 #[path = "view/paging.rs"]

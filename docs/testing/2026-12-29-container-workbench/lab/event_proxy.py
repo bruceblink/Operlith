@@ -16,7 +16,7 @@ import stat
 import tempfile
 import threading
 from http.server import BaseHTTPRequestHandler
-from urllib.parse import urlencode, urlsplit
+from urllib.parse import parse_qsl, urlencode, urlsplit
 
 PROJECT = "operlith-c0-stream-5372d56d"
 NAME = "/operlith-c0-stream-5372d56d-stream-1"
@@ -178,7 +178,7 @@ class State:
         self.values = {
             "mode": "online", "event_subscriptions": 0, "event_active": 0,
             "forwarded": 0, "dropped": 0, "list_requests": 0,
-            "detail_requests": 0, "denied": 0, "offline_requests": 0,
+            "detail_requests": 0, "stats_requests": 0, "denied": 0, "offline_requests": 0,
             "offline_streams": 0,
         }
         self.refresh()
@@ -253,6 +253,24 @@ def events_path(container_id):
         {"type": ["container"], "container": [container_id]}, separators=(",", ":")
     )
     return "/events?" + urlencode({"filters": filters})
+
+
+def stats_path(container_id):
+    return f"/containers/{container_id}/stats?stream=false&one-shot=true"
+
+
+def stats_query_allowed(query):
+    """只接受 Docker 的非流式单次采样参数。"""
+    try:
+        pairs = parse_qsl(query, keep_blank_values=True, strict_parsing=True, max_num_fields=2)
+    except ValueError:
+        return False
+    if len(pairs) != 2 or len(dict(pairs)) != 2:
+        return False
+    values = dict(pairs)
+    false_values = {"0", "f", "F", "false", "FALSE", "False"}
+    true_values = {"1", "t", "T", "true", "TRUE", "True"}
+    return values.get("stream") in false_values and values.get("one-shot") in true_values
 
 
 def downstream_closed(sock):
@@ -342,13 +360,19 @@ class Handler(BaseHTTPRequestHandler):
                 return
             path = re.sub(r"^/v[0-9]+\.[0-9]+(?=/)", "", url.path)
             detail = f"/containers/{self.server.container_id}/json"
-            if path not in ("/version", "/containers/json", detail, "/events"):
+            stats = f"/containers/{self.server.container_id}/stats"
+            if path not in ("/version", "/containers/json", detail, stats, "/events"):
+                self.reject()
+                return
+            if path == stats and not stats_query_allowed(url.query):
                 self.reject()
                 return
             if path == "/containers/json":
                 state.increment(list_requests=1)
             elif path == detail:
                 state.increment(detail_requests=1)
+            elif path == stats:
+                state.increment(stats_requests=1)
             mode, epoch = state.refresh()
             if mode == "offline":
                 state.increment(offline_requests=1)
@@ -373,6 +397,10 @@ class Handler(BaseHTTPRequestHandler):
             data = [item for item in data if matching_summary(item, server.container_id)]
         elif path == "/version":
             data = get_json(server.engine, "/version", server.state)
+        elif path == f"/containers/{server.container_id}/stats":
+            data = get_json(server.engine, stats_path(server.container_id), server.state)
+            if not isinstance(data, dict) or data.get("id") != server.container_id:
+                raise ValueError("指标容器身份不匹配")
         else:
             data = get_json(server.engine, path, server.state)
             if not matching_detail(data, server.container_id):
