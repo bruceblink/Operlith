@@ -372,7 +372,7 @@ jobs:
       - name: Validate Linux packaging logic
         if: github.event_name == 'workflow_dispatch' && runner.os == 'Linux'
         run: |
-          shellcheck -x scripts/package-linux.sh scripts/linux/*.sh
+          shellcheck -x scripts/package-linux.sh scripts/linux/*.sh scripts/macos/smoke-release.sh
           shellcheck scripts/generate-update-deltas.sh scripts/test-update-deltas.sh
           make linux-package-test
           bash scripts/test-update-deltas.sh
@@ -398,6 +398,18 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main' && runner.os == 'Linux'
         run: make linux-package
 
+      - name: Install and launch Linux release packages
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main' && runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd target/linux-dist
+          sha256sum --check SHA256SUMS.txt
+          debs=(Operlith-*-linux-amd64.deb)
+          appimages=(Operlith-*-linux-x86_64.AppImage)
+          [[ ${#debs[@]} == 1 && ${#appimages[@]} == 1 && -f "${debs[0]}" && -f "${appimages[0]}" ]]
+          bash "$GITHUB_WORKSPACE/scripts/linux/smoke-release.sh" "${debs[0]}" "${appimages[0]}"
+
       - name: Upload verified Linux packages
         if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main' && runner.os == 'Linux'
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
@@ -415,6 +427,17 @@ jobs:
       - name: Build verified macOS package
         if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main' && runner.os == 'macOS'
         run: make mac-package
+
+      - name: Install and launch macOS release application
+        if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main' && runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd target/macos-dist
+          shasum -a 256 -c SHA256SUMS.txt
+          dmgs=(Operlith-*-macos-arm64.dmg)
+          [[ ${#dmgs[@]} == 1 && -f "${dmgs[0]}" ]]
+          bash "$GITHUB_WORKSPACE/scripts/macos/smoke-release.sh" "${dmgs[0]}"
 
       - name: Upload verified macOS package
         if: github.event_name == 'workflow_dispatch' && inputs.build_packages && github.ref == 'refs/heads/main' && runner.os == 'macOS'

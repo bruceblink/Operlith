@@ -443,6 +443,7 @@ pub(super) fn open_main_window(deps: AppDeps, cx: &mut App) {
                     finish_main_window_open(cx);
                     cx.set_global(MainWindowGlobal(handle.into()));
                 });
+                info!(operation = "application_window_opened", "main window opened");
             }
             Err(err) => {
                 cx.update(finish_main_window_open);
