@@ -273,6 +273,47 @@ impl Fixture {
         assert_eq!(self.verified_paused(), Some(paused), "容器状态未更新");
         self.restore_pause = paused;
     }
+
+    /// 只读取经身份核验的专属 C0 容器启动时间。
+    pub(super) fn started_at(&self) -> String {
+        assert_eq!(self.verified_paused(), Some(false), "容器身份或状态已变化");
+        let format = "{{.Id}}|{{.Name}}|{{index .Config.Labels \"com.docker.compose.project\"}}|{{index .Config.Labels \"com.docker.compose.service\"}}|{{index .Config.Labels \"operlith.c0.fixture\"}}|{{.Image}}|{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{json .HostConfig.PortBindings}}|{{len .Mounts}}|{{.State.StartedAt}}";
+        let output = self
+            .docker(&["inspect", "--format", format, &self.id])
+            .expect("读取专属容器身份失败");
+        assert!(output.status.success(), "读取专属容器身份失败");
+        let text = std::str::from_utf8(&output.stdout).expect("容器身份格式无效");
+        let fields: Vec<_> = text.trim_end().split('|').collect();
+        assert!(
+            fields.len() == 11
+                && fields[0] == self.id
+                && fields[1] == NAME
+                && fields[2] == PROJECT
+                && fields[3] == "stream"
+                && fields[4] == FIXTURE
+                && fields[5]
+                    == "sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc"
+                && fields[6] == "none"
+                && fields[7] == "false"
+                && matches!(fields[8], "null" | "{}")
+                && fields[9] == "0"
+                && !fields[10].starts_with("0001-01-01"),
+            "专属容器运行范围不匹配"
+        );
+        fields[10].to_owned()
+    }
+
+    /// 重启前后均核对同一专属容器，返回真实启动时间。
+    pub(super) fn restart(&self) -> (String, String) {
+        let before = self.started_at();
+        let output = self
+            .docker(&["restart", "--time", "1", &self.id])
+            .expect("重启专属容器失败");
+        assert!(output.status.success(), "重启专属容器失败");
+        let after = self.started_at();
+        assert_ne!(before, after, "专属容器启动时间未变化");
+        (before, after)
+    }
 }
 
 impl Drop for Fixture {

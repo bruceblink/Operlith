@@ -221,6 +221,10 @@ pub(super) fn container_detail(value: &Value) -> Result<DockerContainerDetail> {
     let host_config = get(value, &["HostConfig", "host_config"]);
     Ok(DockerContainerDetail {
         summary,
+        started_at: state
+            .and_then(|state| nonzero_inspect_timestamp(state, &["StartedAt", "started_at"]))
+            .and_then(|time| chrono::DateTime::parse_from_rfc3339(&time).ok())
+            .map(|time| time.with_timezone(&chrono::Utc)),
         path: string(value, &["Path", "path"]),
         args: strings(value, &["Args", "args"], MAX_CONTAINER_RESOURCE_ITEMS),
         platform: string(value, &["Platform", "platform"]),

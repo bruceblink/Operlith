@@ -193,6 +193,7 @@ impl ContainerDriver for PagingDriver {
             .parse()
             .expect("编号");
         Ok(DockerContainerDetail {
+            started_at: None,
             summary: summary(index),
             path: None,
             args: Vec::new(),

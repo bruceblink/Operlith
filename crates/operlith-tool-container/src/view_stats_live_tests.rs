@@ -2,6 +2,8 @@
 
 #[path = "view_network_stats_live_tests.rs"]
 mod network_stats_live_tests;
+#[path = "view_stats_restart_live_tests.rs"]
+mod restart_tests;
 #[path = "view_stats_switch_live_tests.rs"]
 mod switch_tests;
 

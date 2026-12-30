@@ -81,6 +81,7 @@ fn container_page(count: usize) -> ContainerPage<DockerContainerSummary> {
 
 fn selected_container_detail() -> DockerContainerDetail {
     DockerContainerDetail {
+        started_at: None,
         summary: DockerContainerSummary {
             id: "container-0".into(),
             names: vec!["/service-0".into()],
@@ -135,7 +136,9 @@ fn selected_container_detail_shares_the_viewport_and_closes_cleanly(cx: &mut Tes
             visual.simulate_resize(size(px(width), px(height)));
             view.update(visual, |view, cx| {
                 // The detail represents the loaded result for the first real row.
-                view.selected_detail = Some(SelectedDetail::Container(selected_container_detail()));
+                view.selected_detail = Some(SelectedDetail::Container(Box::new(
+                    selected_container_detail(),
+                )));
                 cx.notify();
             });
             visual.run_until_parked();
@@ -203,7 +206,9 @@ fn details_have_room_below_a_single_container_result(cx: &mut TestAppContext) {
         view.section = ContainerSection::Containers;
         view.loading = false;
         view.containers = Some(container_page(1));
-        view.selected_detail = Some(SelectedDetail::Container(selected_container_detail()));
+        view.selected_detail = Some(SelectedDetail::Container(Box::new(
+            selected_container_detail(),
+        )));
         cx.notify();
     });
     visual.run_until_parked();

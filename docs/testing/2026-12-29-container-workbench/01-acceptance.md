@@ -553,6 +553,22 @@ DOCKER_HOST="unix://$RUN_DIR/engine.sock" OPERLITH_TEST_STREAM_ID="$STREAM_ID" \
 
 要求精确运行并通过 1 项。核对 `stats.json` 中的挂起、发送及活动流计数。测试结束后在第一终端按 Ctrl+C 停止代理，按[事件实验清理](lab/01-event-recovery.md#清理)核对并清理本轮资源。本项不验证不同实体引擎、真实授权变化、原生物理输入或跨平台行为。
 
+### 容器重启回读与指标失效（任务 08 第十一项）
+
+基线为 `ef22c0f1`，最终代码树为 `8641a5c0f5e4db0987ea9ba078e6dd199a20f54c`。使用 macOS ARM64、Rust stable 1.101.0、Docker Desktop Engine 29.10.1 Linux ARM64 和 Compose 5.8.1。C0 专属 `alpine:3.20` 容器无网络、端口或挂载。只对核对完整 ID、名称和三个标签的容器执行 `docker container restart`。
+
+重启后容器 ID 不变。独立 Docker CLI 回读确认 `.State.StartedAt` 已变化。真实红例 1 项失败、0 项通过，耗时 2.52 秒。事件触发的详情回读用时 57 ms，返回新启动时间。此时指标请求数仍为 2，旧样本、CPU 基准和持续采样任务仍被视为有效。
+
+修复比较同一容器两次有效的 Inspect 启动时间。时间变化时，旧样本保留并标为过期，趋势和 CPU 基准清空，在途指标请求取消，原持续采样停止。缺失、零或无效时间不能用于确认重启。暂停但未重启时保留可用指标。
+
+新增可选 UTC 启动时间字段，兼容旧 JSON。驱动映射测试覆盖缺失、零和无效值。受控 GPUI 测试核对迟到结果不能恢复旧样本。真实容器上的新采样证据见[重启后的指标基准](#容器重启后的指标基准任务-09-第七项)。
+
+最终树按职责拆分实服测试，保留原有行为与断言。38 项离线代理测试通过，覆盖事件、端点、权限、资源、网络事件、网络指标和指标换选。
+
+最终树真实重启测试通过 1/1，耗时 9.88 秒。从重启命令返回到详情回读用时 64 ms，仅为本轮观测。代理转发 6 次，列表和详情各 3 次，指标 4 次，订阅 1 次。活动流和拒绝均为 0。视图关闭用时 61 ms，专属资源已清理。
+
+最终树的全仓 `cargo test-all` 共 132 组，3,503 项通过、0 项失败、107 项默认忽略。真实测试单独运行。Rust stable 1.101.0 下，`cargo fmt --all -- --check`、`make size-check log-check`、`cargo check-all`、`cargo clippy-all` 和 `cargo build --workspace --locked` 均通过。Python 语法与帮助检查通过。锁定构建仍有既有 Apple ld `__eh_frame` 和 block v0.1.6 提示。
+
 ### 单次指标缺失值（任务 09 第一项）
 
 2026-12-30，基线为 `3fdfbbd6`。未计说明文档的候选 Git tree 为 `aa4d3c69511347a24f763ea40ab297979d4729ec`。5 项映射回归在修复前失败，修复后通过。复现步骤见[事件断连与恢复](lab/01-event-recovery.md)。
@@ -659,6 +675,26 @@ python3 -B docs/testing/2026-12-29-container-workbench/lab/run-network-stats.py 
 ```
 
 本项只验证同一 Engine 上的双内网接口和离屏单次采样。原生双网卡场景、其他平台和其他网络配置仍待验收。
+
+### 容器重启后的指标基准（任务 09 第七项）
+
+本项使用[任务 08 第十一项](#容器重启回读与指标失效任务-08-第十一项)的同一专属容器和真实事件。测试先建立单次和持续采样基准，再由 Docker CLI 重启容器。详情回读确认启动时间变化后，旧样本标为过期，原采样停止，旧趋势和 CPU 基准清空。等待期间不再发出旧采样请求。
+
+手动开始新采样后，首个新进程样本的 CPU 未知。第二个相邻样本计算 CPU 使用率，趋势只包含新进程的两份样本。此项不证明 Engine 进程重启或两个实体引擎间切换。
+
+最终树测试在重启后观察 6 秒，未增加指标请求。两次新采样间隔至少 1.1 秒。首个 CPU 未知，第二个为有限非负值。既有[同引擎双容器换选](#双容器指标切换任务-09-第四项)复跑通过 1/1，耗时 0.29 秒。A 请求 2 次，其中取消 1 次。B 请求 2 次。隔离资源和会话均已清理。
+
+#### 复现命令
+
+使用本机 Docker Desktop 的 ARM64 引擎和已缓存的 Alpine 镜像。脚本核对专属 C0 项目和容器身份，只重启该容器，随后清理本轮资源。精确测试名为 `view::stats_live_tests::restart_tests::real_restart_invalidates_previous_process_stats`。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B docs/testing/2026-12-29-container-workbench/lab/run-stats-restart.py \
+  --target-dir "$PWD/target"
+python3 -B docs/testing/2026-12-29-container-workbench/lab/run-stats-switch.py \
+  --target-dir "$PWD/target"
+```
 
 ### 后续范围
 

@@ -67,7 +67,7 @@ impl ContainerView {
                 ContainerSection::Containers => service
                     .get_container(&profile, &id)
                     .await
-                    .map(SelectedDetail::Container),
+                    .map(|detail| SelectedDetail::Container(Box::new(detail))),
                 ContainerSection::Images => service
                     .get_image(&profile, &id)
                     .await
@@ -101,6 +101,7 @@ impl ContainerView {
                                 view.engine_read_succeeded();
                                 view.clear_read_error(read_state::ReadScope::Detail);
                             }
+                            view.invalidate_stats_after_restart(&detail);
                             view.selected_detail = Some(detail);
                             view.detail_refresh_error = None;
                             if pending {
@@ -120,6 +121,33 @@ impl ContainerView {
             });
         })
         .detach();
+    }
+
+    /// 只有同一容器的两次已知启动时间不同，才能确认旧指标属于上一进程。
+    fn invalidate_stats_after_restart(&mut self, detail: &SelectedDetail) {
+        let (Some(SelectedDetail::Container(previous)), SelectedDetail::Container(current)) =
+            (&self.selected_detail, detail)
+        else {
+            return;
+        };
+        let restarted = previous.summary.id == current.summary.id
+            && previous
+                .started_at
+                .as_ref()
+                .zip(current.started_at.as_ref())
+                .is_some_and(|(before, after)| before != after);
+        if !restarted {
+            return;
+        }
+        if self.error_scope == Some(read_state::ReadScope::Stats) {
+            self.clear_read_error(read_state::ReadScope::Stats);
+        }
+        self.container_stats_history.clear();
+        if self.container_stats.is_some() {
+            self.mark_stats_stale(Some("容器已重新启动，旧指标可能过期".into()));
+        } else {
+            self.clear_container_stats();
+        }
     }
 
     /// Closing details invalidates pending detail reads and cancels owned metrics

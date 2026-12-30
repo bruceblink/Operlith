@@ -284,7 +284,9 @@ fn opening_logs_cancels_pending_stats_and_platform_change_cancels_logs(cx: &mut 
     click(h.visual, "container-resource-containers");
     let stats_release = h.driver.delay(Operation::Stats, false);
     h.view.update(h.visual, |view, cx| {
-        view.selected_detail = Some(SelectedDetail::Container(detail("context-container")));
+        view.selected_detail = Some(SelectedDetail::Container(Box::new(detail(
+            "context-container",
+        ))));
         view.load_container_stats("context-container".into(), cx);
     });
     h.visual.run_until_parked();
@@ -395,7 +397,9 @@ fn stale_snapshot_cannot_open_details_and_refresh_removes_missing_selection(
     let h = setup(cx);
     click(h.visual, "container-resource-containers");
     h.view.update(h.visual, |view, cx| {
-        view.selected_detail = Some(SelectedDetail::Container(detail("context-container")));
+        view.selected_detail = Some(SelectedDetail::Container(Box::new(detail(
+            "context-container",
+        ))));
         view.apply_load_result(LoadResult::Containers(Err(DomainError::Container(
             ContainerError::new(ContainerErrorCategory::Network, "读取容器", "连接失败"),
         ))));

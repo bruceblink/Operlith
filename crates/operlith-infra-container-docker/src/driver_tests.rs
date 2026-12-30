@@ -66,6 +66,31 @@ fn resource_search_matches_names_images_labels_and_addresses_case_insensitively(
 }
 
 #[test]
+fn inspect_start_time_is_utc_and_missing_or_invalid_times_are_omitted() {
+    for (started, expected) in [
+        (
+            Some("2026-01-01T02:00:00.123+02:00"),
+            Some("2026-01-01T00:00:00.123Z"),
+        ),
+        (Some("0001-01-01T00:00:00Z"), None),
+        (Some("not-a-time"), None),
+        (None, None),
+    ] {
+        let mut raw = serde_json::json!({"Id": "container-1", "State": {"Status": "running"}});
+        if let Some(started) = started {
+            raw["State"]["StartedAt"] = started.into();
+        }
+        let detail = container_detail(&raw).expect("容器详情");
+        let encoded = serde_json::to_value(&detail).expect("序列化容器详情");
+        assert_eq!(encoded.get("started_at").and_then(|v| v.as_str()), expected);
+        let mut old = encoded;
+        old.as_object_mut().expect("详情对象").remove("started_at");
+        let _: operlith_domain::entities::DockerContainerDetail =
+            serde_json::from_value(old).expect("旧版详情仍应可读取");
+    }
+}
+
+#[test]
 fn maps_nested_container_inspect_state_health_and_timestamps() {
     let value = serde_json::json!({
         "Id": "container-1",

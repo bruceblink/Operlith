@@ -95,6 +95,91 @@ fn percent(h: &mut Harness<'_>) -> Option<f64> {
     })
 }
 
+fn set_started_at(h: &Harness<'_>, value: &str) {
+    let time = DateTime::parse_from_rfc3339(value)
+        .expect("启动时间")
+        .with_timezone(&Utc);
+    *h.driver.container_started_at.lock().expect("启动时间锁") = Some(time);
+}
+
+#[gpui_kit::test]
+fn restarted_container_invalidates_old_metrics_and_pending_reads(cx: &mut TestAppContext) {
+    let mut h = setup_selected(cx);
+    set_started_at(&h, "2026-01-01T00:00:00Z");
+    click(h.visual, "container-refresh");
+    read(&mut h, sample(10, 100, 1000, None));
+    read(&mut h, sample(11, 200, 1800, None));
+    assert_eq!(percent(&mut h), Some(50.0));
+    h.driver
+        .stats_samples
+        .lock()
+        .expect("指标样本锁")
+        .push_back(sample(12, 300, 2600, None));
+    click(h.visual, "container-detail-stats-sampling");
+    *h.driver.container_state.lock().expect("容器状态锁") = Some("paused".into());
+    click(h.visual, "container-refresh");
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.stats_sampling_active());
+        assert!(!view.stats_stale);
+        assert_eq!(view.container_stats_history.len(), 3);
+    });
+    let pending = h.driver.delay(Operation::Stats, false);
+    h.visual
+        .executor()
+        .advance_clock(std::time::Duration::from_secs(5));
+    h.visual.run_until_parked();
+    let old = h.generation();
+    set_started_at(&h, "2026-01-02T00:00:00Z");
+    *h.driver.container_state.lock().expect("容器状态锁") = Some("running".into());
+    click(h.visual, "container-refresh");
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.stats_stale, "重启后旧样本必须标记过期");
+        assert!(view.container_stats.is_some());
+        assert!(view.container_stats_history.is_empty());
+        assert!(view.stats_cpu_baseline.is_none());
+        assert!(!view.stats_sampling_active() && !view.stats_loading);
+    });
+    h.release_and_wait(pending, old);
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(view.stats_stale);
+        assert!(view.container_stats_history.is_empty());
+        assert!(view.stats_cpu_baseline.is_none());
+    });
+    read(&mut h, sample(13, 400, 3400, None));
+    assert_eq!(percent(&mut h), None, "新进程首个样本不能使用旧基准");
+    read(&mut h, sample(14, 500, 4200, None));
+    assert_eq!(percent(&mut h), Some(50.0));
+    h.visual
+        .update(|_, app| assert_eq!(h.view.read(app).container_stats_history.len(), 2));
+}
+
+#[gpui_kit::test]
+fn restart_without_samples_cancels_reads_without_reporting_failure(cx: &mut TestAppContext) {
+    let mut h = setup_selected(cx);
+    set_started_at(&h, "2026-01-01T00:00:00Z");
+    click(h.visual, "container-refresh");
+    let pending = h.driver.delay(Operation::Stats, false);
+    h.view.update(h.visual, |view, cx| {
+        view.load_container_stats("context-container".into(), cx);
+    });
+    h.visual.run_until_parked();
+    let old = h.generation();
+    set_started_at(&h, "2026-01-02T00:00:00Z");
+    click(h.visual, "container-refresh");
+    h.release_and_wait(pending, old);
+    h.visual.update(|_, app| {
+        let view = h.view.read(app);
+        assert!(!view.stats_loading && !view.stats_stale);
+        assert!(view.stats_error.is_none());
+        assert!(view.container_stats.is_none());
+        assert!(view.container_stats_history.is_empty());
+        assert!(view.stats_cpu_baseline.is_none());
+    });
+}
+
 #[gpui_kit::test]
 fn adjacent_samples_use_only_valid_current_counters(cx: &mut TestAppContext) {
     let mut h = setup_selected(cx);

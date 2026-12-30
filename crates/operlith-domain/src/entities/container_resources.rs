@@ -134,6 +134,9 @@ pub struct DockerNetworkAttachment {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DockerContainerDetail {
     pub summary: DockerContainerSummary,
+    /// Docker Inspect 的启动时间。缺失时不能据此判断容器进程是否变化。
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub started_at: Option<chrono::DateTime<chrono::Utc>>,
     pub path: Option<String>,
     pub args: Vec<String>,
     pub platform: Option<String>,

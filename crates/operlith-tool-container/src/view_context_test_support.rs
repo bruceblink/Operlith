@@ -58,6 +58,7 @@ type PendingResult = (async_channel::Receiver<()>, Option<PendingFailure>);
 pub(super) struct ControlledDriver {
     pub calls: Mutex<Vec<Operation>>,
     pub container_state: Mutex<Option<String>>,
+    pub container_started_at: Mutex<Option<chrono::DateTime<chrono::Utc>>>,
     pub resource_revision: Mutex<usize>,
     pub container_removed: Mutex<bool>,
     pub extra_container: Mutex<bool>,
@@ -78,6 +79,7 @@ impl ControlledDriver {
             value.summary.state = Some(state.clone());
             value.summary.status = Some(state.clone());
         }
+        value.started_at = *self.container_started_at.lock().expect("启动时间锁");
         value
     }
 
@@ -128,6 +130,7 @@ impl ControlledDriver {
 
 pub(super) fn detail(id: &str) -> DockerContainerDetail {
     DockerContainerDetail {
+        started_at: None,
         summary: DockerContainerSummary {
             id: id.into(),
             names: vec![format!("/{id}")],

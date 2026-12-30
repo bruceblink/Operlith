@@ -279,7 +279,7 @@ enum LoadResult {
 }
 
 enum SelectedDetail {
-    Container(DockerContainerDetail),
+    Container(Box<DockerContainerDetail>),
     Image(DockerImageDetail),
     Network(DockerNetworkDetail),
     Volume(DockerVolumeDetail),

@@ -22,6 +22,7 @@ fn assert_inside(parent: Bounds<Pixels>, child: Bounds<Pixels>, label: &str) {
 
 fn test_detail() -> DockerContainerDetail {
     DockerContainerDetail {
+        started_at: None,
         summary: DockerContainerSummary {
             id: "container-stats".into(),
             names: vec!["/stats".into()],
@@ -144,7 +145,7 @@ fn container_stats_panel_stays_inside_supported_window_widths(cx: &mut TestAppCo
     let view = view_entity.expect("容器管理视图应初始化");
     view.update(visual_cx, |view, cx| {
         view.section = ContainerSection::Containers;
-        view.selected_detail = Some(SelectedDetail::Container(test_detail()));
+        view.selected_detail = Some(SelectedDetail::Container(Box::new(test_detail())));
         view.container_stats = Some(test_stats());
         view.container_stats_history.push_back(test_stats());
         cx.notify();
