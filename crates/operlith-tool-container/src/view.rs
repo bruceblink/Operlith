@@ -451,6 +451,10 @@ mod log_follow;
 #[cfg(all(test, target_os = "macos"))]
 #[path = "view_log_live_tests.rs"]
 mod log_live_tests;
+#[path = "view/log_output.rs"]
+mod log_output;
+#[path = "view/log_output_dialog.rs"]
+mod log_output_dialog;
 #[path = "view/log_queue.rs"]
 mod log_queue;
 #[path = "view/log_warnings.rs"]

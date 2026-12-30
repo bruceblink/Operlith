@@ -28,6 +28,7 @@ pub(super) struct RequestScopes {
     latest: [u64; RequestKind::Export as usize + 1],
     engine_session: u64,
     registry_session: u64,
+    export_cancellation: Option<Arc<AtomicBool>>,
 }
 
 #[derive(Clone, PartialEq, Eq)]
@@ -44,6 +45,15 @@ pub(super) struct RequestToken {
     section: ContainerSection,
     snapshot: Option<ResourceSnapshotKey>,
     target: Option<String>,
+    export_cancellation: Option<Arc<AtomicBool>>,
+}
+
+impl RequestToken {
+    pub(super) fn export_authorized(&self) -> bool {
+        self.export_cancellation
+            .as_ref()
+            .is_some_and(|flag| !flag.load(Ordering::Acquire))
+    }
 }
 
 impl ContainerView {
@@ -77,6 +87,14 @@ impl ContainerView {
     }
 
     pub(super) fn begin_request(&mut self, kind: RequestKind) -> RequestToken {
+        let export_cancellation = if kind == RequestKind::Export {
+            self.invalidate_request(kind);
+            let flag = Arc::new(AtomicBool::new(false));
+            self.requests.export_cancellation = Some(flag.clone());
+            Some(flag)
+        } else {
+            None
+        };
         let counter = if kind.registry() {
             &mut self.registry_request_id
         } else {
@@ -92,11 +110,17 @@ impl ContainerView {
             section: self.section,
             snapshot: kind.snapshot().then(|| self.snapshot_key.clone()).flatten(),
             target: self.request_target(kind).map(str::to_owned),
+            export_cancellation,
         }
     }
 
     pub(super) fn invalidate_request(&mut self, kind: RequestKind) {
         self.requests.latest[kind as usize] = 0;
+        if kind == RequestKind::Export
+            && let Some(flag) = self.requests.export_cancellation.take()
+        {
+            flag.store(true, Ordering::Release);
+        }
     }
 
     pub(super) fn is_current_request(&self, token: &RequestToken) -> bool {

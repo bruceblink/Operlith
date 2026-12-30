@@ -94,9 +94,10 @@ pub(super) fn normalize_log_search(value: &str) -> String {
 }
 
 pub(super) fn log_line_matches(line: &DockerContainerLogLine, normalized_search: &str) -> bool {
-    normalized_search.is_empty()
-        || line.message.to_lowercase().contains(normalized_search)
-        || line.stream.label().contains(normalized_search)
+    if normalized_search.is_empty() || line.stream.label().contains(normalized_search) {
+        return true;
+    }
+    line.message.to_lowercase().contains(normalized_search)
 }
 
 pub(super) fn filtered_log_line_count(
@@ -109,43 +110,32 @@ pub(super) fn filtered_log_line_count(
         .count()
 }
 
+#[cfg(test)]
 pub(super) fn container_logs_copy_text(logs: &DockerContainerLogs) -> String {
-    let mut text = String::new();
-    for line in &logs.lines {
-        if text.len() >= MAX_CONTAINER_LOG_BYTES {
-            break;
-        }
-        let line_start = text.len();
-        if !text.is_empty() {
-            text.push('\n');
-        }
-        if !append_bounded_text(&mut text, line.stream.label(), MAX_CONTAINER_LOG_BYTES)
-            || !append_bounded_text(&mut text, ": ", MAX_CONTAINER_LOG_BYTES)
-            || !append_bounded_text(&mut text, &line.message, MAX_CONTAINER_LOG_BYTES)
-        {
-            text.truncate(line_start);
-            break;
-        }
-    }
-    text
+    super::log_output::LogOutputSnapshot::new(logs, super::log_output::LogOutputScope::Loaded, "")
+        .into_text()
 }
 
+#[cfg(test)]
 pub(super) fn write_container_logs(
     path: &std::path::Path,
     logs: &DockerContainerLogs,
 ) -> Result<()> {
-    operlith_app::usecases::export::write_atomic(path, &container_logs_copy_text(logs))
+    super::log_output::LogOutputSnapshot::new(logs, super::log_output::LogOutputScope::Loaded, "")
+        .write_atomic(path, || true)
 }
 
 pub(super) fn append_bounded_text(target: &mut String, value: &str, max_bytes: usize) -> bool {
-    for character in value.chars() {
-        let next_bytes = target.len().saturating_add(character.len_utf8());
-        if next_bytes > max_bytes {
-            return false;
-        }
-        target.push(character);
+    if target.len().saturating_add(value.len()) <= max_bytes {
+        target.push_str(value);
+        return true;
     }
-    true
+    let mut end = value.len().min(max_bytes.saturating_sub(target.len()));
+    while !value.is_char_boundary(end) {
+        end -= 1;
+    }
+    target.push_str(&value[..end]);
+    end == value.len()
 }
 
 pub(super) fn format_bytes(value: Option<i64>) -> String {

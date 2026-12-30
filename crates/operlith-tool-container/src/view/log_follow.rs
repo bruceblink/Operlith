@@ -73,7 +73,6 @@ impl ContainerView {
         self.log_follow_cancellation = Some(cancellation.clone());
         self.log_notice = None;
         self.log_follow_dropped_lines = 0;
-        self.logs_follow_evicted_lines = 0;
         self.clear_read_error(read_state::ReadScope::Logs);
         cx.notify();
 
