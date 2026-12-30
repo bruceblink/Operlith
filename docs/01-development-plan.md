@@ -6,7 +6,7 @@
 
 任务 06 的历史与持续日志 UTF-8 修复已在 [b01c83a6](https://github.com/bruceblink/Operlith/commit/b01c83a6845e5b7502f8e517eae2d36eb1293791) 通过本机专项验收。任务 07 的队列和退出已在 [22859802](https://github.com/bruceblink/Operlith/commit/228598022dce6f43a70ec4e25195f596b68df1d3) 通过本机专项验收。脱敏与窗口预算已完成本机专项验证。复制与导出通过本机离屏交互和隔离文件验收，原生保存对话框与跨平台实窗待复验。
 
-任务 10 的 SFTP 菜单与断线回读已通过 macOS ARM64 的 GPUI 离屏和本机隔离 OpenSSH 复验。原生窗口、物理输入与其他平台仍待验证。任务 11 的 PostgreSQL 已有独立环境证据，正式入口的人工验收尚未完成。见[数据路径增量验收](testing/2026-12-29-workbench/02-domain-verification.md)。
+任务 10 的 SFTP 菜单与断线回读已通过 macOS ARM64 的 GPUI 离屏和本机隔离 OpenSSH 复验。原生窗口、物理输入与其他平台仍待验证。任务 11 的 PostgreSQL JOIN 复测与任务 12 使用同一候选版本。真实服务和 GPUI 离屏复测通过，正式实窗验收尚未完成。任务 12 的 SQLite、MySQL、PostgreSQL 取消后同页查询已通过专项验证，完整 `DB-RED-05` 矩阵仍待验。任务 14 的前置尚未通过。见[数据路径增量验收](testing/2026-12-29-workbench/02-domain-verification.md)。
 
 正式发布版本为 [v0.11.0](https://github.com/bruceblink/Operlith/releases/tag/v0.11.0)。开发进度以候选、工作树和实际证据为准。发布版本不代表后续改动已发布。容器 C0 证据仅适用于 `5372d56d`。
 

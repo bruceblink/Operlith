@@ -1,6 +1,6 @@
 # 工作台数据路径增量验收
 
-本记录对应[主计划任务节点表](../../01-development-plan.md#任务节点表)中的 10、11。任务 34 仍须在合流候选上核对数据与写入路径。下列结果只适用于注明的候选和环境。
+本记录对应[主计划任务节点表](../../01-development-plan.md#任务节点表)中的 10、11、12。任务 34 仍须在合流候选上核对数据与写入路径。下列结果只适用于注明的候选和环境。
 
 ## 10 SFTP 写入能力与未知结果
 
@@ -67,6 +67,46 @@ python3 -B scripts/ssh-test/recovery-test.py run -- cargo test --offline --locke
 | 数据库客户端 | `cargo test --locked -p operlith-tool-dbclient --lib` 通过 461 项，3 项忽略。 |
 | 全工作区 | `cargo test-all` 通过 3,287 项，0 项失败，47 项忽略。定向测试与全工作区测试有重叠。 |
 | 检查与构建 | `cargo fmt-check`、`make size-check log-check`、`cargo check-all`、`cargo clippy-all`、`cargo build --workspace --locked` 均通过。Debug 链接器出现 `__eh_frame` 大小提示，构建退出码为 0。 |
+
+### PostgreSQL 复测（任务 11）
+
+2026-12-30，父提交为 `d56584d8`，候选代码树为 `54901322d50914ddf022cc63e8bbf13d19afcdd6`。macOS ARM64 使用 Rust stable 1.101.0。本次仅修改查询页测试。
+
+与任务 12 使用同一候选版本。PostgreSQL 19 真实外键 JOIN 与 GPUI 离屏编辑器操作通过，耗时 9.589 秒。使用获授权的 Neon Free 测试分支，SQLx 非池化直连并执行 TLS 完整校验。测试前后相关临时 Schema 均为 0。正式原生窗口和物理输入仍待验收。任务 14 的前置尚未通过。
+
+## 12 查询页取消专项
+
+测试在同一正式 `QueryTab` 中运行、取消并再次运行。测试观察层分别核对当前请求标识、取消回执和驱动实际结束。焦点、草稿、逻辑连接与 Schema 保留，取消后新增通知。测试未逐字核对通知。随后执行 `SELECT 42` 并核对结果。测试不能证明连接池复用了同一物理连接。
+
+SQLite 使用临时库，精确测试连续 3 次通过，驱动结果为 `Cancelled`。PostgreSQL 的 SQLSTATE `57014` 由驱动映射为明确的取消消息，测试核对该消息。MySQL 只接受明确的中断结果或 `SLEEP` 返回 1。MySQL 和 PostgreSQL 用例缺少测试配置时会明确失败。
+
+MySQL 使用 Docker Desktop Engine 29.10.1 和现有 `mysql:8.4` 镜像，实际版本为 8.4.13。独立项目绑定 `127.0.0.1:62974`，健康检查通过，并实际执行 `SELECT 42`。服务、网络和卷已清理。查询页用例耗时 0.257 秒。PostgreSQL 19 使用上述授权测试分支的 SQLx 非池化直连和 TLS 完整校验，查询页用例耗时 5.308 秒。以上时间仅为本轮观测。
+
+### 复现命令
+
+先核对编译器并编译测试。记下 Cargo 输出的测试二进制绝对路径。网络测试须通过安全方式提供专属测试配置。MySQL 仅允许回环地址。PostgreSQL 使用获授权的非池化测试连接及完整 TLS 校验。不要输出配置值。
+
+PostgreSQL 配置前缀为 `OPERLITH_TEST_POSTGRES_`，MySQL 配置前缀为 `OPERLITH_TEST_MYSQL_`。两者均需 `HOST`、`PORT`、`USER`、`PASSWORD`、`DB` 五个后缀。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --offline --locked -p operlith-tool-dbclient --lib --no-run
+```
+
+将 `TEST_BIN` 设为上述同一测试二进制的路径。SQLite 不使用 `--ignored`。MySQL 和 PostgreSQL 使用 `--ignored` 显式运行。每次须实际运行 1 项且 1 项通过。
+
+```sh
+"$TEST_BIN" views::query_tab::tests::count_cancellation_tests::cancel_live_tests::sqlite_cancel_then_run_same_tab --exact --test-threads=1
+"$TEST_BIN" views::query_tab::tests::count_cancellation_tests::cancel_live_tests::mysql_cancel_then_run_same_tab --exact --ignored --test-threads=1
+"$TEST_BIN" views::query_tab::tests::count_cancellation_tests::cancel_live_tests::postgres_cancel_then_run_same_tab --exact --ignored --test-threads=1
+"$TEST_BIN" views::query_tab::tests::join_completion_tests::postgres_join_completion_uses_real_foreign_keys_and_editor_actions --exact --ignored --test-threads=1
+```
+
+只有 JOIN 用例创建和清理两份临时 Schema。三个取消用例只在目标执行查询和中断。
+
+主仓格式、尺寸、日志、全目标检查、严格 Clippy、锁定工作区构建和 `cargo test-all` 均通过。全仓 122 组，3,479 项通过、0 项失败、61 项忽略。数据库客户端 462 项通过、0 项失败、5 项忽略。SQL 计划定向 17 项通过，JOIN 定向 6 项通过、1 项忽略，SQLite 驱动取消 4 项通过。定向与全仓数量有重叠，不相加。
+
+本次只验任务 12 的取消路径和任务 11 的 GPUI 离屏复测。正式原生窗口、物理输入和完整 `DB-RED-05` 矩阵仍待验收。任务 14 的前置尚未通过。
 
 ## 汇合边界
 

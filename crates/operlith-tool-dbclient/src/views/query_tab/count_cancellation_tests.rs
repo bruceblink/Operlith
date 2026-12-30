@@ -13,6 +13,9 @@ use operlith_infra_sqlite::SqliteDriver;
 
 use super::*;
 
+#[path = "cancel_live_tests.rs"]
+mod cancel_live_tests;
+
 struct ObservedSqlite {
     driver: SqliteDriver,
     cancellation: Arc<AtomicU64>,
