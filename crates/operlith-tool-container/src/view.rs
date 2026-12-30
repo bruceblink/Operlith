@@ -445,6 +445,9 @@ mod details;
 #[path = "view/display_helpers.rs"]
 mod display_helpers;
 #[cfg(all(test, target_os = "macos"))]
+#[path = "view_endpoint_switch_live_tests.rs"]
+mod endpoint_switch_live_tests;
+#[cfg(all(test, target_os = "macos"))]
 #[path = "view_event_recovery_live_tests.rs"]
 mod event_recovery_live_tests;
 #[cfg(all(test, target_os = "macos"))]

@@ -446,6 +446,32 @@ macOS ARM64 使用 Docker Desktop Engine 29.10.1 和 Compose 5.8.1。独立内�
 
 离屏结果不证明原生窗口、物理输入或其他平台已验收。
 
+### 端点切换与旧读取取消（任务 08 第七项）
+
+2026-12-30，父提交为 `5c181f23`。测试与复现源码树为 `e42bf62b6530ff93b2da85ccdcd6d4654b77d3a1`。macOS ARM64 使用 Rust 1.101.0、Docker Desktop Engine 29.10.1。步骤见[端点切换复验](lab/04-endpoint-switch.md)。
+
+同一引擎通过两个隔离 Unix 地址访问。两个 Compose 项目各有本轮专属容器。GPUI 离屏使用同一 profile ID，实际测试草稿连接并采用目标 B。目标 A 的列表响应已由代理读取并暂缓发送。切换后，目标 B 的列表和详情回读正确。释放等待后，A 的旧读取已取消，B 的结果保持不变。
+
+归档精确测试 1 项通过，耗时 0.89 秒。代理记录 held、hold_attempts、hold_cancelled 各 1 次。hold_sent 和 hold_expired 均为 0，pending 与 active 均为 0。专属资源和私有目录已清理。A 的响应未送达界面，因此此项证明旧读取取消和目标隔离，不能证明实际迟到回调的处理。其余竞态保留已有合成测试证据。
+
+主仓 `e42bf62b` 的真实服务测试 1 项通过，耗时 0.74 秒。A 初读 25 ms，延迟确认 20 ms。B 草稿测试 31 ms、列表 26 ms、详情 24 ms。释放 A 用时 29 ms。代理 held、attempts、cancelled 各 1 次，sent、expired 均为 0。旧会话读取与关闭后的流均归零。两个项目的容器、网络、卷及代理均已清理。七文件复跑前后 SHA 一致，主仓 Python 30 项通过。时间仅为本轮观测。
+
+容器工具定向测试 185 项通过、0 项失败、13 项忽略。真实用例在常规测试中忽略，已单独执行。主仓格式、尺寸和日志检查、全目标编译检查、严格 Clippy 与锁定工作区构建均通过。全仓 `cargo test-all` 共 122 组，3,483 项通过、0 项失败、66 项忽略。定向和真实测试另行计数。
+
+```sh
+cargo +stable test --locked --offline -p operlith-tool-container --lib -- --test-threads=1
+(cd docs/testing/2026-12-29-container-workbench/lab && \
+  python3 -B -m unittest -q test_endpoint_hold test_network_event_proxy test_event_proxy test_resource_proxy)
+cargo fmt-check
+make size-check log-check
+cargo check-all
+cargo clippy-all
+cargo build --workspace --locked
+cargo test-all
+```
+
+不同实体引擎、真实授权变化、原生窗口和跨平台仍待验收。
+
 ### 单次指标缺失值（任务 09 第一项）
 
 2026-12-30，基线为 `3fdfbbd6`。未计说明文档的候选 Git tree 为 `aa4d3c69511347a24f763ea40ab297979d4729ec`。5 项映射回归在修复前失败，修复后通过。复现步骤见[事件断连与恢复](lab/01-event-recovery.md)。

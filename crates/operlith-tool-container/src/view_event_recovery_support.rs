@@ -96,7 +96,7 @@ impl Proxy {
         format!("unix://{}", self.socket.display())
     }
 
-    fn private_file(&self, name: &str) -> io::Result<PathBuf> {
+    pub(super) fn private_file(&self, name: &str) -> io::Result<PathBuf> {
         let path = self.directory.join(name);
         let meta = fs::symlink_metadata(&path)?;
         let owner = fs::metadata(&self.directory)?.uid();
@@ -134,7 +134,10 @@ impl Proxy {
     }
 
     pub(super) fn set_mode(&self, mode: &str) {
-        assert!(matches!(mode, "online" | "offline" | "denied" | "mute"));
+        assert!(matches!(
+            mode,
+            "online" | "offline" | "denied" | "mute" | "hold"
+        ));
         self.write_mode(mode).expect("切换测试代理状态");
     }
 
