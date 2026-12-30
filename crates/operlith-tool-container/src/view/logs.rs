@@ -88,34 +88,17 @@ impl ContainerView {
         .detach();
     }
 
-    pub(super) fn copy_container_logs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(logs) = self.logs.as_ref() else {
-            return;
-        };
-        let text = container_logs_copy_text(logs);
-        if text.is_empty() {
-            return;
-        }
-        operlith_ui::copy_text_with_notification(text, window, cx);
-    }
-
-    pub(super) fn export_container_logs(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.logs_exporting {
+    pub(super) fn export_log_snapshot(
+        &mut self,
+        snapshot: Arc<log_output::LogOutputSnapshot>,
+        request: RequestToken,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let container_id = snapshot.preview().container_id.clone();
+        if self.logs_exporting || !self.can_export_logs(&request, &container_id) {
             return;
         }
-        let Some(logs) = self.logs.as_ref() else {
-            return;
-        };
-        let text = container_logs_copy_text(logs);
-        if text.is_empty() {
-            return;
-        }
-        let logs = logs.clone();
-        let container_id = self
-            .selected_log_container
-            .as_deref()
-            .unwrap_or(&logs.container_id)
-            .to_owned();
         let file_name = operlith_app::usecases::export::suggested_export_file_name(
             "container",
             &container_id,
@@ -123,7 +106,6 @@ impl ContainerView {
             false,
             "log",
         );
-        let request = self.begin_request(RequestKind::Export);
         let export_request = request.clone();
         self.logs_exporting = true;
         cx.notify();
@@ -147,9 +129,11 @@ impl ContainerView {
                 }
                 let path = handle.path().to_path_buf();
                 let write_path = path.clone();
-                operlith_app::run_blocking(move || write_container_logs(&write_path, &logs))
-                    .await
-                    .map_err(|error| format!("写入日志导出失败：{error}"))?;
+                operlith_app::run_blocking(move || {
+                    snapshot.write_atomic(&write_path, || export_request.export_authorized())
+                })
+                .await
+                .map_err(|error| format!("写入日志导出失败：{error}"))?;
                 Ok(Some(path))
             }
             .await;
@@ -158,6 +142,7 @@ impl ContainerView {
                     return;
                 }
                 view.logs_exporting = false;
+                view.invalidate_request(RequestKind::Export);
                 match outcome {
                     Ok(None) => {}
                     Ok(Some(path)) => operlith_ui::push_responsive_notification(
@@ -179,7 +164,8 @@ impl ContainerView {
     }
 
     pub(super) fn can_export_logs(&self, request: &RequestToken, container_id: &str) -> bool {
-        self.is_current_request(request)
+        request.export_authorized()
+            && self.is_current_request(request)
             && self.selected_log_container.as_deref() == Some(container_id)
             && self.logs.is_some()
     }
@@ -202,7 +188,7 @@ impl ContainerView {
             })
             .disabled(self.logs_exporting)
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                this.export_container_logs(window, cx);
+                this.open_log_output_dialog(true, window, cx);
             }))
             .into_any_element()
     }
@@ -214,9 +200,10 @@ impl ContainerView {
             .icon(IconName::Copy)
             .label("复制日志")
             .debug_selector(|| "container-logs-copy".into())
-            .tooltip("复制当前已保留日志")
+            .tooltip("选择筛选日志或全部已加载日志")
+            .disabled(self.logs_exporting)
             .on_click(cx.listener(|this, _: &ClickEvent, window, cx| {
-                this.copy_container_logs(window, cx);
+                this.open_log_output_dialog(false, window, cx);
             }))
             .into_any_element()
     }

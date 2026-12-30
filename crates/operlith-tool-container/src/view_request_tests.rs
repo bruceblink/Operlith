@@ -120,7 +120,9 @@ fn export_survives_unrelated_read_but_not_log_replacement(cx: &mut TestAppContex
         assert!(view.can_export_logs(&export, "context-container"));
         view.begin_request(RequestKind::Stats);
         assert!(view.can_export_logs(&export, "context-container"));
+        assert!(export.export_authorized());
         view.read_container_logs(cx);
+        assert!(!export.export_authorized());
         assert!(!view.can_export_logs(&export, "context-container"));
     });
     h.visual.run_until_parked();
@@ -139,7 +141,9 @@ fn follow_toggle_keeps_export_of_loaded_history(cx: &mut TestAppContext) {
     let export = h.view.update(h.visual, |view, cx| {
         let export = view.begin_request(RequestKind::Export);
         assert!(view.can_export_logs(&export, "context-container"));
+        view.logs_follow_evicted_lines = 3;
         view.start_container_log_follow(cx);
+        assert_eq!(view.logs_follow_evicted_lines, 3);
         export
     });
     h.visual.run_until_parked();

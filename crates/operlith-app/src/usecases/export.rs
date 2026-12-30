@@ -118,6 +118,16 @@ pub fn write_atomic_with<F>(path: &Path, write_content: F) -> Result<()>
 where
     F: FnOnce(&mut dyn Write) -> Result<()>,
 {
+    write_atomic_with_guard(path, write_content, || Ok(()))
+}
+
+/// 完成临时文件同步后，再检查调用方当前的提交条件。
+/// 检查失败保留目标文件并清理临时文件；替换之后不尝试回退。
+pub fn write_atomic_with_guard<F, G>(path: &Path, write_content: F, before_commit: G) -> Result<()>
+where
+    F: FnOnce(&mut dyn Write) -> Result<()>,
+    G: FnOnce() -> Result<()>,
+{
     let file_name = path
         .file_name()
         .filter(|name| !name.is_empty())
@@ -166,6 +176,7 @@ where
         file.sync_all()
             .map_err(|error| DomainError::Storage(format!("同步导出临时文件失败：{error}")))?;
         drop(file);
+        before_commit()?;
         commit_export_temp(&temp_path, path)
     })();
     if result.is_err() {
