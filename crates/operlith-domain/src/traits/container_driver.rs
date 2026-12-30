@@ -54,6 +54,32 @@ pub type ContainerLogSink =
 /// 单次请求的累计日志诊断快照，不传递日志内容。
 pub type ContainerLogWarningSink = Arc<dyn Fn(ContainerLogWarnings) + Send + Sync>;
 
+/// 已完成只读 API 握手的本机运行环境。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LocalContainerEnvironment {
+    pub profile: ContainerEndpointProfile,
+    pub connection: DockerConnectionInfo,
+    pub preferred: bool,
+}
+
+/// 仅本机候选的实际探测结果；不包含远程地址或凭据。
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct LocalContainerDiscovery {
+    pub available: Vec<LocalContainerEnvironment>,
+    pub unavailable: usize,
+    pub permission_denied: usize,
+}
+
+impl LocalContainerDiscovery {
+    /// 尊重明确且可用的本机默认环境；没有默认时只自动选择唯一可用环境。
+    pub fn automatic_index(&self) -> Option<usize> {
+        self.available
+            .iter()
+            .position(|item| item.preferred)
+            .or_else(|| (self.available.len() == 1).then_some(0))
+    }
+}
+
 /// 容器工具只通过该接口访问外部平台；具体 HTTP、socket 和 named pipe 代码留在基础设施层。
 #[async_trait]
 pub trait ContainerDriver: Send + Sync {
@@ -89,6 +115,23 @@ pub trait ContainerDriver: Send + Sync {
             crate::error::ContainerErrorCategory::Unsupported,
             "读取容器资源事件",
             "当前容器驱动不支持资源事件",
+        )
+        .into())
+    }
+
+    /// 旧驱动不执行本机发现，继续使用原有配置。
+    fn supports_local_discovery(&self) -> bool {
+        false
+    }
+
+    async fn discover_local_environments(
+        &self,
+        _cancellation: ContainerOperationCancellation,
+    ) -> Result<LocalContainerDiscovery> {
+        Err(crate::error::ContainerError::new(
+            crate::error::ContainerErrorCategory::Unsupported,
+            "发现本机容器环境",
+            "当前驱动不支持本机发现",
         )
         .into())
     }

@@ -189,6 +189,13 @@ impl<'a> Harness<'a> {
     }
 
     fn set_endpoint(&mut self, endpoint: &str, registry: bool) {
+        if !registry
+            && !self
+                .visual
+                .update(|_, app| self.view.read(app).engine_config_open)
+        {
+            self.click("container-engine-config-toggle");
+        }
         self.visual.update(|window, app| {
             self.view.update(app, |view, cx| {
                 let input = if registry {

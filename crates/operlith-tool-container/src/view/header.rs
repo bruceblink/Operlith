@@ -3,6 +3,10 @@ use super::*;
 impl Render for ContainerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.ensure_search_inputs(window, cx);
+        if self.engine_config_open && self.docker_endpoint_input.is_none() && self.service.is_some()
+        {
+            self.attach_docker_endpoint_input(window, cx);
+        }
         let theme = cx.theme().clone();
         let palette = operlith_ui::pulse_ui::pulse_palette(cx);
         let compact = f32::from(window.viewport_size().width) < 720.0;
@@ -125,11 +129,13 @@ impl ContainerView {
                     .child(
                         operlith_ui::pulse_ui::pulse_page_title(
                             "容器管理",
-                            Some(if docker {
-                                "Docker Engine 只读查询"
+                            if compact && self.selected_detail.is_some() {
+                                None
+                            } else if docker {
+                                Some("Docker Engine 只读查询")
                             } else {
-                                "Kubernetes 只读查询"
-                            }),
+                                Some("Kubernetes 只读查询")
+                            },
                             cx,
                         )
                         .flex_1()
@@ -176,7 +182,20 @@ impl ContainerView {
                     )),
             );
         header.when(docker, |header| {
-            header.child(self.render_engine_config(compact, cx))
+            // 窄窗口选中详情时，仅连接设置区域滚动。标题和刷新入口保持可见。
+            let config = self.render_engine_config(compact, cx);
+            let config = if compact && self.selected_detail.is_some() {
+                v_flex()
+                    .w_full()
+                    .flex_none()
+                    .max_h(px(48.0))
+                    .child(config)
+                    .overflow_y_scrollbar()
+                    .into_any_element()
+            } else {
+                config.into_any_element()
+            };
+            header.child(config)
         })
     }
 }

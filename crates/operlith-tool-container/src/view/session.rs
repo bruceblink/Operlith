@@ -16,6 +16,7 @@ impl ContainerView {
         self.service = Some(root.new_view_session());
         self.service_root = Some(root);
         self._quit_subscription = Some(cx.on_app_quit(|view, _| {
+            view.cancel_local_discovery();
             view.engine_draft_check.reset();
             view.registry_draft_check.reset();
             view.invalidate_requests();
@@ -75,6 +76,7 @@ impl ContainerView {
 
 impl Drop for ContainerView {
     fn drop(&mut self) {
+        self.cancel_local_discovery();
         self.stop_event_watch();
         self.engine_draft_check.reset();
         self.registry_draft_check.reset();

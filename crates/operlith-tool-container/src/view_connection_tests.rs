@@ -3,6 +3,12 @@
 use super::*;
 
 fn edit_engine(h: &mut Harness<'_>, address: &str) {
+    if !h
+        .visual
+        .update(|_, app| h.view.read(app).engine_config_open)
+    {
+        click(h.visual, "container-engine-config-toggle");
+    }
     h.visual.update(|window, app| {
         h.view.update(app, |view, cx| {
             let input = view.docker_endpoint_input.clone().expect("Engine 地址输入");
@@ -29,6 +35,7 @@ fn edit_registry(h: &mut Harness<'_>, address: &str) {
 fn editing_engine_address_keeps_active_target(cx: &mut TestAppContext) {
     let h = setup(cx);
     let active = h.visual.update(|_, app| h.view.read(app).profile.clone());
+    click(h.visual, "container-engine-config-toggle");
     h.visual.update(|window, app| {
         h.view.update(app, |view, cx| {
             let input = view.docker_endpoint_input.clone().expect("Engine 地址输入");

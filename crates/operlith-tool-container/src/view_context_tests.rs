@@ -8,6 +8,9 @@ use operlith_domain::entities::ContainerPlatform;
 mod support;
 use support::*;
 
+#[path = "view_local_discovery_tests.rs"]
+mod local_discovery_tests;
+
 #[gpui_kit::test]
 fn registry_summaries_distinguish_unconfigured_loading_empty_and_denied(cx: &mut TestAppContext) {
     use operlith_domain::error::ContainerErrorCategory;

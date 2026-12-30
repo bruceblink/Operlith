@@ -43,6 +43,10 @@ use operlith_domain::{
 mod resource_navigation;
 use resource_navigation::{compact_resource_button, resource_button};
 
+#[path = "view/draft_check.rs"]
+mod draft_check;
+use draft_check::DraftCheck;
+
 const RESOURCE_PAGE_SIZE: usize = 100;
 const MAX_CONTAINER_STATS_HISTORY: usize = 20;
 
@@ -304,6 +308,7 @@ pub struct ContainerView {
     service: Option<Arc<ContainerService>>,
     service_root: Option<Arc<ContainerService>>,
     event_watch: Option<event_refresh::EventWatch>,
+    local_discovery: local_discovery::LocalDiscoveryState,
     _quit_subscription: Option<Subscription>,
     registry_service: Option<Arc<ContainerRegistryService>>,
     registry_service_root: Option<Arc<ContainerRegistryService>>,
@@ -397,42 +402,6 @@ pub struct ContainerView {
     request_completions: Option<async_channel::Sender<(u64, bool)>>,
 }
 
-/// 编辑和停止等待都会更新编号，旧连接测试不能覆盖新草稿。
-struct DraftCheck<T> {
-    generation: u64,
-    pending: bool,
-    stopped: bool,
-    verified: Option<T>,
-    error: Option<String>,
-}
-
-impl<T> Default for DraftCheck<T> {
-    fn default() -> Self {
-        Self {
-            generation: 0,
-            pending: false,
-            stopped: false,
-            verified: None,
-            error: None,
-        }
-    }
-}
-
-impl<T> DraftCheck<T> {
-    fn reset(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
-        self.pending = false;
-        self.stopped = false;
-        self.verified = None;
-        self.error = None;
-    }
-
-    fn stop_waiting(&mut self) {
-        self.reset();
-        self.stopped = true;
-    }
-}
-
 #[path = "view/connection_drafts.rs"]
 mod connection_drafts;
 
@@ -463,6 +432,8 @@ mod header;
 #[cfg(all(test, unix))]
 #[path = "view_live_connection_tests.rs"]
 mod live_connection_tests;
+#[path = "view/local_discovery.rs"]
+mod local_discovery;
 #[path = "view/log_follow.rs"]
 mod log_follow;
 #[cfg(all(test, target_os = "macos"))]

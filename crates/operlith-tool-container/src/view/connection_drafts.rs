@@ -53,6 +53,7 @@ impl ContainerView {
         let Some(service) = self.service.clone() else {
             return;
         };
+        self.begin_manual_engine_connection();
         self.engine_draft_check.reset();
         let mut profile = self.profile.clone();
         profile.address = self.docker_endpoint.trim().to_owned();
@@ -99,8 +100,10 @@ impl ContainerView {
             cx.notify();
             return;
         }
+        let was_waiting = self.local_discovery.waiting_for_selection();
         self.engine_draft_check.reset();
-        if self.apply_docker_endpoint_change(profile.address) {
+        self.mark_manual_engine_adopted();
+        if self.apply_docker_endpoint_change(profile.address) || was_waiting {
             if self.section == ContainerSection::Overview {
                 self.refresh(cx);
             } else {
@@ -258,7 +261,8 @@ impl ContainerView {
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let theme = cx.theme().clone();
-        let in_use = self.docker_endpoint.trim() == self.profile.address.trim();
+        let in_use = !self.local_discovery.waiting_for_selection()
+            && self.docker_endpoint.trim() == self.profile.address.trim();
         let endpoint = self
             .docker_endpoint_input
             .as_ref()
@@ -323,44 +327,33 @@ impl ContainerView {
                         })),
                 )
             });
+        let discovery = self.render_local_discovery(cx);
+        let toggle = operlith_ui::clickable_button("container-engine-config-toggle")
+            .debug_selector(|| "container-engine-config-toggle".into())
+            .ghost()
+            .small()
+            .label(if self.engine_config_open {
+                "收起高级设置"
+            } else {
+                "高级连接设置"
+            })
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.engine_config_open = !this.engine_config_open;
+                cx.notify();
+            }));
+        let toolbar = operlith_ui::responsive_toolbar().items_center();
+        let toolbar = if compact && self.selected_detail.is_some() {
+            toolbar.child(toggle).child(discovery)
+        } else {
+            toolbar.child(discovery).child(toggle)
+        };
         v_flex()
             .id("container-connection-config")
             .debug_selector(|| "container-connection-config".into())
             .w_full()
             .gap(px(4.0))
-            .when(compact, |view| {
-                view.child(
-                    h_flex()
-                        .w_full()
-                        .min_w_0()
-                        .gap(px(6.0))
-                        .child(
-                            operlith_ui::clickable_button("container-engine-config-toggle")
-                                .debug_selector(|| "container-engine-config-toggle".into())
-                                .ghost()
-                                .small()
-                                .label(if self.engine_config_open {
-                                    "收起 Engine 设置"
-                                } else {
-                                    "Engine 设置"
-                                })
-                                .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                    this.engine_config_open = !this.engine_config_open;
-                                    cx.notify();
-                                })),
-                        )
-                        .when(!self.engine_config_open, |row| {
-                            row.child(draft_summary(
-                                "Engine",
-                                display_endpoint(&self.profile.address),
-                                &self.engine_draft_check,
-                                in_use,
-                                &theme,
-                            ))
-                        }),
-                )
-            })
-            .when(!compact || self.engine_config_open, |view| {
+            .child(toolbar)
+            .when(self.engine_config_open, |view| {
                 view.child(endpoint_toolbar).child(draft_summary(
                     "Engine",
                     display_endpoint(&self.profile.address),

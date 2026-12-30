@@ -29,7 +29,11 @@ fn accept(listener: &TcpListener, timeout: Duration) -> Result<Option<TcpStream>
     let start = Instant::now();
     while start.elapsed() < timeout {
         match listener.accept() {
-            Ok((stream, _)) => return Ok(Some(stream)),
+            Ok((stream, _)) => {
+                // macOS 的已接受连接可能继承监听器的非阻塞模式。
+                stream.set_nonblocking(false)?;
+                return Ok(Some(stream));
+            }
             Err(error) if error.kind() == ErrorKind::WouldBlock => {
                 thread::sleep(Duration::from_millis(5))
             }

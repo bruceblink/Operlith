@@ -42,7 +42,7 @@ use operlith_domain::{
         MAX_CONTAINER_RESOURCE_ITEMS, NetworkSortColumn, VolumeSortColumn,
     },
     error::{ContainerError, ContainerErrorCategory, DomainError, READ_ONLY_MESSAGE, Result},
-    traits::{ContainerEventSink, ContainerLogWarningSink},
+    traits::{ContainerEventSink, ContainerLogWarningSink, LocalContainerDiscovery},
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -104,6 +104,17 @@ impl ContainerDriver for DockerDriver {
             |docker, profile| Box::pin(event_operations::follow_events(docker, profile, sink)),
         )
         .await
+    }
+
+    fn supports_local_discovery(&self) -> bool {
+        true
+    }
+
+    async fn discover_local_environments(
+        &self,
+        cancellation: ContainerOperationCancellation,
+    ) -> Result<LocalContainerDiscovery> {
+        local_discovery::discover(cancellation).await
     }
 
     async fn test_connection(
@@ -502,6 +513,7 @@ mod driver_helpers;
 #[path = "driver_operations.rs"]
 mod driver_operations;
 mod event_operations;
+mod local_discovery;
 #[path = "log_assembly.rs"]
 mod log_assembly;
 #[path = "log_operations.rs"]
