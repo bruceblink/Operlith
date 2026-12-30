@@ -1,6 +1,6 @@
 # 工作台数据路径增量验收
 
-本记录对应[主计划任务节点表](../../01-development-plan.md#任务节点表)中的 10、11、12、13、22。任务 34 仍须在合流候选上核对数据与写入路径。下列结果只适用于注明的候选和环境。
+本记录对应[主计划任务节点表](../../01-development-plan.md#任务节点表)中的 10、11、12、13、22、23、24、25、26、27。任务 34 仍须在合流候选上核对数据与写入路径。下列结果只适用于注明的候选和环境。
 
 ## 10 SFTP 写入能力与未知结果
 
@@ -489,6 +489,32 @@ cargo +stable test --locked --offline -p operlith-infra-mqtt \
 
 主仓工具包测试 37 项通过。新增离屏测试 2 项通过。MQTT 基础设施库启用 `native` 后 17 项通过、1 项忽略。特性全目标严格 Clippy、工作区格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建均通过。全仓 `cargo test-all` 共 124 组，3,485 项通过、0 项失败、70 项忽略。新增实服测试不计入常规通过数，已单独精确运行。未设置隔离目录时，精确运行明确失败。构建仍有既有的 block 0.1.6 和 Apple ld 提示。
 
+## 27 S3 挂载前缀专项
+
+2026-12-30 主仓候选的父提交为 `51269fff`，源码树为 `7e8a793a84580bde7531b1c4906966a506ec2013`。使用 macOS ARM64 和 Rust stable 1.101.0。归档红例确认 S3 挂载未传入前缀，对象实际写到桶根。修复在 S3 驱动构建时传入挂载根路径。
+
+主仓使用专属 RustFS 回环服务复验 1 项，耗时 0.03 秒。回环端口为 58055。ARM64 镜像为 `rustfs/rustfs:latest`，镜像 ID 为 `sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620`。服务语义版本未核验。
+
+测试用两个前缀挂载写入同名相对键，核对两边的列表、内容和实际物理路径。同一挂载拒绝覆盖，另一挂载可创建。无前缀挂载可读写桶根。重复前缀路径明确返回不存在。应用配置定向测试确认前缀原样传递。桶删除返回 HTTP 204，复查桶列表为空。专属容器、网络和卷均已清理。
+
+### 复现条件与命令
+
+使用独占的本机 S3 兼容测试服务和专属桶。只绑定 `127.0.0.1`，使用本轮生成的合成凭据。测试前确认桶为空，结束后删除专属对象和桶并复核资源。测试需要设置 `OPERLITH_TEST_S3_PREFIX_PORT`、`OPERLITH_TEST_S3_PREFIX_BUCKET`、`OPERLITH_TEST_S3_PREFIX_ACCESS_KEY` 和 `OPERLITH_TEST_S3_PREFIX_SECRET_KEY`。缺少配置时测试明确失败。不要使用真实账号或将凭据写入日志。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --offline --locked -p operlith-infra-object-storage \
+  --test s3_mount_prefix s3_mount_prefixes_isolate_relative_keys_on_live_service \
+  -- --ignored --exact --test-threads=1
+cargo +stable test --offline --locked -p operlith-app --lib \
+  usecases::object_storage_service::mounts::tests::s3_compatible_mount_uses_the_account_endpoint \
+  -- --exact --test-threads=1
+```
+
+本项只验证本机 RustFS 的 S3 兼容路径和应用配置。历史误写到桶根的对象不会自动迁移。核对现有对象后，由用户决定是否单独迁移。COS、OSS、原生窗口和跨平台仍待验收。
+
+主仓格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建均通过。全仓 `cargo test-all` 共 125 组，3,485 项通过、0 项失败、72 项忽略。应用配置定向测试 1 项通过，S3 库测试 7 项通过。缺少专属端口时，精确实服测试退出码为 101，并明确报告缺失变量。
+
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 停启后持续读取和退出检查，以及任务 26 的 MQTT 断线状态与手动重订检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 停启后持续读取和退出检查、任务 26 的 MQTT 断线状态与手动重订检查，以及任务 27 的 S3 挂载前缀检查。当前记录不表示整阶段、所有平台或 CI 已通过。

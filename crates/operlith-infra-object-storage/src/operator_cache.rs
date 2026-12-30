@@ -144,6 +144,7 @@ fn build_operator(
                 .endpoint(mount.endpoint.as_str())
                 .access_key_id(account.access_key_id.expose_secret())
                 .secret_access_key(account.access_key_secret.expose_secret())
+                .root(root)
                 .disable_config_load();
             let operator =
                 Operator::new(builder).map_err(|error| map_opendal("operator", error))?;

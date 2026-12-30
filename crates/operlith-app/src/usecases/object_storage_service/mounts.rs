@@ -105,11 +105,14 @@ mod tests {
     #[test]
     fn s3_compatible_mount_uses_the_account_endpoint() {
         let mut account = ObjectStorageAccount::new("local", CloudProvider::S3Compatible);
-        account.manual_buckets = vec![ManualBucket::new("local-bucket", "us-east-1")];
+        let mut bucket = ManualBucket::new("local-bucket", "us-east-1");
+        bucket.root_prefix = Some("scope-a/".into());
+        account.manual_buckets = vec![bucket];
         account.s3_endpoint =
             Some(ObjectStorageEndpoint::parse_s3_compatible("http://127.0.0.1:9000").unwrap());
         let mounts = configured_mounts(&account).unwrap();
         assert_eq!(mounts[0].endpoint.as_str(), "http://127.0.0.1:9000");
+        assert_eq!(mounts[0].root_prefix.as_deref(), Some("scope-a/"));
         assert!(
             mounts[0]
                 .validate_for_provider(CloudProvider::S3Compatible)
