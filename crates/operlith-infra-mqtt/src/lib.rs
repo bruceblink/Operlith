@@ -495,6 +495,7 @@ mod native {
     include!("native/driver_operations.rs");
     include!("native/dynamic_security_protocol.rs");
     include!("native/mqtt_data_plane.rs");
+    include!("native/mqtt_publish.rs");
     include!("native/transport_support.rs");
 
     #[cfg(test)]

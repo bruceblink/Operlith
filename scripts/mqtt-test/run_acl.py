@@ -16,7 +16,10 @@ REPO = Path(__file__).resolve().parents[2]
 IMAGE = "eclipse-mosquitto:2.0.20"
 IMAGE_ID = "sha256:21421af7b32bf9ce508e9090c8eb13bb81f410ca778dc205506180a6f862d0eb"
 PLUGIN = Path("/Applications/Docker.app/Contents/Resources/cli-plugins/docker-compose")
-TEST = "docker_mosquitto_rejects_unauthorized_subscriptions"
+CASES = {
+    "subscribe": ("docker_acl", "docker_mosquitto_rejects_unauthorized_subscriptions"),
+    "publish-rejection": ("docker_publish_acl", "docker_mqtt5_publish_rejection_is_not_success"),
+}
 
 
 def docker(engine, env, *args):
@@ -43,7 +46,14 @@ def compose(engine, env, root, project, *args):
                   "-f", str(root / "compose.yaml"), *args)
 
 
-def acl_config():
+def acl_config(case, token):
+    if case == "publish-rejection":
+        acls = [{"acltype": "publishClientSend", "topic": f"operlith/publish/{token}/{suffix}",
+                 "allow": allowed, "priority": 0}
+                for suffix, allowed in (("allowed-1", True), ("allowed-2", True), ("denied", False))]
+        return {"anonymousGroup": "test", "clients": [],
+                "groups": [{"groupname": "test", "roles": [{"rolename": "test", "priority": 0}]}],
+                "roles": [{"rolename": "test", "acls": acls}]}
     acls = []
     for version in ("3", "5"):
         for suffix in ("allowed", "denied"):
@@ -59,11 +69,11 @@ def acl_config():
             "roles": [{"rolename": "test", "acls": acls}]}
 
 
-def prepare(root, project):
+def prepare(root, project, case):
     config = root / "config"
     config.mkdir(mode=0o755)
     config.chmod(0o755)
-    (config / "security.json").write_text(json.dumps(acl_config()), encoding="utf8")
+    (config / "security.json").write_text(json.dumps(acl_config(case, project.rsplit("-", 1)[1])), encoding="utf8")
     (config / "mosquitto.conf").write_text(
         "listener 1883 0.0.0.0\nallow_anonymous true\npersistence false\n"
         "log_dest stdout\nplugin /usr/lib/mosquitto_dynamic_security.so\n"
@@ -134,9 +144,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--source-root", type=Path, default=REPO)
     parser.add_argument("--target-dir", type=Path, required=True)
+    parser.add_argument("--case", choices=CASES, default="subscribe")
     args = parser.parse_args()
+    test_target, test_name = CASES[args.case]
     source, target = args.source_root.resolve(strict=True), args.target_dir.resolve()
-    if not (source / "crates/operlith-infra-mqtt/tests/docker_acl.rs").is_file():
+    if not (source / f"crates/operlith-infra-mqtt/tests/{test_target}.rs").is_file():
         raise RuntimeError("源码缺少 ACL 测试")
     if os.environ.get("DOCKER_HOST") or os.environ.get("DOCKER_CONTEXT"):
         raise RuntimeError("不允许覆盖 Docker 端点")
@@ -158,10 +170,10 @@ def main():
             raise RuntimeError("缓存镜像身份不匹配")
         if any(resources(engine, env, project).values()):
             raise RuntimeError("专属项目已存在")
-        prepare(root, project)
+        prepare(root, project, args.case)
         compose(engine, env, root, project, "config", "--quiet")
         cargo = ["cargo", "+stable", "test", "--offline", "--locked", "-p", "operlith-infra-mqtt",
-                 "--features", "native", "--test", "docker_acl"]
+                 "--features", "native", "--test", test_target]
         env.update(CARGO_TARGET_DIR=str(target), CARGO_BUILD_JOBS="3")
         subprocess.run(cargo + ["--no-run"], cwd=source, env=env, check=True, timeout=600)
         try:
@@ -169,8 +181,12 @@ def main():
             compose(engine, env, root, project, "up", "-d", "--no-build", "--pull", "never")
             initial, port = verify(engine, env, root, project, complete=True)
             wait_ready(port)
-            env["OPERLITH_TEST_MQTT_ACL_PORT"] = str(port)
-            result = subprocess.run(cargo + ["--", "--ignored", "--exact", TEST, "--nocapture", "--test-threads=1"],
+            if args.case == "subscribe":
+                env["OPERLITH_TEST_MQTT_ACL_PORT"] = str(port)
+            else:
+                env["OPERLITH_TEST_MQTT_PUBLISH_ACL_PORT"] = str(port)
+                env["OPERLITH_TEST_MQTT_PUBLISH_ACL_ID"] = project.rsplit("-", 1)[1]
+            result = subprocess.run(cargo + ["--", "--ignored", "--exact", test_name, "--nocapture", "--test-threads=1"],
                                     cwd=source, env=env, capture_output=True, text=True, timeout=120)
             output = result.stdout + "\n" + result.stderr
             log_dir = source / "target" / "mqtt-acl-evidence"
@@ -181,7 +197,7 @@ def main():
                 file.write(output)
             names = re.findall(r"(?m)^test ([\w:]+) \.\.\.", output)
             summaries = re.findall(r"(?m)^test result:[^\r\n]*", output)
-            if (result.returncode or names != [TEST] or len(summaries) != 1
+            if (result.returncode or names != [test_name] or len(summaries) != 1
                     or not summaries[0].startswith("test result: ok. 1 passed; 0 failed;")):
                 raise RuntimeError(f"精确测试失败，日志 {log.name}")
             if verify(engine, env, root, project, complete=True) != (initial, port):

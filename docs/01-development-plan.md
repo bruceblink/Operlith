@@ -48,9 +48,11 @@
 
 任务 26 已通过 MQTT 断线状态与手动重订的本机专项验证。两种协议的真实驱动测试通过，离屏测试验证了动态订阅行的状态和重订入口。原生窗口、跨平台、权限与完整矩阵仍待核对。任务 35 汇合时需复验断线状态和手动重订。见[MQTT 断线与手动重订专项](testing/2026-12-29-workbench/02-domain-verification.md#26-mqtt-断线与手动重订专项)。
 
-任务 26 的真实订阅权限拒绝专项已通过。MQTT 5 返回 `NotAuthorized`，3.1.1 返回 `Failure`。同一订阅会话仍收到授权主题的消息。候选全仓 `cargo test-all` 的 128 套件共 3,490 项通过、0 项失败、90 项忽略。发布拒绝原因、管理权限、原生窗口和跨平台仍待核对。见[MQTT 订阅权限专项](testing/2026-12-29-workbench/02-domain-verification.md#26-mqtt-订阅权限专项)。
+任务 26 的真实订阅权限拒绝专项已通过。MQTT 5 返回 `NotAuthorized`，3.1.1 返回 `Failure`。同一订阅会话仍收到授权主题的消息。该候选全仓 `cargo test-all` 的 128 套件共 3,490 项通过、0 项失败、90 项忽略。见[MQTT 订阅权限专项](testing/2026-12-29-workbench/02-domain-verification.md#26-mqtt-订阅权限专项)。
 
 任务 26 的 MQTT 5 真实 Broker 停启与 GPUI 离屏视图专项已通过。同一视图在断线后结束订阅，用户点击行按钮重订后收到新消息。原生窗口、MQTT 3.1.1 视图和跨平台仍待验收。任务 35 汇合时需复验。见[MQTT 5 视图停启专项](testing/2026-12-29-workbench/02-domain-verification.md#26-mqtt-5-视图停启专项)。
+
+任务 26 的 MQTT 5 QoS 1 和 QoS 2 发布拒绝已通过本机真实 Broker 专项。驱动将拒绝回执返回为不可重试的 `PermissionDenied`，授权发布仍成功。管理权限、原生窗口和跨平台仍待验收。任务 35 汇合时需复验。见[MQTT 5 发布拒绝专项](testing/2026-12-29-workbench/02-domain-verification.md#26-mqtt-5-发布拒绝专项)。
 
 任务 27 的 S3 挂载前缀修复已通过本机 RustFS 专项复验。两个挂载的同名相对键分别写入各自前缀，拒绝覆盖和桶根读写也已核对。历史误写到桶根的对象不会自动迁移。COS、OSS、原生窗口和跨平台仍待验收。见[S3 挂载前缀专项](testing/2026-12-29-workbench/02-domain-verification.md#27-s3-挂载前缀专项)。
 

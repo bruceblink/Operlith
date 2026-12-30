@@ -1028,7 +1028,7 @@ python3 -B scripts/mqtt-test/run-ui-reconnect.py \
 
 测试用只读 Dynamic Security 配置设置合成匿名角色。角色允许正主题过滤器，拒绝负主题过滤器。真实驱动收到 MQTT 5 的 `NotAuthorized` 和 MQTT 3.1.1 的通用 `Failure`，并将对应订阅标为 `Rejected`。同一会话仍收到正主题消息，负主题消息未进入该订阅结果。两种协议的订阅任务取消后均完成 `join`。
 
-独立发布端使用 QoS 1，测试核对发布回执。当前驱动没有向调用者返回 MQTT 5 的 PubAck 原因，本项没有核验发布拒绝原因。此项只覆盖真实驱动的订阅阶段。权限管理、原生窗口和跨平台仍待验收。
+独立发布端使用 QoS 1，测试核对发布回执。该候选的驱动尚未向调用者返回 MQTT 5 的 PubAck 原因，本项没有核验发布拒绝原因。此项只覆盖真实驱动的订阅阶段。发布拒绝修复见[发布拒绝专项](#26-mqtt-5-发布拒绝专项)。权限管理、原生窗口和跨平台仍待验收。
 
 归档首次启动时，镜像声明的两个匿名卷使资源核验失败。核对容器和卷的独占关系后清理。脚本随后用临时内存文件系统覆盖 `/mosquitto/data` 和 `/mosquitto/log`，并核对挂载类型和归属。复跑通过。
 
@@ -1046,6 +1046,30 @@ python3 -B scripts/mqtt-test/run_acl.py --target-dir "$(pwd -P)/target/mqtt-acl-
 脚本运行 `docker_mosquitto_rejects_unauthorized_subscriptions`，要求精确结果为 1 项通过。MQTT 基础设施库启用 `native` 后 17 项通过、0 项失败、1 项忽略。新增实服测试单独运行。格式、严格 Clippy 和 Python 语法检查通过。
 
 候选全仓 `cargo test-all` 共 128 套件，3,490 项通过、0 项失败、90 项忽略。忽略的实服测试不计入常规通过数。构建仍有既有的 block 0.1.6 未来兼容提示和 Apple ld 提示。上述结果适用于本轮候选和本机环境。
+
+## 26 MQTT 5 发布拒绝专项
+
+主仓父提交为 `ada10f93`，源码树为 `7705d3ac7f2a364ade0fc7b2ce3b55cbc7059e45`。使用 macOS ARM64、Rust stable 1.101.0 和本机 Mosquitto 2.0.20。镜像 ID 与[订阅权限专项](#26-mqtt-订阅权限专项)一致。
+
+基线红例耗时 15.02 秒。独立 MQTT 客户端确认 Broker 的 `PUBACK` 和 `PUBREC` 均返回 `NotAuthorized`。旧驱动对这两种拒绝分别返回成功和超时。修复后，MQTT 5 驱动读取拒绝原因，返回不可重试的 `PermissionDenied`。授权发布仍成功。单元测试核对 `NoMatchingSubscribers` 可接受，其他负回执映射为 `Protocol`。QoS 2 收到成功 `PUBREC` 后继续等待 `PUBCOMP`。
+
+主仓真实发布专项通过 1 项，耗时 0.02 秒，回环端口为 62687。同候选的默认订阅权限专项通过 1 项，耗时 0.76 秒，端口为 62715。GPUI 视图停启专项通过 1 项，耗时 3.70 秒，端口为 62744。各轮专属容器、网络和卷清理后计数均为 0。发布拒绝的真实测试覆盖 MQTT 5 QoS 1 和 QoS 2。QoS 0 没有发布回执。MQTT 3.1.1 的发布回执不携带拒绝原因，服务端可按正常 QoS 确认或关闭连接。见 [OASIS MQTT 3.1.1 第 3.3.4 至 3.3.5 节](https://docs.oasis-open.org/mqtt/mqtt/v3.1.1/os/mqtt-v3.1.1-os.html)。管理权限、原生窗口和跨平台仍待验收。
+
+### 复现条件与命令
+
+使用本机 Docker Desktop 的 `desktop-linux` 和上述缓存镜像。协调程序每轮创建独占项目和随机回环端口，禁止拉取镜像。发布和订阅权限测试分别运行，视图停启测试使用独立 Broker。脚本核对资源身份并清理本轮资源。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B scripts/mqtt-test/run_acl.py --case publish-rejection \
+  --target-dir "$(pwd -P)/target/mqtt-acl-build"
+python3 -B scripts/mqtt-test/run_acl.py \
+  --target-dir "$(pwd -P)/target/mqtt-acl-build"
+python3 -B scripts/mqtt-test/run-ui-reconnect.py \
+  --target-dir "$(pwd -P)/target/mqtt-ui-reconnect-build"
+```
+
+MQTT 基础设施库启用 `native` 后 18 项通过、0 项失败、1 项忽略。格式、尺寸和日志检查、全目标检查、严格 Clippy、锁定构建与 Python 语法检查均通过。全仓 `cargo test-all` 共 129 组，3,491 项通过、0 项失败、92 项忽略。真实测试单独运行。构建仍有 Apple ld `__eh_frame` 和 block v0.1.6 的既有提示。任务 35 需在汇合候选上复验发布拒绝、订阅权限和视图停启。
 
 ## 27 S3 挂载前缀专项
 
