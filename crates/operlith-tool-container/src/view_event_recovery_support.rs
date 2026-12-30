@@ -25,6 +25,9 @@ use serde_json::Value;
 
 use super::{ContainerSection, ContainerView};
 
+#[path = "view_event_second_fixture.rs"]
+mod second_fixture;
+
 const NAME: &str = "/operlith-c0-stream-5372d56d-stream-1";
 const PROJECT: &str = "operlith-c0-stream-5372d56d";
 const FIXTURE: &str = "stream-5372d56d";

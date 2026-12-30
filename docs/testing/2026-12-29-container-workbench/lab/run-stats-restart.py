@@ -1,6 +1,7 @@
 """在专属 C0 容器上验证重启后的指标失效。"""
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -24,9 +25,9 @@ TEST = "view::stats_live_tests::restart_tests::real_restart_invalidates_previous
 
 
 class Fixture:
-    def __init__(self, source, env):
+    def __init__(self, source, env, engine=None):
         self.env = env
-        self.engine = Path(env["HOME"]) / ".docker/run/docker.sock"
+        self.engine = engine or Path(env["HOME"]) / ".docker/run/docker.sock"
         self.compose_file = source / "docs/testing/2026-12-29-container-c0/lab/stream.yaml"
         self.id = None
 
@@ -36,6 +37,15 @@ class Fixture:
     def compose(self, *args):
         return self.docker("compose", "--env-file", "/dev/null", "-p", PROJECT,
                            "-f", str(self.compose_file), *args)
+
+    def info(self):
+        fields = self.docker("info", "--format",
+                             "{{.ID}}|{{.OSType}}|{{.Architecture}}|{{.ServerVersion}}|{{.Containers}}").split("|")
+        require(len(fields) == 5 and fields[0] and fields[1] == "linux"
+                and fields[2] in ("aarch64", "arm64") and re.fullmatch(r"[\w.+-]+", fields[3])
+                and fields[4].isdigit(), "Engine 信息无效")
+        return {"id": fields[0], "os": fields[1], "arch": fields[2],
+                "version": fields[3], "containers": int(fields[4])}
 
     def verify(self, complete=False, allow_paused=False):
         label = "label=com.docker.compose.project=" + PROJECT
@@ -74,13 +84,26 @@ class Fixture:
 
 
 def execute(source, target, *, test_name=TEST, proxy_script="event_proxy.py",
-            evidence="stats-restart-evidence", replay=False):
+            evidence="stats-restart-evidence", replay=False, second_socket=None):
     env = {"PATH": os.environ["PATH"], "HOME": os.environ["HOME"], "LC_ALL": "C",
            "CARGO_NET_OFFLINE": "true", "CARGO_BUILD_JOBS": "3", "CARGO_TARGET_DIR": str(target)}
     COMMON["preflight"](env)
     print(run(["rustup", "run", "stable", "rustc", "-Vv"], env), flush=True)
     fixture = Fixture(source, env)
     require(fixture.compose("config", "--quiet") == "" and fixture.verify() is None, "C0 项目已存在")
+    second = Fixture(source, env, second_socket) if second_socket else None
+    engine_info = None
+    if second:
+        first_info, second_info = fixture.info(), second.info()
+        require(first_info["id"] != second_info["id"] and second_info["containers"] == 0,
+                "需要无其他容器的独立 Engine")
+        image = second.docker("image", "inspect", "alpine:3.20", "--format",
+                              "{{.Id}}|{{.Os}}|{{.Architecture}}").split("|")
+        require(image == [IMAGE, "linux", "arm64"] and second.verify() is None,
+                "第二 Engine 缓存镜像或项目身份不匹配")
+        engine_info = [{**{k: v for k, v in info.items() if k != "id"},
+                        "id_sha256": hashlib.sha256(info["id"].encode()).hexdigest()}
+                       for info in (first_info, second_info)]
     cargo = ["cargo", "+stable", "test", "--offline", "--locked", "-p", "operlith-tool-container",
              "--lib", test_name]
     listing = run([*cargo, "--", "--ignored", "--exact", "--list"], env, cwd=source, timeout=1800)
@@ -90,6 +113,8 @@ def execute(source, target, *, test_name=TEST, proxy_script="event_proxy.py",
     reports = source / "target" / evidence
     reports.mkdir(parents=True, exist_ok=True)
     report = Path(tempfile.mkdtemp(prefix="run-", dir=reports))
+    if engine_info:
+        write_private(report / "engines.json", json.dumps(engine_info, sort_keys=True) + "\n")
     root.mkdir(mode=0o700)
     if replay:
         write_private(root / "replay", "idle\n")
@@ -98,6 +123,14 @@ def execute(source, target, *, test_name=TEST, proxy_script="event_proxy.py",
         fixture.compose("up", "-d", "--wait", "--pull", "never", "--no-build")
         fixture.id = fixture.verify(True)
         fixture.docker("container", "exec", fixture.id, "test", "-f", "/tmp/operlith-stream-ready")
+        if second:
+            second.compose("up", "-d", "--wait", "--pull", "never", "--no-build")
+            second.id = second.verify(True)
+            require(fixture.id != second.id and second.info()["containers"] == 1,
+                    "第二 Engine 容器身份或数量异常")
+            second.docker("container", "exec", second.id, "test", "-f", "/tmp/operlith-stream-ready")
+            write_private(report / "containers.json",
+                          json.dumps({"first": fixture.id, "second": second.id}, sort_keys=True) + "\n")
         proxy_env = dict(env, PYTHONPATH=str(LAB))
         with (root / "proxy.log").open("x", encoding="utf8") as output:
             proxy = subprocess.Popen(["python3", "-B", str(LAB / proxy_script), str(root), fixture.id],
@@ -106,6 +139,9 @@ def execute(source, target, *, test_name=TEST, proxy_script="event_proxy.py",
                  "代理启动超时", proxy)
         test_env = dict(env, DOCKER_HOST="unix://" + str(root / "engine.sock"),
                         OPERLITH_TEST_STREAM_ID=fixture.id)
+        if second:
+            test_env.update(OPERLITH_TEST_SECOND_DOCKER_SOCKET=str(second.engine),
+                            OPERLITH_TEST_SECOND_STREAM_ID=second.id)
         with (root / "test.log").open("x", encoding="utf8") as output:
             child = subprocess.Popen([*cargo, "--", "--ignored", "--exact", "--nocapture", "--test-threads=1"],
                                      cwd=source, env=test_env, stdout=output, stderr=subprocess.STDOUT,
@@ -121,7 +157,14 @@ def execute(source, target, *, test_name=TEST, proxy_script="event_proxy.py",
                     and counts["replay_failed"] == 0 and counts["captured_unpause"] == 1
                     and counts["replay_captured"] == 2 and counts["event_active"] == 0,
                     "重放计数或活动流异常")
-        print("专属事件重放测试 1/1 通过" if replay else "专属重启测试 1/1 通过", flush=True)
+        if second:
+            counts = json.loads((root / "stats.json").read_text(encoding="utf8"))
+            require(counts["held"] == 1 and counts["hold_attempts"] == 1
+                    and counts["hold_sent"] + counts["hold_cancelled"] == 1
+                    and counts["hold_expired"] == 0 and counts["event_active"] == 0
+                    and counts["denied"] == 0, "第一 Engine 代理计数异常")
+        print("双 Engine 测试 1/1 通过" if second else
+              "专属事件重放测试 1/1 通过" if replay else "专属重启测试 1/1 通过", flush=True)
     finally:
         try:
             if child and child.poll() is None:
@@ -136,7 +179,13 @@ def execute(source, target, *, test_name=TEST, proxy_script="event_proxy.py",
         for name in ("test.log", "proxy.log", "stats.json"):
             if (root / name).is_file():
                 write_private(report / name, (root / name).read_text(encoding="utf8", errors="replace"))
-        fixture.cleanup()
+        try:
+            if second:
+                require(second.info()["containers"] in (0, 1), "第二 Engine 出现其他容器")
+                second.cleanup()
+                require(second.info()["containers"] == 0, "第二 Engine 容器未清零")
+        finally:
+            fixture.cleanup()
         require(set(p.name for p in root.iterdir()) <= {"mode", "stats.json", "test.log", "proxy.log", "replay"},
                 "私有目录含未知文件")
         for path in root.iterdir():

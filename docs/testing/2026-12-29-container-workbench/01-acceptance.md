@@ -599,6 +599,80 @@ python3 -B docs/testing/2026-12-29-container-workbench/lab/run-event-replay.py \
   --target-dir "$PWD/target"
 ```
 
+### 双引擎事件与请求隔离（任务 08 第十三项）
+
+本项使用 Docker Desktop 的 Engine A 和本机 Lima 虚拟机中的独立 Docker Engine B。第七项记录同一 Engine 的双代理切换。两边各创建一个同名 C0 容器，完整容器 ID 和 Engine ID 必须不同。
+
+本轮准备核对 A 为 Docker Desktop 29.10.1 Linux ARM64，内核为 `7.0.14-linuxkit`。B 使用 Lima 2.3.2 和 VZ，来宾 Docker Engine 为 29.10.2 Linux ARM64，内核为 `7.0.0-48-generic`。两个 Engine 的 ID 不同。B 启动时没有容器。来宾的 `findmnt` 未发现 virtiofs、9p 或 sshfs 挂载。B 的 socket 由系统创建为 0600，私有根目录为 0700。镜像导入后，两边 Alpine 的 ID、系统和架构一致。
+
+基线为 `7e110f0e`，最终代码树为 `f931a0c4f778b52c00a5abb6beaeb8b252fd0e31`。双引擎真实测试通过 1/1，耗时 2.00 秒。A 列表挂起确认用时 25 ms。B 草稿测试、列表和详情读取分别用时 24、23、28 ms。释放 A 响应用时 21 ms。时间仅为本轮观测。
+
+A 代理记录 hold_attempts=1、hold_cancelled=1、hold_sent=0、hold_expired=0。A 列表请求取消，未将挂起响应送入新视图。A 列表共 2 次、订阅 1 次、活动流为 0。B 的真实暂停与恢复事件驱动列表和同一 B 详情回读，分别用时 412 和 446 ms。两次均早于周期核对。退出后四类驱动待处理读取均为 0。
+
+同树复跑[事件乱序重放](#在途列表期间的事件乱序重放任务-08-第十二项)通过 1/1，耗时 5.42 秒，退出 25 ms。全仓 `cargo test-all` 共 132 组，3,503 项通过、0 项失败、109 项默认忽略。真实测试另计。格式、尺寸、日志、全目标检查、严格 Clippy、锁定构建、Python 语法与帮助检查及 43 项离线代理测试均通过。
+
+两边 C0 专属容器、网络和卷均已清理。临时 B 虚拟机已停止并删除，socket、私有目录和回环 SSH 监听均已消失。宿主 Docker context 仍只有 `default` 和 `desktop-linux`。Lima 公共下载缓存保留。
+
+#### 准备和复现
+
+需要 macOS ARM64、官方 Lima 2.3.2、Docker Desktop 的本机 `desktop-linux` 和本地缓存的 `alpine:3.20`。Lima 首次准备会下载 Ubuntu 镜像。以下命令使用独立私有实例目录，不创建或切换 Docker context。上下文、镜像或路径不符时停止。
+
+```zsh
+(
+  set -eu
+  umask 077
+  unset DOCKER_HOST DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH
+  [[ "$(uname -s)" == Darwin && "$(uname -m)" == arm64 ]] || exit 1
+  [[ "$(docker context inspect desktop-linux --format '{{.Endpoints.docker.Host}}')" == "unix://$HOME/.docker/run/docker.sock" ]] || exit 1
+  limactl --version
+  [[ "$(limactl --version)" == *"2.3.2"* ]] || exit 1
+  TMP_ROOT=$(cd /tmp && pwd -P)
+  VM_ROOT=$(mktemp -d "$TMP_ROOT/ol08vm.XXXXXXXX")
+  print -r -- "本轮私有目录=$VM_ROOT"
+  printf '%s\n' operlith-08-engine-b > "$VM_ROOT/.operlith-08-engine-b"
+  export LIMA_HOME="$VM_ROOT/lima" XDG_CACHE_HOME="$VM_ROOT/cache"
+  mkdir -p "$LIMA_HOME" "$XDG_CACHE_HOME"
+  limactl start --name=engine-b --vm-type=vz --cpus=2 --memory=4 \
+    --disk=16 --mount-none --tty=false --timeout=8m template:docker-rootful
+  SECOND_SOCKET="$LIMA_HOME/engine-b/sock/docker.sock"
+  [[ -S "$SECOND_SOCKET" && "$(stat -f '%Lp %u' "$SECOND_SOCKET")" == "600 $(id -u)" ]] || exit 1
+  [[ "$(cd "$(dirname "$SECOND_SOCKET")" && pwd -P)/docker.sock" == "$SECOND_SOCKET" ]] || exit 1
+  docker --context desktop-linux image inspect alpine:3.20 --format '{{.Id}} {{.Os}} {{.Architecture}}'
+  docker --context desktop-linux image save -o "$VM_ROOT/alpine.tar" alpine:3.20
+  docker --host "unix://$SECOND_SOCKET" image load -i "$VM_ROOT/alpine.tar"
+  A_IMAGE=$(docker --context desktop-linux image inspect alpine:3.20 --format '{{.Id}} {{.Os}} {{.Architecture}}')
+  B_IMAGE=$(docker --host "unix://$SECOND_SOCKET" image inspect alpine:3.20 --format '{{.Id}} {{.Os}} {{.Architecture}}')
+  [[ "$A_IMAGE" == "$B_IMAGE" && "$A_IMAGE" == "sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc linux arm64" ]] || exit 1
+  python3 -B docs/testing/2026-12-29-container-workbench/lab/run-distinct-engines.py \
+    --second-socket "$SECOND_SOCKET" --target-dir "$PWD/target"
+)
+```
+
+在项目根目录执行。脚本核对两边 Engine ID、专属容器身份和资源范围。脚本只清理两边本轮 C0 项目。随后在原终端输入本轮私有目录，核对该目录标记、所有者、权限与实例身份。确认仅有本轮实例后，在该私有 `LIMA_HOME` 下停止并删除 `engine-b`。确认实例和 socket 均已消失，再清理本轮私有目录。失败或身份不符时停止，不操作其他实例。
+
+```zsh
+read "VM_ROOT?请输入本轮私有目录 "
+TMP_ROOT=$(cd /tmp && pwd -P)
+[[ "${VM_ROOT:h}" == "$TMP_ROOT" && "${VM_ROOT:t}" == ol08vm.* && ! -L "$VM_ROOT" ]] || exit 1
+[[ "$(stat -f '%Lp %u' "$VM_ROOT")" == "700 $(id -u)" && "$(cat "$VM_ROOT/.operlith-08-engine-b")" == operlith-08-engine-b ]] || exit 1
+(
+  set -eu
+  setopt pipefail
+  export LIMA_HOME="$VM_ROOT/lima" XDG_CACHE_HOME="$VM_ROOT/cache"
+  limactl list --json | python3 -B -c '
+import json, sys
+rows = [json.loads(line) for line in sys.stdin if line.strip()]
+if len(rows) != 1 or rows[0]["name"] != "engine-b" or rows[0]["dir"] != sys.argv[1]:
+    raise SystemExit("实例归属不匹配")
+' "$LIMA_HOME/engine-b"
+  limactl stop engine-b
+  limactl delete engine-b
+  [[ ! -e "$LIMA_HOME/engine-b" && ! -S "$LIMA_HOME/engine-b/sock/docker.sock" ]] || exit 1
+)
+```
+
+确认私有目录只含本轮生成的 Lima 实例数据、私有缓存、镜像归档和标记后再删除。macOS 上 Lima 的公共下载缓存位于用户标准缓存目录，`XDG_CACHE_HOME` 不覆盖该位置。清理本轮实例时保留公共下载缓存。独立引擎不等于真实授权策略变化。其他平台和原生窗口仍需单独验收。
+
 ### 单次指标缺失值（任务 09 第一项）
 
 2026-12-30，基线为 `3fdfbbd6`。未计说明文档的候选 Git tree 为 `aa4d3c69511347a24f763ea40ab297979d4729ec`。5 项映射回归在修复前失败，修复后通过。复现步骤见[事件断连与恢复](lab/01-event-recovery.md)。

@@ -14,6 +14,9 @@ use super::{
     event_recovery_support::{Fixture, Proxy, RecoveryView, state_is},
 };
 
+#[path = "view_endpoint_engines_live_tests.rs"]
+mod engines_tests;
+
 const QUICK: Duration = Duration::from_secs(10);
 
 fn second_endpoint(proxy: &Proxy) -> String {
