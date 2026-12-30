@@ -1166,6 +1166,28 @@ cargo +stable test --offline --locked -p operlith-tool-object-storage --lib \
 
 对象存储工具包常规测试 44 项通过、0 项失败、1 项忽略。精确实服测试已单独运行。格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、81 项忽略。
 
+## 27 S3 覆盖确认目标专项
+
+主仓父提交为 `3115952a`，源码树为 `259668b6a5790082a2c2f56d55303979cdc147c8`。使用 macOS ARM64、Rust stable 1.101.0 和专属 RustFS。Linux/ARM64 缓存镜像 ID 为 `sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620`。
+
+测试在 A、B 挂载的相同相对键写入不同内容。A 的真实 `Refuse` 上传返回 `Conflict` 后，测试才暂停结果交付。GPUI 离屏测试调用正式 `select_mount` 切到 B，未点击可见挂载行。释放 A 的冲突结果后，测试点击真实覆盖确认。独立驱动在冲突前后回读，确认覆盖前两边内容未变。覆盖完成后只有 A 的对象被替换，B 的内容不变，界面仍选中 B。
+
+主仓精确测试通过 1 项，耗时 0.16 秒，回环端口为 64461。专属对象、桶、容器、卷和网络均已清理。测试仅使用隔离文件和合成身份。原生文件选择、可见挂载行切换、服务端访问控制、COS、OSS 和跨平台未覆盖。任务 35 需在汇合候选上复验。
+
+### 复现条件与命令
+
+沿用[S3 只读界面专项](#27-s3-只读界面专项)的专属环境变量 `OPERLITH_TEST_S3_PREFIX_PORT`、`OPERLITH_TEST_S3_PREFIX_BUCKET`、`OPERLITH_TEST_S3_PREFIX_ACCESS_KEY` 和 `OPERLITH_TEST_S3_PREFIX_SECRET_KEY`。每轮新建空桶，只绑定本机回环地址。使用合成凭据，结束后核对并清理专属对象、桶和资源。不要将凭据写入仓库或日志。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --offline --locked -p operlith-tool-object-storage --lib \
+  views::render_test::live_browse_tests::conflict_switch_tests::real_upload_conflict_keeps_original_mount_after_switch \
+  -- --ignored --exact --nocapture --test-threads=1
+cargo +stable clippy --offline --locked -p operlith-tool-object-storage --all-targets -- -D warnings
+```
+
+格式、尺寸和日志检查、全目标检查、工作区与对象存储工具包严格 Clippy、锁定构建均通过。对象存储工具包常规测试 44 项通过、0 项失败、2 项忽略。精确实服测试单独运行。全仓 `cargo test-all` 共 130 组，3,492 项通过、0 项失败、94 项忽略。构建仍有 Apple ld `__eh_frame` 和 block v0.1.6 的既有提示。
+
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组、Schema Registry 版本与端点移除及 Broker JMX 指标检查、任务 26 的 MQTT 断线状态、手动重订、订阅权限、发布拒绝和持续背压取消检查，以及任务 27 的 S3 挂载前缀与只读浏览检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组、Schema Registry 版本与端点移除及 Broker JMX 指标检查、任务 26 的 MQTT 断线状态、手动重订、订阅权限、发布拒绝和持续背压取消检查，以及任务 27 的 S3 挂载前缀、只读浏览和覆盖确认目标检查。当前记录不表示整阶段、所有平台或 CI 已通过。

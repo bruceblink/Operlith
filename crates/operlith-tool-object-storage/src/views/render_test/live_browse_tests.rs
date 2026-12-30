@@ -14,6 +14,9 @@ use operlith_infra_object_storage::ObjectStorageInfra;
 
 use super::{add_workspace_window, *};
 
+#[path = "live_conflict_switch_tests.rs"]
+mod conflict_switch_tests;
+
 struct AccountStorage(ObjectStorageAccount);
 
 #[async_trait]
