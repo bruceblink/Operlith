@@ -149,6 +149,7 @@
             })?;
         let (client, mut eventloop) = create_v311_client(profile)?;
         let mut subscribe_sent = false;
+        let mut subscribe_id = None;
         let mut publish_sent = false;
         loop {
             match eventloop
@@ -165,7 +166,12 @@
                         })?;
                     subscribe_sent = true;
                 }
-                Event::Incoming(Incoming::SubAck(_)) if !publish_sent => {
+                Event::Outgoing(Outgoing::Subscribe(id)) if !publish_sent => {
+                    subscribe_id = Some(id);
+                }
+                Event::Incoming(Incoming::SubAck(ack)) if !publish_sent => {
+                    check_management_suback_id(subscribe_id, ack.pkid)?;
+                    check_management_suback_v311(&ack.return_codes)?;
                     client
                         .publish(
                             DYNSEC_REQUEST_TOPIC,
@@ -199,6 +205,7 @@
             })?;
         let (client, mut eventloop) = create_v5_client(profile)?;
         let mut subscribe_sent = false;
+        let mut subscribe_id = None;
         let mut publish_sent = false;
         loop {
             match eventloop
@@ -220,7 +227,12 @@
                         })?;
                     subscribe_sent = true;
                 }
-                rumqttc::v5::Event::Incoming(rumqttc::v5::Incoming::SubAck(_)) if !publish_sent => {
+                rumqttc::v5::Event::Outgoing(Outgoing::Subscribe(id)) if !publish_sent => {
+                    subscribe_id = Some(id);
+                }
+                rumqttc::v5::Event::Incoming(rumqttc::v5::Incoming::SubAck(ack)) if !publish_sent => {
+                    check_management_suback_id(subscribe_id, ack.pkid)?;
+                    check_management_suback_v5(&ack.return_codes)?;
                     client
                         .publish(
                             DYNSEC_REQUEST_TOPIC,
@@ -246,6 +258,59 @@
                 }
                 rumqttc::v5::Event::Incoming(_) | rumqttc::v5::Event::Outgoing(_) => {}
             }
+        }
+    }
+
+    /// 仅接受本次单项订阅的回执，防止其他回执触发控制发布。
+    fn check_management_suback_id(expected: Option<u16>, actual: u16) -> Result<()> {
+        if expected == Some(actual) {
+            Ok(())
+        } else {
+            Err(mqtt_client_error(
+                "订阅 Mosquitto 管理响应",
+                "订阅回执 ID 与请求不匹配".into(),
+            ))
+        }
+    }
+
+    fn check_management_suback_v311(
+        codes: &[rumqttc::mqttbytes::v4::SubscribeReasonCode],
+    ) -> Result<()> {
+        use rumqttc::mqttbytes::v4::SubscribeReasonCode;
+        match codes {
+            [SubscribeReasonCode::Success(_)] => Ok(()),
+            [SubscribeReasonCode::Failure] => Err(mqtt_client_error(
+                "订阅 Mosquitto 管理响应",
+                "Broker 拒绝订阅，MQTT 3.1.1 未提供原因".into(),
+            )),
+            _ => Err(mqtt_client_error(
+                "订阅 Mosquitto 管理响应",
+                "订阅回执数量与请求不匹配".into(),
+            )),
+        }
+    }
+
+    fn check_management_suback_v5(
+        codes: &[rumqttc::v5::mqttbytes::v5::SubscribeReasonCode],
+    ) -> Result<()> {
+        use rumqttc::v5::mqttbytes::v5::SubscribeReasonCode;
+        let [reason] = codes else {
+            return Err(mqtt_client_error(
+                "订阅 Mosquitto 管理响应",
+                "订阅回执数量与请求不匹配".into(),
+            ));
+        };
+        match reason {
+            SubscribeReasonCode::Success(_) => Ok(()),
+            _ => Err(DomainError::Mqtt(MqttError::new(
+                if *reason == SubscribeReasonCode::NotAuthorized {
+                    MqttErrorCategory::PermissionDenied
+                } else {
+                    MqttErrorCategory::Protocol
+                },
+                "订阅 Mosquitto 管理响应",
+                format!("Broker 拒绝订阅 Mosquitto 管理响应：{reason:?}"),
+            ))),
         }
     }
 

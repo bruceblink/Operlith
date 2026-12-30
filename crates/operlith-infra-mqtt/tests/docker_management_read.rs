@@ -2,6 +2,9 @@
 
 #![cfg(feature = "native")]
 
+#[path = "management_suback/mod.rs"]
+mod suback_tests;
+
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 

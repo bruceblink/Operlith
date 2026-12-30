@@ -4,6 +4,40 @@
         };
 
         #[test]
+        fn management_suback_requires_matching_id_and_single_grant() {
+            use rumqttc::mqttbytes::v4::SubscribeReasonCode as V311;
+            use rumqttc::v5::mqttbytes::v5::SubscribeReasonCode as V5;
+
+            assert!(check_management_suback_id(Some(7), 7).is_ok());
+            assert!(check_management_suback_id(None, 7).is_err());
+            assert!(check_management_suback_id(Some(8), 7).is_err());
+            for qos in [QoS::AtMostOnce, QoS::AtLeastOnce, QoS::ExactlyOnce] {
+                assert!(check_management_suback_v311(&[V311::Success(qos)]).is_ok());
+            }
+            use rumqttc::v5::mqttbytes::QoS as Qos5;
+            for qos in [Qos5::AtMostOnce, Qos5::AtLeastOnce, Qos5::ExactlyOnce] {
+                assert!(check_management_suback_v5(&[V5::Success(qos)]).is_ok());
+            }
+            assert!(check_management_suback_v311(&[]).is_err());
+            assert!(check_management_suback_v5(&[V5::Failure, V5::Failure]).is_err());
+            assert!(matches!(
+                check_management_suback_v311(&[V311::Failure]),
+                Err(DomainError::Mqtt(MqttError {
+                    category: MqttErrorCategory::Protocol, retryable: false, ..
+                }))
+            ));
+            for (reason, category) in [
+                (V5::NotAuthorized, MqttErrorCategory::PermissionDenied),
+                (V5::QuotaExceeded, MqttErrorCategory::Protocol),
+            ] {
+                assert!(matches!(
+                    check_management_suback_v5(&[reason]),
+                    Err(DomainError::Mqtt(error)) if error.category == category && !error.retryable
+                ));
+            }
+        }
+
+        #[test]
         fn dynamic_security_commands_keep_secrets_out_of_debug_and_preserve_optional_fields() {
             let client = MosquittoClient {
                 username: "operator".into(),
