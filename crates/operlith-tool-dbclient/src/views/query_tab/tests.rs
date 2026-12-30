@@ -17,7 +17,7 @@ use super::{
 };
 use crate::sql_completion::SchemaCache;
 
-struct NoopStorage;
+pub(in crate::views) struct NoopStorage;
 
 #[path = "filter_layout_tests.rs"]
 mod filter_layout_tests;

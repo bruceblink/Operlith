@@ -35,7 +35,7 @@ use crate::views::connection_list::ConnectionListPanel;
 use crate::views::result_panel::{ResultPanel, ResultState};
 
 #[cfg(test)]
-mod tests;
+pub(in crate::views) mod tests;
 #[cfg(test)]
 mod virtual_view_tests;
 

@@ -14,6 +14,10 @@ use super::ResultPanel;
 use super::ResultState;
 use crate::views::result_table::cached_display_view;
 
+#[cfg(test)]
+#[path = "export_live_tests.rs"]
+mod live_tests;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum ResultExportFormat {
     Csv,

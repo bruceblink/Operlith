@@ -153,6 +153,43 @@ PostgreSQL 元数据精确测试 1 项通过，耗时 36.408 秒。直连使用 
 
 原生窗口、真实 Redis 和 MongoDB 的 UI 导航、权限与重试，以及完整 DB-RED-01 至 04 矩阵仍待验收。当前证据仅覆盖列出的范围。
 
+## 23 结果导出专项
+
+2026-12-30，父提交为 `c1aad403`，候选测试源码树为 `01322d8b721f7d78f47037ee28e2086a94db544e`。macOS ARM64 使用 Rust stable 1.101.0。
+
+本机临时 SQLite 提供 205 行查询结果。GPUI 离屏测试通过正式 QueryTab 运行查询，点击下一页，选中第 2 页中 ID 为 101 和 103 的记录。输入列筛选后，仅保留 id、note、bucket 三列。测试通过 `write_atomic_with` 在目标目录写入临时文件，完成同步后替换目标，生成 CSV 和 JSONL。
+
+测试回读 CSV 并逐字节核对完整预期。JSONL 逐行解析后核对相同的行序、字段和值。两种格式都覆盖超过 8 KiB 的长值、逗号、引号和字段内换行，且不包含隐藏列。再选中 ID 为 102 的记录后，测试先确认当前三行可导出且范围已变化，再核对旧导出预览被拒绝。测试未打开保存对话框。成功路径先移除本次 SQLite 连接池缓存，再显式检查临时目录清理。
+
+### 复现命令
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --offline --locked -p operlith-tool-dbclient --lib \
+  views::result_panel::export::live_tests::sqlite_visible_result_exports_and_rejects_stale_selection \
+  -- --exact --test-threads=1
+cargo +stable fmt -p operlith-tool-dbclient -- --check
+cargo +stable clippy --offline --locked -p operlith-tool-dbclient --lib --tests -- -D warnings
+```
+
+### 主工作区复跑
+
+新测试 1 项通过。导出筛选 2 项、结果面板 67 项、QueryTab 31 项通过。QueryTab 另有 3 项忽略。各筛选范围有交叉，不相加。主仓格式、尺寸和日志检查、全目标编译检查、严格 Clippy 与锁定工作区构建均通过。全仓测试共 122 组，3,482 项通过、0 项失败、62 项忽略。构建仍有既有 block 0.1.6 的 Rust 未来兼容提示和 Apple 链接器的 `__eh_frame` 大小提示。
+
+```sh
+cargo +stable test --locked --offline -p operlith-tool-dbclient --lib result_panel::export -- --test-threads=1
+cargo +stable test --locked --offline -p operlith-tool-dbclient --lib views::result_panel -- --test-threads=1
+cargo +stable test --locked --offline -p operlith-tool-dbclient --lib views::query_tab::tests -- --test-threads=1
+cargo fmt-check
+make size-check log-check
+cargo check-all
+cargo clippy-all
+cargo build --workspace --locked
+cargo test-all
+```
+
+原生窗口和系统保存对话框未在本项测试。任务 13 已单独验证 10k/100k、22 列的驱动分页和预算截断。宽表、比较、写入身份、内存预算与各平台的完整矩阵仍待验收。
+
 ## 汇合边界
 
-任务 10 至 13 和 22 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22 和 23 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。当前记录不表示整阶段、所有平台或 CI 已通过。
