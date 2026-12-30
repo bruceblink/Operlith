@@ -696,6 +696,27 @@ python3 -B docs/testing/2026-12-29-container-workbench/lab/run-daemon-restart.py
   --second-socket "$SECOND_SOCKET" --target-dir "$PWD/target"
 ```
 
+### 真实详情授权变化（任务 08 第十五项）
+
+基线为 `b4ccd5ffbdfefdc5d2c423b42cc3178b68ce2978`，未计说明文档的代码树为 `aa71a917e43f30f7ad99ce12f98bfc928a3a60e3`。使用 macOS 27.2.1 ARM64 和 Rust stable 1.101.0（`4fe83d837`）。私有 Lima 2.3.2 使用 VZ，来宾运行 rootful Docker Engine 29.10.2 Linux ARM64，内核为 `7.0.0-48-generic`。来宾无宿主挂载，Engine 无 TCP 监听。镜像与第十四项相同。宿主 Docker Desktop 29.10.1 未执行授权配置变更。
+
+实验使用 [Docker 授权插件](https://docs.docker.com/engine/extend/plugins_authorization/)，仅拒绝指定完整容器 ID 的 GET 详情请求。安装和卸载插件时重启私有 Docker 服务。实际允许、拒绝和恢复期间，服务启动标识、Engine ID 和 C0 容器 ID 保持一致。直接通过 Unix 套接字请求详情，HTTP 状态依次为 200、403、200。插件记录同一目标详情允许 17 次、拒绝 2 次。拒绝次数包含直接探测和视图回读各一次。
+
+真实 GPUI 离屏测试 1/1 通过，耗时 2.75 秒。真实暂停事件触发详情回读，329 ms 后视图提示权限不足，保留可读列表并清除选中详情、旧指标和历史。恢复策略后，视图未自动显示旧详情。点击同一行后，26 ms 内重新读取详情。后续真实恢复运行事件在 61 ms 内更新列表和详情。退出后两类会话的待处理读取均为 0，退出用时 1 ms。时间仅为本轮观测。
+
+全仓 `cargo test-all` 共 132 组，3,503 项通过、0 项失败、111 项默认忽略。真实授权测试单独执行。48 项 Python 离线单测、Rust 格式、源码尺寸、日志规范、全目标检查、严格 Clippy 和锁定构建均通过。构建保留既有 Apple linker 和第三方 block 兼容性警告。脚本已清理专属容器并恢复来宾原 Docker 配置。复核时 Docker 服务和套接字均运行，容器数为 0。来宾的测试授权目录、套接字、插件配置和服务单元均已清理。完整认证身份、其他原生窗口场景和跨平台仍待验收。
+
+临时虚拟机已停止并删除。私有根目录、套接字和回环 SSH 监听均已消失。宿主 Docker Desktop 29.10.1 和原有 context 正常。Lima 公共下载缓存保留。
+
+#### 复现条件与命令
+
+按[第十四项](#守护进程停启与自动恢复任务-08-第十四项)准备私有 Lima 实例、完整官方 Lima 工具和固定镜像。来宾需有 Python 3 和 systemd。运行前确认私有 Engine 无容器。`SECOND_SOCKET` 为私有实例的套接字路径。脚本核对身份后安装插件，验证授权变化，清理专属资源并恢复来宾配置。结束后按第十四项的步骤清理私有实例。
+
+```zsh
+python3 -B docs/testing/2026-12-29-container-workbench/lab/run-engine-authz.py \
+  --second-socket "$SECOND_SOCKET" --target-dir "$PWD/target"
+```
+
 ### 单次指标缺失值（任务 09 第一项）
 
 2026-12-30，基线为 `3fdfbbd6`。未计说明文档的候选 Git tree 为 `aa4d3c69511347a24f763ea40ab297979d4729ec`。5 项映射回归在修复前失败，修复后通过。复现步骤见[事件断连与恢复](lab/01-event-recovery.md)。

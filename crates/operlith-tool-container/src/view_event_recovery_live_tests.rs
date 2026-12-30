@@ -11,6 +11,8 @@ use super::{
 
 #[path = "view_engine_restart_live_tests.rs"]
 mod daemon_restart_tests;
+#[path = "view_engine_authz_live_tests.rs"]
+mod engine_authz_tests;
 #[path = "view_event_inflight_live_tests.rs"]
 mod inflight_tests;
 #[path = "view_event_replay_live_tests.rs"]

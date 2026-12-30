@@ -3,6 +3,13 @@
 use super::*;
 
 impl Fixture {
+    /// 详情被拒绝时只对已核验的完整 ID 执行暂停，供真实事件触发回读。
+    pub(in super::super) fn pause_for_detail_denial(&mut self) {
+        self.restore_pause = true;
+        let output = self.docker(&["pause", &self.id]).expect("暂停专属容器失败");
+        assert!(output.status.success(), "暂停专属容器失败");
+    }
+
     pub(in super::super) fn from_second_env() -> Self {
         let raw = std::env::var("OPERLITH_TEST_SECOND_DOCKER_SOCKET").expect("需要第二专属 socket");
         let socket = Path::new(&raw);
