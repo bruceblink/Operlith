@@ -26,6 +26,27 @@ pub enum ContainerLogSinkResult {
     Closed,
 }
 
+/// 事件仅提示资源可能变化，不代表资源最终状态。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ContainerEventResource {
+    Container,
+    Image,
+    Network,
+    Volume,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ContainerEventHint {
+    Changed {
+        resource: ContainerEventResource,
+        id: String,
+    },
+    ReconcileAll,
+}
+
+/// 返回 false 表示消费者关闭；回调不得阻塞，也不传递事件原始属性。
+pub type ContainerEventSink = Arc<dyn Fn(ContainerEventHint) -> bool + Send + Sync>;
+
 /// Docker 持续日志的有界接收入口；返回 Backpressured 时，适配器必须保留当前行并稍后重试。
 pub type ContainerLogSink =
     Arc<dyn Fn(DockerContainerLogLine) -> ContainerLogSinkResult + Send + Sync>;
@@ -50,6 +71,21 @@ pub trait ContainerDriver: Send + Sync {
     /// 已排队或实际执行中且尚未退出的读取数量。
     fn pending_reads(&self) -> usize {
         0
+    }
+
+    /// 读取资源变更提示。正常返回仅表示消费者主动关闭；流中断应返回错误。
+    async fn follow_resource_events(
+        &self,
+        _profile: &ContainerEndpointProfile,
+        _sink: ContainerEventSink,
+        _cancellation: ContainerOperationCancellation,
+    ) -> Result<()> {
+        Err(crate::error::ContainerError::new(
+            crate::error::ContainerErrorCategory::Unsupported,
+            "读取容器资源事件",
+            "当前容器驱动不支持资源事件",
+        )
+        .into())
     }
 
     async fn test_connection(

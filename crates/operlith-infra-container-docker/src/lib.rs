@@ -41,7 +41,7 @@ use operlith_domain::{
         MAX_CONTAINER_RESOURCE_ITEMS, NetworkSortColumn, VolumeSortColumn,
     },
     error::{ContainerError, ContainerErrorCategory, DomainError, READ_ONLY_MESSAGE, Result},
-    traits::ContainerLogWarningSink,
+    traits::{ContainerEventSink, ContainerLogWarningSink},
 };
 use serde::Serialize;
 use serde_json::Value;
@@ -82,6 +82,23 @@ impl ContainerDriver for DockerDriver {
 
     fn pending_reads(&self) -> usize {
         self.session.pending()
+    }
+
+    async fn follow_resource_events(
+        &self,
+        profile: &ContainerEndpointProfile,
+        sink: ContainerEventSink,
+        cancellation: ContainerOperationCancellation,
+    ) -> Result<()> {
+        profile.validate().map_err(DomainError::InvalidConfig)?;
+        self.connect_read(
+            profile,
+            "读取 Docker 资源事件",
+            ReadKind::Event,
+            Some(cancellation),
+            |docker, profile| Box::pin(event_operations::follow_events(docker, profile, sink)),
+        )
+        .await
     }
 
     async fn test_connection(
@@ -468,6 +485,7 @@ mod container_networks;
 mod driver_helpers;
 #[path = "driver_operations.rs"]
 mod driver_operations;
+mod event_operations;
 #[path = "log_assembly.rs"]
 mod log_assembly;
 #[path = "log_operations.rs"]
