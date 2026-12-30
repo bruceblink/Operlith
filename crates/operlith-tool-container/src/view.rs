@@ -438,6 +438,9 @@ mod connection_drafts;
 
 #[path = "view/content.rs"]
 mod content;
+#[cfg(all(test, target_os = "macos"))]
+#[path = "view_detail_auth_live_tests.rs"]
+mod detail_auth_live_tests;
 #[path = "view/detail_view.rs"]
 mod detail_view;
 #[path = "view/details.rs"]

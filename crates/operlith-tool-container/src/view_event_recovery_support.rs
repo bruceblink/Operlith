@@ -136,7 +136,7 @@ impl Proxy {
     pub(super) fn set_mode(&self, mode: &str) {
         assert!(matches!(
             mode,
-            "online" | "offline" | "denied" | "mute" | "hold"
+            "online" | "offline" | "denied" | "mute" | "hold" | "detail-denied"
         ));
         self.write_mode(mode).expect("切换测试代理状态");
     }
