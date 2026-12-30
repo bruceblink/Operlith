@@ -24,7 +24,9 @@
 
 任务 22 的 Redis ACL 撤销与重试已通过真实服务和 GPUI 离屏专项。SCAN 明确拒绝后，旧键树和选中详情清除。恢复权限后可重新读取。其他拒绝路径、断线、原生窗口和跨平台仍待验收。任务 34 合流时需复验。见[Redis ACL 撤销专项](testing/2026-12-29-workbench/02-domain-verification.md#22-redis-acl-撤销与重试专项)。
 
-任务 22 的 MongoDB 集合枚举权限撤销与重试已通过真实服务和 GPUI 离屏专项。目标库权限撤销后，旧集合行和选择清空，界面显示明确拒绝提示。恢复角色后，同一视图可刷新并重新选择。其他拒绝路径、断线、原生窗口、跨平台和完整 DB-RED-01 至 04 矩阵仍待验收。任务 34 合流时需复验。见[MongoDB 集合权限撤销专项](testing/2026-12-29-workbench/02-domain-verification.md#22-mongodb-集合枚举权限撤销与重试专项)。
+任务 22 的 MongoDB 集合枚举权限撤销与重试已通过真实服务和 GPUI 离屏专项。目标库权限撤销后，旧集合行和选择清空，界面显示明确拒绝提示。恢复角色后，同一视图可刷新并重新选择。该候选未覆盖其他拒绝路径、断线、原生窗口和跨平台。任务 34 合流时需复验。见[MongoDB 集合权限撤销专项](testing/2026-12-29-workbench/02-domain-verification.md#22-mongodb-集合枚举权限撤销与重试专项)。
+
+任务 22 的 MongoDB 真实停机与手动重试已通过 GPUI 离屏专项。停机刷新保留旧集合和选择，并显示普通读取失败。恢复同一服务后，手动刷新清除错误并可选择新集合。其他断线方式、权限路径、原生窗口、跨平台和完整 DB-RED-01 至 04 矩阵仍待验收。任务 34 合流时需复验。见[MongoDB 停机与手动重试专项](testing/2026-12-29-workbench/02-domain-verification.md#22-mongodb-停机与手动重试专项)。
 
 任务 23 已验证 SQLite 分页结果的可见行列导出和旧选择拒绝。SQLite 比较工具栏的 GPUI 离屏测试已核对保存基准、打开比较、复制报告和清除基准。10k/100k 驱动负载已有任务 13 的定向证据。此前可见过滤、原生窗口、宽表内存完整矩阵和跨平台仍待验收。见[结果导出专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果导出专项)、[结果比较专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果比较专项)和[SQLite 比较工具栏专项](testing/2026-12-29-workbench/02-domain-verification.md#23-sqlite-比较工具栏专项)。
 

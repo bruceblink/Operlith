@@ -4,7 +4,7 @@ use std::path::PathBuf;
 
 use super::*;
 
-fn signal(name: &str) {
+pub(super) fn signal(name: &str) {
     let dir = PathBuf::from(std::env::var_os("OPERLITH_TEST_MONGO_ACL_DIR").expect("缺少协调目录"));
     assert!(dir.is_dir(), "协调目录无效");
     std::fs::OpenOptions::new()
@@ -14,7 +14,7 @@ fn signal(name: &str) {
         .expect("写入协调信号失败");
 }
 
-fn wait_signal(name: &str) {
+pub(super) fn wait_signal(name: &str) {
     let dir = PathBuf::from(std::env::var_os("OPERLITH_TEST_MONGO_ACL_DIR").expect("缺少协调目录"));
     let deadline = Instant::now() + Duration::from_secs(20);
     while !dir.join(name).is_file() {
