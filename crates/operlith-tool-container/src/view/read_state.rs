@@ -73,6 +73,7 @@ impl ContainerView {
                     self.snapshot_at.is_some() && matches!(scope, ReadScope::Snapshot);
             }
             ReadFailure::Identity => {
+                self.stop_event_watch();
                 self.invalidate_requests();
                 let log_container = self.selected_log_container.take();
                 self.clear_resource_state();

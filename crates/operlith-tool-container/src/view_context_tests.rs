@@ -577,3 +577,6 @@ fn network_sort_reloads_the_requested_order_and_clears_it_on_other_columns(
         );
     });
 }
+
+#[path = "view_event_refresh_tests.rs"]
+mod event_refresh_tests;
