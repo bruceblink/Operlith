@@ -393,6 +393,66 @@ cargo test-all
 
 任务 24 的原生窗口、跨平台及其他请求场景仍待验收。合成状态不能证明外部业务持久化。
 
+## 25 Kafka 持续读取专项
+
+2026-12-30，父提交为 `8a74c277`。测试与复现源码树为 `d7add5f817de84a1bea22923003efc3119860588`。本项使用 macOS ARM64、Rust stable 1.101.0 和本机 Docker Desktop。真实测试使用 Apache Kafka 4.0.0 的 linux/arm64 镜像，镜像 ID 为 `sha256:3f7b939115cd4872e9cee9369d80bd69712fde55f9902f46d793f64848dedc75`。归档实服使用回环端口 50204，精确测试通过 1 项。
+
+测试通过真实驱动创建独占 Topic，并写入分区 0 的偏移 0。持续读取任务收到该消息后，协调程序停止专属 Broker，并核对容器确已停止。协调程序使用原容器和命名卷启动 Broker，核对恢复健康后才放行测试。测试再写入偏移 1 和 2，检查同一读取任务收到的分区、偏移和值。三条消息顺序正确，未重复或遗漏。测试还核对独立合成参考消费组的已提交偏移仍为 0，并取消读取、等待任务退出。
+
+归档实服观测到 1 次连接事件、0 次重连事件。此次结果证明停启后继续读取及退出，不证明界面连接状态或重连退避分支。消费组偏移只核对本轮合成参考组。任务 25 的其他范围仍待验收。
+
+### 复现条件与命令
+
+使用独占的本机 ARM64 Compose 项目。协调程序先核对 `desktop-linux` 指向本机 Docker socket，并检查镜像 ID、专属标签、端口、网络、卷及非特权配置。项目名、测试 Topic、参考组和 KRaft 集群 ID 每轮独立生成。不要使用现有业务 Broker。镜像必须已在本机，启动时禁止拉取。
+
+Compose 使用单节点 KRaft，关键参数如下。协调程序把 `PORT` 设为本轮可用的回环端口，同时用于宿主机映射、外部监听和对外公布地址。
+
+| 参数 | 值 |
+|---|---|
+| 镜像与平台 | `apache/kafka:4.0.0`，`linux/arm64` |
+| `CLUSTER_ID` | 本轮随机生成的 KRaft 集群 ID |
+| `KAFKA_NODE_ID`、`KAFKA_PROCESS_ROLES` | `1`、`broker,controller` |
+| `KAFKA_CONTROLLER_QUORUM_VOTERS` | `1@kafka:29093` |
+| `KAFKA_LISTENERS` | `INTERNAL://0.0.0.0:9092,EXTERNAL://0.0.0.0:PORT,CONTROLLER://0.0.0.0:29093` |
+| `KAFKA_ADVERTISED_LISTENERS` | `INTERNAL://kafka:9092,EXTERNAL://127.0.0.1:PORT` |
+| `KAFKA_LISTENER_SECURITY_PROTOCOL_MAP` | `INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT` |
+| 内部监听与控制器 | `KAFKA_INTER_BROKER_LISTENER_NAME=INTERNAL`，`KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER` |
+| 日志和自动创建 | `KAFKA_LOG_DIRS=/var/lib/kafka/data`，`KAFKA_AUTO_CREATE_TOPICS_ENABLE=false` |
+| 单节点复制 | `KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1`，`KAFKA_OFFSETS_TOPIC_NUM_PARTITIONS=1`，`KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1`，`KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1` |
+| 消费组等待 | `KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0` |
+| 端口与卷 | `127.0.0.1:PORT:PORT`，专属命名卷分别挂载至 `/var/lib/kafka/data`、`/etc/kafka/secrets`、`/mnt/shared/config` |
+
+服务设置 `restart: unless-stopped`。健康检查使用 `kafka-broker-api-versions.sh` 连接本轮端口。协调程序先编译测试，再启动并核对服务健康。测试读到偏移 0 后，在私有目录创建 `ready_stop`。协调程序核对完整容器 ID、卷和网络，停止并确认停机，再启动同一容器。健康和身份核对通过后创建 `restarted`。测试结束后核对结果，再清理本轮专属资源。无法确认归属时保留资源并停止清理。
+
+协调程序向测试进程设置 `OPERLITH_TEST_KAFKA_BOOTSTRAP=127.0.0.1:PORT`、`OPERLITH_TEST_KAFKA_CLUSTER_ID` 和 `OPERLITH_TEST_KAFKA_TAIL_STAGE`。最后一项指向私有阶段目录，其中 `identity` 保存本轮随机标识。测试先核对实际集群 ID。以下命令须由已完成上述隔离和阶段协调的程序执行。单独设置地址不能完成停启验收。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --locked --offline -p operlith-infra-kafka \
+  --features cmake-build --test kafka_tail_recovery \
+  kafka_tail_recovers_after_broker_restart_and_stops \
+  -- --ignored --exact --nocapture --test-threads=1
+```
+
+### 主工作区复跑
+
+主仓候选 `d7add5f8` 精确实服测试通过 1 项，Rust 测试耗时 23.30 秒。回环端口为 51391。停机请求至确认停止耗时 1,220 毫秒，启动至健康核验耗时 19,507 毫秒。停机请求至恢复健康共 20,726 毫秒，健康确认至测试退出为 1,684 毫秒。这些时间包含 Broker 停启和健康检查，不能作为产品读取延迟。取消并等待读取任务退出耗时 373 毫秒。
+
+同一任务按序收到 3 条真实消息，连接事件为 1 次，重连事件为 0 次。参考消费组偏移仍为 0。主仓测试源码的 SHA 在复跑前后一致。已核对本轮容器、网络和 3 个命名卷均无剩余。
+
+启用 `cmake-build` 后，Kafka 基础设施库测试 59 项通过、0 项失败、0 项忽略。新增集成测试在常规运行中忽略，已单独实服运行 1 项。该特性的全目标严格 Clippy 通过。工作区格式、尺寸和日志检查、全目标编译检查、严格 Clippy 与锁定构建均通过。全仓 `cargo test-all` 共 123 组，3,483 项通过、0 项失败、69 项忽略。
+
+```sh
+cargo +stable test --locked --offline -p operlith-infra-kafka --features cmake-build --lib -- --test-threads=1
+cargo +stable clippy --locked --offline -p operlith-infra-kafka --features cmake-build --all-targets -- -D warnings
+cargo fmt-check
+make size-check log-check
+cargo check-all
+cargo clippy-all
+cargo build --workspace --locked
+cargo test-all
+```
+
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的 HTTP 取消结果与旧回调检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的 HTTP 取消结果与旧回调检查，以及任务 25 的 Kafka 停启后持续读取和退出检查。当前记录不表示整阶段、所有平台或 CI 已通过。
