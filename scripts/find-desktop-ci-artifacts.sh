@@ -2,10 +2,15 @@
 set -euo pipefail
 
 pre_tag=false
-if [[ "${1:-}" == --pre-tag ]]; then
-    pre_tag=true
+local_macos=false
+while [[ "${1:-}" == --* ]]; do
+    case "$1" in
+        --pre-tag) pre_tag=true ;;
+        --local-macos) local_macos=true ;;
+        *) echo "Unknown option: $1" >&2; exit 1 ;;
+    esac
     shift
-fi
+done
 tag="${1:?release tag required}"
 shift
 if [[ "$pre_tag" == true ]]; then
@@ -61,13 +66,14 @@ fi
 # Only the repository's successful main runs can supply release packages.
 run_ids=$(gh api --method GET "repos/$repository/actions/workflows/desktop-ci.yml/runs" \
     -f branch=main -f head_sha="$commit" -f status=success -F per_page=100 --paginate |
-    jq -r --arg commit "$commit" --arg repository "$repository" '
+    jq -r --arg commit "$commit" --arg repository "$repository" --arg local_macos "$local_macos" '
         .workflow_runs[] |
         select(.head_sha == $commit and .head_branch == "main"
             and .head_repository.full_name == $repository
             and .conclusion == "success"
-            and (.event == "push" or .event == "workflow_dispatch")) | .id')
-expected=$(jq -nc --arg sha "$commit" '["linux", "macos", "windows"] |
+            and (.event == "workflow_dispatch" or ($local_macos == "false" and .event == "push"))) | .id')
+expected=$(jq -nc --arg sha "$commit" --arg local_macos "$local_macos" '
+    (if $local_macos == "true" then ["linux", "windows"] else ["linux", "macos", "windows"] end) |
     map("operlith-" + . + "-" + $sha)')
 
 while IFS= read -r run_id; do
@@ -90,6 +96,6 @@ while IFS= read -r run_id; do
     fi
 done <<<"$run_ids"
 
-echo "No successful Desktop CI run has all three packages for $commit." >&2
+echo "No successful Desktop CI run has all required packages for $commit." >&2
 echo "Rerun the packaging-enabled Desktop CI for this exact main commit, or dispatch Desktop CI on main with build_packages=true if it is still HEAD; do not create a new tag before success." >&2
 exit 1

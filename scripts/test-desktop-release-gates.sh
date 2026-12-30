@@ -30,13 +30,16 @@ case "$*" in
   *git/matching-refs/tags/*) printf '%s\n' "${FIXTURE_TAGS:-[]}" ;;
   *releases\?*) printf '%s' "${FIXTURE_RELEASES:-}" ;;
   *actions/workflows/desktop-ci.yml/runs*)
-    jq -n --arg sha "$FIXTURE_SHA" --arg repo "$FIXTURE_REPO" \
-      '{workflow_runs:[{head_sha:$sha,head_branch:"main",head_repository:{full_name:$repo},conclusion:"success",event:"workflow_dispatch",id:123}]}'
+    jq -n --arg sha "${FIXTURE_RUN_SHA:-$FIXTURE_SHA}" --arg repo "$FIXTURE_REPO" \
+      --arg event "${FIXTURE_EVENT:-workflow_dispatch}" --arg conclusion "${FIXTURE_CONCLUSION:-success}" \
+      '{workflow_runs:[{head_sha:$sha,head_branch:"main",head_repository:{full_name:$repo},conclusion:$conclusion,event:$event,id:123}]}'
     ;;
   *actions/runs/123/artifacts*)
-    jq -n --arg sha "$FIXTURE_SHA" --arg missing "${FIXTURE_MISSING:-}" \
-      '{artifacts:[["linux","macos","windows"][] | select(. != $missing) |
-       {name:("operlith-"+.+"-"+$sha),expired:false,size_in_bytes:100}]}'
+    jq -n --arg sha "${FIXTURE_ARTIFACT_SHA:-$FIXTURE_SHA}" --arg missing "${FIXTURE_MISSING:-}" \
+      --arg expired "${FIXTURE_EXPIRED:-}" --arg empty "${FIXTURE_EMPTY:-}" \
+      '{artifacts:[["linux","macos","windows"][] | select(. != $missing) | . as $platform |
+       {name:("operlith-"+$platform+"-"+$sha),expired:($platform == $expired),
+        size_in_bytes:(if $platform == $empty then 0 else 100 end)}]}'
     ;;
   *) echo "Unexpected gh call: $*" >&2; exit 1 ;;
 esac
@@ -60,9 +63,23 @@ FIXTURE_MAIN=0000000000000000000000000000000000000000 expect_failure bash "$sele
 FIXTURE_TAGS='[{"ref":"refs/tags/v0.11.0"}]' expect_failure bash "$selector" --pre-tag v0.11.0 "$sha" "$FIXTURE_REPO" "$tmp/rejected"
 FIXTURE_RELEASES=v0.11.0 expect_failure bash "$selector" --pre-tag v0.11.0 "$sha" "$FIXTURE_REPO" "$tmp/rejected"
 FIXTURE_MISSING=macos expect_failure bash "$selector" --pre-tag v0.11.0 "$sha" "$FIXTURE_REPO" "$tmp/rejected"
+# Local macOS packaging accepts only a successful dispatch with both remote packages.
+FIXTURE_MISSING=macos bash "$selector" --local-macos --pre-tag v0.11.0 "$sha" "$FIXTURE_REPO" "$tmp/local-evidence"
+grep -Fxq "run_id=123" "$tmp/local-evidence"
+grep -Fxq "commit=$sha" "$tmp/local-evidence"
+FIXTURE_MISSING=macos bash "$selector" --pre-tag --local-macos v0.11.0 "$sha" "$FIXTURE_REPO" "$tmp/local-reversed"
+FIXTURE_MISSING=linux expect_failure bash "$selector" --local-macos --pre-tag v0.11.0 "$sha" "$FIXTURE_REPO" "$tmp/rejected"
+FIXTURE_MISSING=windows expect_failure bash "$selector" --local-macos --pre-tag v0.11.0 "$sha" "$FIXTURE_REPO" "$tmp/rejected"
+FIXTURE_EXPIRED=linux expect_failure bash "$selector" --local-macos --pre-tag v0.11.0 "$sha" "$FIXTURE_REPO" "$tmp/rejected"
+FIXTURE_EMPTY=windows expect_failure bash "$selector" --local-macos --pre-tag v0.11.0 "$sha" "$FIXTURE_REPO" "$tmp/rejected"
+FIXTURE_EVENT=push expect_failure bash "$selector" --local-macos --pre-tag v0.11.0 "$sha" "$FIXTURE_REPO" "$tmp/rejected"
+FIXTURE_CONCLUSION=failure expect_failure bash "$selector" --local-macos --pre-tag v0.11.0 "$sha" "$FIXTURE_REPO" "$tmp/rejected"
+FIXTURE_RUN_SHA=0000000000000000000000000000000000000000 expect_failure bash "$selector" --local-macos --pre-tag v0.11.0 "$sha" "$FIXTURE_REPO" "$tmp/rejected"
+FIXTURE_ARTIFACT_SHA=0000000000000000000000000000000000000000 expect_failure bash "$selector" --local-macos --pre-tag v0.11.0 "$sha" "$FIXTURE_REPO" "$tmp/rejected"
 [[ ! -e "$tmp/rejected" ]]
 git tag -a v0.11.0 -m fixture "$sha"
 bash "$selector" v0.11.0 "$FIXTURE_REPO" "$tmp/post-tag"
+FIXTURE_MISSING=macos bash "$selector" --local-macos v0.11.0 "$FIXTURE_REPO" "$tmp/local-post-tag"
 bash "$scripts_dir/generate-release-notes.sh" v0.11.0 "$FIXTURE_REPO" "$tmp/notes"
 grep -Fq 'Curated fixture notes.' "$tmp/notes"
 grep -Fq 'v0.10.0...v0.11.0' "$tmp/notes"
