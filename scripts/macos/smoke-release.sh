@@ -15,7 +15,6 @@ diagnose_startup() {
     echo "panic lines: $(grep -ic panic "$log" || true)" >&2
 }
 
-# shellcheck disable=SC2329
 stop_process() {
     [[ -n "$pid" ]] || return 0
     kill -TERM "$pid" 2>/dev/null || true
@@ -55,7 +54,6 @@ mount_dir="$work_dir/mount"
 mounted=false
 pid=""
 started=false
-# shellcheck disable=SC2329
 cleanup() {
     local status=$?
     if ! stop_process; then
@@ -102,7 +100,9 @@ deadline=$((SECONDS + 60))
 while kill -0 "$pid" 2>/dev/null && (( SECONDS < deadline )); do
     if grep -q 'application_window_opened' "$work_dir/startup.log" && grep -q 'storage_open' "$work_dir/startup.log"; then
         echo "DMG application: storage and main window initialized"
-        exit 0
+        # 成功路径主动清理，异常和信号退出仍由 EXIT trap 清理。
+        trap - EXIT
+        cleanup
     fi
     sleep 1
 done

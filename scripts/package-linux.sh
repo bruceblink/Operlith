@@ -64,7 +64,7 @@ cd "$REPO_DIR"
 cargo build --locked --release -p operlith-bin
 binary="$REPO_DIR/target/release/operlith"
 [[ -x "$binary" ]] || fail "Release binary was not created."
-readelf -h "$binary" | grep -Fq 'Advanced Micro Devices X86-64' || \
+readelf -h "$binary" | grep -F 'Advanced Micro Devices X86-64' >/dev/null || \
     fail "Release binary is not Linux x86_64."
 
 rm -rf "$BUILD_DIR" "$DIST_DIR"
@@ -118,7 +118,7 @@ mksquashfs "$app_dir" "$appimage_squashfs" \
 cp "$appimage_runtime" "$DIST_DIR/$appimage_name"
 cat "$appimage_squashfs" >>"$DIST_DIR/$appimage_name"
 chmod 0755 "$DIST_DIR/$appimage_name"
-file "$DIST_DIR/$appimage_name" | grep -Fq 'ELF 64-bit'
+file "$DIST_DIR/$appimage_name" | grep -F 'ELF 64-bit' >/dev/null
 appimage_extract_dir="$BUILD_DIR/appimage-extract"
 mkdir -p "$appimage_extract_dir"
 (
