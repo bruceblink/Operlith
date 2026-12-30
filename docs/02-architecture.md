@@ -24,7 +24,9 @@ Operlith 在本机提供独立运行的 GPUI 工作台。产品设计、UI 与�
 
 ### 产品收敛与独立性（设计提案）
 
-Operlith 的主要消费者是使用 GPUI 原生界面的个人开发者。保留单一组合根、现有领域用例与驱动、redb owner、会话、权限和回读；不将领域模型改造成通用查询引擎或 Agent 运行时，不建设通用 MCP Gateway、多 Agent、Memory、时序库或分布式控制面。继续原技术路线，不发起 Rune/其他 GUI 迁移。保留现有 AI 授权契约与安全实验，关闭未验收入口，只有实际有限资源访问需求经独立评审才恢复对应专项。Personal Agent Platform 为独立产品，不需要安装它，也不共享用户存储、凭据、版本、协议、发布或验收。见 [产品收敛与长期维护规划](13-product-maintenance-roadmap.md)。
+Operlith 面向使用 GPUI 原生界面的个人开发者。组合根持有唯一的 redb 存储。现有领域用例与驱动继续管理会话、权限和结果回读。各领域保留自己的数据和操作语义。项目继续使用 GPUI，不迁移到 Rune 或其他 GUI 框架，也不建设通用查询引擎、Agent 运行时、MCP Gateway、多 Agent、Memory、时序库或分布式控制面。
+
+保留现有 AI 授权要求与安全实验，关闭未验收入口。有限资源访问需求须单独评审，才能恢复对应专项。Personal Agent Platform 是独立产品。Operlith 不要求安装它，也不与它共享用户存储、凭据、版本、协议、发布或验收。见 [产品收敛与长期维护规划](13-product-maintenance-roadmap.md)。
 
 ### 能力接口的技术边界
 
