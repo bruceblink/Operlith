@@ -42,6 +42,35 @@ python3 -B scripts/ssh-test/recovery-test.py run -- cargo test --offline --locke
 
 真实服务与 GPUI 离屏证据不证明原生窗口或物理输入。其他平台仍需分别复验。本次未检查或更改用户的 SSH 文件，历史事故见上文。
 
+## 10 SFTP 服务端权限变化专项
+
+2026-12-30，父提交 `44e3e392`，受测源码树 `13aa3358ad9efdc61c37a3e998b796aa7d10a0c2`。使用 macOS ARM64、Rust stable 1.101.0、Docker Desktop Engine 29.10.1 和 Compose 5.8.1。专属 Linux ARM64 服务运行 OpenSSH 9.2。
+
+GPUI 离屏在目录行打开右键菜单后，测试通过本轮测试账号将专属目录权限改为 `0555`。独立检查确认可读且不可写。测试点击旧删除入口并确认。真实驱动返回 `Forbidden` 分类，驱动详情包含“权限不足”。同一工作区结束忙碌状态并新增通知。测试核对通知实体出现，未读取通知全文。
+
+独立直连回读目录清单与目标、对照文件内容，确认均未改变。恢复 `0755` 后，测试重新打开菜单并明确确认删除。拒绝和成功各发生一次。视图刷新后目标消失，对照文件仍在。
+
+归档精确测试通过 1 项，耗时 0.94 秒。首次运行缺少私有 Compose 插件，后续一次测试观察受通知字段被渲染即时取走影响。修正验收环境和观察方式后通过。
+
+主工作区精确测试通过 1 项，耗时 0.99 秒。服务报告 `OpenSSH_9.2`，绑定回环端口 58103。镜像 ID 为 `sha256:bb67f22f49b5b5a9dbe09dcee542c38afe6c9256cff49bf547986faf1a688833`。构建基于已缓存的 Debian 12 slim，安装时访问 Debian 软件源。应用测试只连接本机回环。
+
+专属容器、网络、卷、镜像和临时目录均已清理。Compose 清理时提示 jobs 扩展未就绪。本轮未创建 jobs，已核对项目运行资源清零。SSH 工具包 110 项通过、0 项失败、4 项忽略。格式、日志和尺寸检查、全目标编译、严格 Clippy 与锁定构建通过。全仓 `cargo test-all` 共 127 组，3,490 项通过、0 项失败、86 项忽略。真实服务测试单独执行。
+
+### 复现条件与命令
+
+使用仓库 SSH 测试包装器准备专属 OpenSSH 服务。协调程序须核对本机 Docker Unix socket、独占资源及回环端口。使用私有 HOME、Docker 配置、临时密钥和严格主机校验，不读取用户 SSH 文件。仅对本轮专属目录变更权限。结束后核对专属容器、网络、卷及临时配置均已清理。
+
+在上述隔离环境中运行精确测试。测试必须实际运行 1 项且 1 项通过。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --offline --locked -p operlith-tool-ssh --lib \
+  views::render_test::sftp_recovery_tests::permission_live_tests::real_sftp_server_permission_change \
+  -- --ignored --exact --test-threads=1
+```
+
+本项使用真实服务端目录权限和 GPUI 离屏交互。原生窗口和实际键鼠操作、其他平台仍待验收。
+
 ## 11 PostgreSQL JOIN 正式入口复验
 
 隔离副本基线为 `b778c1f3`。通过 Git archive 建立 macOS ARM64 副本，使用 Rust 1.100.1、离线 Cargo 和最多 4 个构建任务。副本仅修改测试配置组装，为非回环测试主机启用 TLS 和 `TlsVerify::Full`。生产代码未变更。主工作区基线为 `b1a8528d`，迁入测试变更后，测试文件 SHA256 与隔离副本一致。

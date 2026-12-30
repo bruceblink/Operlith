@@ -19,6 +19,9 @@ use super::sftp_menu_support::{
 };
 use super::*;
 
+#[path = "sftp_permission_live_tests.rs"]
+mod permission_live_tests;
+
 fn run_io<F: Future>(future: F) -> F::Output {
     let runtime = tokio::runtime::Builder::new_current_thread()
         .enable_time()
