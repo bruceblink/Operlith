@@ -720,9 +720,34 @@ cargo +stable test --locked --offline -p operlith-tool-kafka --lib \
   -- --ignored --exact --nocapture --test-threads=1
 ```
 
-本项验证已加载结果的本地分页与详情选择。消费组其他能力、端点移除、Connect、指标、原生窗口和跨平台仍待核验。
+本项验证已加载结果的本地分页与详情选择。活跃消费组分页见下一节。消费组其他能力、端点移除、Connect、指标、原生窗口和跨平台仍待核验。
 
 Kafka 工具包常规测试 70 项通过、0 项失败、3 项忽略。真实服务测试单独运行。格式、尺寸和日志检查、全目标编译检查、严格 Clippy 与锁定工作区构建均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、78 项忽略。
+
+## 25 Kafka 活跃消费组专项
+
+父提交为 `53f06452`，候选源码树为 `7c08b50a04f21d51bd5d2d44a2695cd93449ac20`。使用 macOS ARM64、Rust stable 1.101.0 和专属 Apache Kafka 4.0.0。镜像 ID 为 `sha256:3f7b939115cd4872e9cee9369d80bd69712fde55f9902f46d793f64848dedc75`。本项只增加测试代码，未修改依赖和产品代码。
+
+测试核对专属集群 ID 后，在独立 Topic 的 51 个分区各写入一条消息。参考消费者加入专属组，关闭自动提交和自动存储，初始提交各分区偏移 0。测试保持该消费者轮询。GPUI 离屏测试点击刷新一次，核对组状态为 Stable，以及一个活跃成员的 51 个分区分配。各分区的已提交偏移为 0，末尾偏移为 1，Lag 为 1。
+
+离屏测试点击下一页和上一页，核对分配与偏移详情。翻页未发起第二次读取消费组请求。独立参考客户端在浏览前后回读全部偏移，均为 0。测试停止并等待自有消费者线程退出。主仓回环端口为 49705，精确测试通过 1 项，Rust 耗时 3.90 秒。协调程序核对容器、卷和网络身份，清理后资源计数均为 0。
+
+### 复现条件与命令
+
+复用[持续读取专项](#25-kafka-持续读取专项)的独占 Compose 配置和身份检查。此项保持 Broker 健康，无需停启。协调程序核对本机 `desktop-linux`、镜像 ID、完整容器 ID、卷、网络和回环端口。不要使用业务 Broker。向测试设置 `OPERLITH_TEST_KAFKA_BOOTSTRAP=127.0.0.1:PORT`、`OPERLITH_TEST_KAFKA_CLUSTER_ID` 和 `OPERLITH_TEST_KAFKA_TAIL_STAGE`。私有阶段目录的 `identity` 保存本轮随机标识。
+
+以下命令须由完成上述隔离和身份核对的程序执行。测试仅创建专属 Topic、初始提交参考组偏移并回读。测试结束后确认消费者已退出，再核对和清理本轮专属资源。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --locked --offline -p operlith-tool-kafka --lib \
+  tests::visual_live_group_tests::kafka_view_pages_active_consumer_group_without_committing \
+  -- --ignored --exact --nocapture --test-threads=1
+```
+
+本项覆盖活跃组读取和本地分页。消费组其他能力、真实端点移除、Connect、指标、原生窗口和跨平台仍待验收。
+
+Kafka 工具包常规测试 70 项通过、0 项失败、4 项忽略。真实服务测试单独运行。格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定工作区构建均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、79 项忽略。
 
 ## 26 MQTT 断线与手动重订专项
 
@@ -788,4 +813,4 @@ cargo +stable test --offline --locked -p operlith-app --lib \
 
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图停启后持续读取和退出检查、任务 26 的 MQTT 断线状态与手动重订检查，以及任务 27 的 S3 挂载前缀检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页和活跃消费组检查、任务 26 的 MQTT 断线状态与手动重订检查，以及任务 27 的 S3 挂载前缀检查。当前记录不表示整阶段、所有平台或 CI 已通过。
