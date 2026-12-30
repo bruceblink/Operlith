@@ -1,0 +1,49 @@
+services:
+  target:
+    image: alpine:3.20
+    pull_policy: never
+    restart: unless-stopped
+    cap_drop: [ALL]
+    labels:
+      operlith.netstats.fixture: "${OPERLITH_NETWORK_STATS_TOKEN:?}"
+    command: ["sleep", "86400"]
+    networks: [a, b]
+  peer_a:
+    image: alpine:3.20
+    pull_policy: never
+    restart: unless-stopped
+    cap_drop: [ALL]
+    labels:
+      operlith.netstats.fixture: "${OPERLITH_NETWORK_STATS_TOKEN:?}"
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          { printf 'HTTP/1.1 200 OK\r\nContent-Length: 131072\r\nConnection: close\r\n\r\n'; dd if=/dev/zero bs=65536 count=2 2>/dev/null; } | nc -l -p 8080 >/dev/null
+        done
+    networks: [a]
+  peer_b:
+    image: alpine:3.20
+    pull_policy: never
+    restart: unless-stopped
+    cap_drop: [ALL]
+    labels:
+      operlith.netstats.fixture: "${OPERLITH_NETWORK_STATS_TOKEN:?}"
+    command:
+      - sh
+      - -c
+      - |
+        while true; do
+          { printf 'HTTP/1.1 200 OK\r\nContent-Length: 131072\r\nConnection: close\r\n\r\n'; dd if=/dev/zero bs=65536 count=2 2>/dev/null; } | nc -l -p 8080 >/dev/null
+        done
+    networks: [b]
+networks:
+  a:
+    internal: true
+    labels:
+      operlith.netstats.fixture: "${OPERLITH_NETWORK_STATS_TOKEN:?}"
+  b:
+    internal: true
+    labels:
+      operlith.netstats.fixture: "${OPERLITH_NETWORK_STATS_TOKEN:?}"
