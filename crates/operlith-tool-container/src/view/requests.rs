@@ -116,6 +116,9 @@ impl ContainerView {
 
     pub(super) fn invalidate_request(&mut self, kind: RequestKind) {
         self.requests.latest[kind as usize] = 0;
+        if kind == RequestKind::Detail {
+            self.detail_refresh_pending = false;
+        }
         if kind == RequestKind::Export
             && let Some(flag) = self.requests.export_cancellation.take()
         {

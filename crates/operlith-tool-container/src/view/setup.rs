@@ -137,6 +137,8 @@ impl ContainerView {
             selected_log_container: None,
             selected_detail: None,
             detail_target: None,
+            detail_refresh_pending: false,
+            detail_refresh_error: None,
             container_stats: None,
             container_stats_history: VecDeque::new(),
             stats_loading: false,

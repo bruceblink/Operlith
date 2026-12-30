@@ -7,7 +7,7 @@ impl ContainerView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        if !self.can_read_snapshot_detail() {
+        if !self.can_use_selected_detail() {
             return;
         }
         if self.service.is_none() {

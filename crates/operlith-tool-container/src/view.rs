@@ -277,13 +277,6 @@ enum LoadResult {
     Registry(Result<Vec<ContainerRegistryRepository>>),
 }
 
-enum DetailResult {
-    Container(Result<DockerContainerDetail>),
-    Image(Result<DockerImageDetail>),
-    Network(Result<DockerNetworkDetail>),
-    Volume(Result<DockerVolumeDetail>),
-}
-
 enum SelectedDetail {
     Container(DockerContainerDetail),
     Image(DockerImageDetail),
@@ -381,6 +374,8 @@ pub struct ContainerView {
     selected_log_container: Option<String>,
     selected_detail: Option<SelectedDetail>,
     detail_target: Option<String>,
+    detail_refresh_pending: bool,
+    detail_refresh_error: Option<String>,
     container_stats: Option<DockerContainerStats>,
     container_stats_history: VecDeque<DockerContainerStats>,
     stats_loading: bool,

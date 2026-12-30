@@ -41,7 +41,9 @@ IDENTITY=$(docker --context desktop-linux inspect --format '{{.Name}} {{index .C
 python3 -B "$PROXY_LAB/event_proxy.py" "$RUN_DIR" "$STREAM_ID"
 ```
 
-在第二终端输入第一终端的目录和完整 ID。测试自行核对身份，并只暂停和恢复该合成容器。测试通过模式文件模拟断线、事件拒绝和丢失。不要并行运行使用同一容器的测试。
+两项测试分两轮运行。每轮按[准备专用服务](../../2026-12-29-container-c0/lab/stream-test.md#准备专用服务)新建容器，核对身份并启动新的私有代理。第一轮验证容器列表，第二轮验证已选容器详情。每轮结束后先核对统计并清理，再准备下一轮。不要复用容器或并行运行。
+
+在第二终端输入第一终端的目录和完整 ID。测试自行核对身份，并只暂停和恢复该合成容器。测试通过模式文件模拟断线、事件拒绝和丢失。
 
 ```zsh
 read "REPO_DIR?请输入仓库绝对路径 "
@@ -60,7 +62,25 @@ TEST_EXIT=$?
 print -r -- "测试退出码=$TEST_EXIT"
 ```
 
-确认输出实际运行 1 个测试且 1 个通过。零用例即使退出码为 0 也不算通过。
+第一轮必须实际运行 1 个测试且 1 个通过。零用例即使退出码为 0 也不算通过。核对统计并完成清理后，重新准备专属容器和代理。第二轮在测试终端输入新目录和新完整 ID，按下列命令运行。
+
+```zsh
+read "RUN_DIR?请输入第二轮私有目录绝对路径 "
+read "STREAM_ID?请输入第二轮完整容器 ID "
+TMP_ROOT=$(cd /tmp && pwd -P)
+[[ "${RUN_DIR:h}" == "$TMP_ROOT" && "${RUN_DIR:t}" == operlith-c2-events.* ]] || exit 1
+[[ ${#STREAM_ID} -eq 64 && "$STREAM_ID" != *[!0-9a-f]* ]] || exit 1
+cd "$REPO_DIR" || exit 1
+rustup run stable rustc -Vv
+DOCKER_HOST="unix://$RUN_DIR/engine.sock" OPERLITH_TEST_STREAM_ID="$STREAM_ID" \
+  cargo +stable test --locked -p operlith-tool-container --lib \
+  view::event_recovery_live_tests::real_selected_detail_reconciles_after_disconnect \
+  -- --ignored --exact --nocapture --test-threads=1
+TEST_EXIT=$?
+print -r -- "测试退出码=$TEST_EXIT"
+```
+
+第二轮也必须实际运行 1 个测试且 1 个通过。两轮均执行下方统计核对和清理。
 
 测试退出后核对统计。活动事件流必须归零，模式必须恢复为 `online`。等待超时时保留结果并检查进程，不继续清理未知资源。
 
@@ -131,4 +151,4 @@ rm -f -- "$RUN_DIR/mode" "$RUN_DIR/stats.json"
 rmdir -- "$RUN_DIR"
 ```
 
-本实验验证专属容器的真实事件和列表回读。代理模拟传输中断、事件拒绝和事件丢失。离屏结果不证明原生窗口、物理输入、其他容器或详情自动更新。保留测试退出码和匿名计数，失败时先分析原因再用新容器复验。
+本实验验证专属容器的真实事件、列表和已选容器详情回读。代理模拟传输中断、事件拒绝和事件丢失。离屏结果不证明原生窗口、物理输入或其他资源详情。保留测试退出码和匿名计数，失败时先分析原因再用新容器复验。

@@ -10,10 +10,12 @@ impl ContainerView {
                 self.engine_read_succeeded();
                 self.detail_scroll = ScrollHandle::new();
                 self.selected_detail = Some(detail.into());
+                self.detail_refresh_error = None;
                 self.clear_read_error(read_state::ReadScope::Detail);
             }
             Err(error) => {
                 self.selected_detail = None;
+                self.detail_refresh_error = None;
                 self.clear_container_stats();
                 self.engine_read_failed(&error, read_state::ReadScope::Detail);
             }
@@ -71,6 +73,7 @@ impl ContainerView {
         self.loading = false;
         self.detail_loading = false;
         self.detail_target = None;
+        self.detail_refresh_pending = false;
         self.stop_log_requests();
         self.stop_stats_request();
     }
@@ -184,6 +187,7 @@ impl ContainerView {
         self.log_notice = None;
         self.selected_log_container = None;
         self.selected_detail = None;
+        self.detail_refresh_error = None;
         self.clear_container_stats();
     }
 

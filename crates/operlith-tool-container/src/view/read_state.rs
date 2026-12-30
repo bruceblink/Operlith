@@ -36,6 +36,18 @@ fn read_failure(error: &DomainError) -> ReadFailure {
 }
 
 impl ContainerView {
+    pub(super) fn background_detail_failed(&mut self, error: &DomainError) {
+        match read_failure(error) {
+            ReadFailure::Disconnected | ReadFailure::Identity | ReadFailure::Permission => {
+                self.engine_read_failed(error, ReadScope::Detail);
+            }
+            ReadFailure::Unverified | ReadFailure::Other => {}
+        }
+        if self.selected_detail.is_some() {
+            self.detail_refresh_error = Some(error.user_message());
+        }
+    }
+
     pub(super) fn clear_read_error(&mut self, scope: ReadScope) {
         if self.error_scope.is_none() || self.error_scope == Some(scope) {
             self.error = None;
@@ -116,6 +128,7 @@ impl ContainerView {
             ReadScope::Snapshot => self.clear_resource_data(),
             ReadScope::Detail => {
                 self.selected_detail = None;
+                self.detail_refresh_error = None;
                 self.clear_container_stats();
             }
             ReadScope::Logs => {
@@ -245,6 +258,7 @@ impl ContainerView {
         };
         if !present {
             self.selected_detail = None;
+            self.detail_refresh_error = None;
             self.clear_container_stats();
         }
     }

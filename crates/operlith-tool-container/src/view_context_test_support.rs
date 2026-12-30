@@ -16,8 +16,9 @@ use operlith_domain::entities::{
     ContainerRegistryProfile, ContainerRegistryRepository, ContainerRegistryTag,
     ContainerResourceSort, ContainerScan, ContainerSortColumn, DockerConnectionInfo,
     DockerContainerDetail, DockerContainerLogLine, DockerContainerLogs, DockerContainerStats,
-    DockerContainerSummary, DockerEngineVersion, DockerLogStream, DockerOverview,
-    DockerResourceCounts,
+    DockerContainerSummary, DockerEngineVersion, DockerImageDetail, DockerImageSummary,
+    DockerLogStream, DockerNetworkDetail, DockerNetworkSummary, DockerOverview,
+    DockerResourceCounts, DockerVolumeDetail, DockerVolumeSummary,
 };
 use operlith_domain::error::{ContainerError, ContainerErrorCategory, DomainError, Result};
 use operlith_domain::traits::{
@@ -25,6 +26,10 @@ use operlith_domain::traits::{
 };
 
 use super::super::ContainerView;
+
+#[path = "view_detail_test_fixtures.rs"]
+mod fixtures;
+use fixtures::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(super) enum Operation {
@@ -52,12 +57,29 @@ type PendingResult = (async_channel::Receiver<()>, Option<PendingFailure>);
 #[derive(Default)]
 pub(super) struct ControlledDriver {
     pub calls: Mutex<Vec<Operation>>,
+    pub container_state: Mutex<Option<String>>,
+    pub resource_revision: Mutex<usize>,
+    pub container_removed: Mutex<bool>,
+    pub extra_container: Mutex<bool>,
     pub network_sorts: Mutex<Vec<ContainerNetworkSort>>,
     pub repositories: Mutex<Option<Vec<ContainerRegistryRepository>>>,
     pending: Mutex<HashMap<Operation, PendingResult>>,
 }
 
 impl ControlledDriver {
+    fn revision(&self) -> usize {
+        *self.resource_revision.lock().expect("资源版本锁")
+    }
+
+    fn current_detail(&self, id: &str) -> DockerContainerDetail {
+        let mut value = detail(id);
+        if let Some(state) = self.container_state.lock().expect("容器状态锁").as_ref() {
+            value.summary.state = Some(state.clone());
+            value.summary.status = Some(state.clone());
+        }
+        value
+    }
+
     pub fn delay(&self, operation: Operation, fail: bool) -> async_channel::Sender<()> {
         let (sender, receiver) = async_channel::bounded(1);
         self.pending
@@ -195,11 +217,18 @@ impl ContainerDriver for ControlledDriver {
         query: &ContainerListQuery,
     ) -> Result<ContainerPage<DockerContainerSummary>> {
         self.complete(Operation::List).await?;
+        let mut items = Vec::new();
+        if !*self.container_removed.lock().expect("容器存在锁") {
+            items.push(self.current_detail("context-container").summary);
+        }
+        if *self.extra_container.lock().expect("容器列表锁") {
+            items.push(self.current_detail("other-container").summary);
+        }
         Ok(ContainerPage {
-            items: vec![detail("context-container").summary],
+            total: items.len(),
+            items,
             page: query.page,
             page_size: query.page_size,
-            total: 1,
             has_more: false,
         })
     }
@@ -265,8 +294,71 @@ impl ContainerDriver for ControlledDriver {
         _profile: &ContainerEndpointProfile,
         id: &str,
     ) -> Result<DockerContainerDetail> {
+        let value = self.current_detail(id);
         self.complete(Operation::Detail).await?;
-        Ok(detail(id))
+        Ok(value)
+    }
+
+    async fn list_images(
+        &self,
+        _: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+    ) -> Result<ContainerPage<DockerImageSummary>> {
+        self.complete(Operation::List).await?;
+        Ok(single_page(
+            image("context-image", self.revision()).summary,
+            query,
+        ))
+    }
+
+    async fn get_image(&self, _: &ContainerEndpointProfile, id: &str) -> Result<DockerImageDetail> {
+        let value = image(id, self.revision());
+        self.complete(Operation::Detail).await?;
+        Ok(value)
+    }
+
+    async fn list_networks(
+        &self,
+        _: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+    ) -> Result<ContainerPage<DockerNetworkSummary>> {
+        self.complete(Operation::List).await?;
+        Ok(single_page(
+            network("context-network", self.revision()).summary,
+            query,
+        ))
+    }
+
+    async fn get_network(
+        &self,
+        _: &ContainerEndpointProfile,
+        id: &str,
+    ) -> Result<DockerNetworkDetail> {
+        let value = network(id, self.revision());
+        self.complete(Operation::Detail).await?;
+        Ok(value)
+    }
+
+    async fn list_volumes(
+        &self,
+        _: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+    ) -> Result<ContainerPage<DockerVolumeSummary>> {
+        self.complete(Operation::List).await?;
+        Ok(single_page(
+            volume("context-volume", self.revision()).summary,
+            query,
+        ))
+    }
+
+    async fn get_volume(
+        &self,
+        _: &ContainerEndpointProfile,
+        name: &str,
+    ) -> Result<DockerVolumeDetail> {
+        let value = volume(name, self.revision());
+        self.complete(Operation::Detail).await?;
+        Ok(value)
     }
 
     async fn container_logs(

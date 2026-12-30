@@ -63,27 +63,7 @@ impl ContainerView {
             .min_w_0()
             .min_h_0()
             .gap(px(8.0))
-            .child(
-                h_flex()
-                    .w_full()
-                    .flex_none()
-                    .items_center()
-                    .justify_between()
-                    .child(operlith_ui::pulse_ui::pulse_display_heading(
-                        "详情", 20.0, cx,
-                    ))
-                    .child(
-                        operlith_ui::clickable_button("container-detail-close")
-                            .debug_selector(|| "container-detail-close".into())
-                            .ghost()
-                            .small()
-                            .icon(IconName::Close)
-                            .tooltip("关闭详情，恢复完整列表")
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.close_detail(cx);
-                            })),
-                    ),
-            );
+            .child(self.render_detail_heading(cx));
         if let Some(detail_actions) = detail_actions {
             panel = panel.child(detail_actions);
         }
@@ -101,6 +81,74 @@ impl ContainerView {
                 .child(content),
         );
         Some(panel.into_any_element())
+    }
+
+    fn render_detail_heading(&self, cx: &mut Context<Self>) -> AnyElement {
+        h_flex()
+            .w_full()
+            .flex_none()
+            .items_center()
+            .justify_between()
+            .gap(px(8.0))
+            .child(operlith_ui::pulse_ui::pulse_display_heading("详情", 20.0, cx).flex_none())
+            .when(self.detail_loading, |row| {
+                row.child(
+                    h_flex()
+                        .flex_1()
+                        .min_w_0()
+                        .items_center()
+                        .gap(px(4.0))
+                        .text_xs()
+                        .text_color(cx.theme().muted_foreground)
+                        .child(operlith_ui::icons::refresh_cw().size(px(12.0)))
+                        .child("正在刷新"),
+                )
+            })
+            .when(!self.detail_loading, |row| {
+                row.when_some(self.detail_refresh_error.as_ref(), |row, error| {
+                    row.child(
+                        h_flex()
+                            .id("container-detail-refresh-warning")
+                            .debug_selector(|| "container-detail-refresh-warning".into())
+                            .flex_1()
+                            .min_w_0()
+                            .items_center()
+                            .gap(px(4.0))
+                            .overflow_hidden()
+                            .child(
+                                operlith_ui::pulse_ui::pulse_status_badge_with_label(
+                                    operlith_ui::pulse_ui::PulseStatus::Stale,
+                                    "数据可能过期",
+                                    cx,
+                                )
+                                .flex_none(),
+                            )
+                            .child(
+                                div()
+                                    .min_w_0()
+                                    .overflow_hidden()
+                                    .whitespace_nowrap()
+                                    .text_ellipsis()
+                                    .text_xs()
+                                    .text_color(cx.theme().muted_foreground)
+                                    .child(error.clone()),
+                            ),
+                    )
+                })
+            })
+            .child(
+                operlith_ui::clickable_button("container-detail-close")
+                    .debug_selector(|| "container-detail-close".into())
+                    .ghost()
+                    .small()
+                    .flex_none()
+                    .icon(IconName::Close)
+                    .tooltip("关闭详情，恢复完整列表")
+                    .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                        this.close_detail(cx);
+                    })),
+            )
+            .into_any_element()
     }
     fn render_detail_actions(&self, cx: &mut Context<Self>) -> Option<AnyElement> {
         match &self.selected_detail {
@@ -145,7 +193,7 @@ impl ContainerView {
                                     self.service.is_none()
                                         || self.detail_loading
                                         || self.stats_loading
-                                        || !self.can_read_snapshot_detail(),
+                                        || !self.can_use_selected_detail(),
                                 )
                                 .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
                                     this.load_container_stats(container_id_for_stats.clone(), cx);
@@ -161,7 +209,7 @@ impl ContainerView {
                                 .disabled(
                                     self.service.is_none()
                                         || self.detail_loading
-                                        || !self.can_read_snapshot_detail(),
+                                        || !self.can_use_selected_detail(),
                                 )
                                 .on_click(cx.listener(move |this, _: &ClickEvent, window, cx| {
                                     this.open_container_logs(

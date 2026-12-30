@@ -112,8 +112,18 @@ impl ContainerView {
                 if let Some(scan) = scan {
                     view.resource_scan = Some(scan);
                 }
+                let refresh_detail = matches!(
+                    &result,
+                    LoadResult::Containers(Ok(_))
+                        | LoadResult::Images(Ok(_))
+                        | LoadResult::Networks(Ok(_))
+                        | LoadResult::Volumes(Ok(_))
+                );
                 view.event_read_completed(load_error(&result));
                 view.apply_load_result(result);
+                if refresh_detail {
+                    view.refresh_selected_detail(cx);
+                }
                 cx.notify();
             });
         })
