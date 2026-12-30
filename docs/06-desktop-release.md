@@ -195,6 +195,8 @@ Desktop CI 对拉取请求及 main 的代码变更执行统一的质量门禁。
 
 仅当在 main 手动触发 Desktop CI 并明确启用 `build_packages` 时，各平台在质量检查成功后打包、验证并上传产物，保留 14 天。普通质量运行与打包运行使用不同并发组；普通提交不会取消正式打包任务。发布 profile、原有安装包结构、SHA-256、标签和发布权限不变。
 
+同次打包上传前，Windows 执行静默安装、启动和卸载。macOS 从 DMG 暂存应用并启动。Linux 安装 deb 后启动应用，再通过解包运行 AppImage，最后卸载 deb。上述检查已配置，等待 v0.12.0 打包 CI 实测。原生窗口的完整交互仍需单独验收。
+
 CI 使用固定提交的 `Swatinem/rust-cache` 缓存外部 Rust 依赖及其编译中间产物，按平台、实际 Rust 工具链和 Cargo 配置、依赖状态区分。成功的 main 普通质量任务与同仓库 PR 可保存缓存；PR 缓存由 GitHub 限定在该 PR 的合并引用范围，不会覆盖 main 缓存。外部 fork PR 和打包任务只恢复缓存；失败任务不保存缓存。开发及测试 profile 在 CI 中关闭调试符号和增量编译，避免跨 Runner 转移大型中间状态。正式 release profile 不变。首次迁移为冷缓存，不能用首次耗时或历史结果声称优化已达标。2026-12-08 的首次迁移运行 #48076910264 在三个平台均未命中缓存：macOS 21m46s、Windows 17m57s、Linux 13m57s。macOS 工作区测试编译 7m27s、随后原生冒烟入口重复编译 2m20s；Windows 四条专项测试命令的合计步骤耗时 7m00s。后续矩阵使用相同的三平台工作区测试范围，统一调整专项验收触发条件；旧平台耗时不可直接当作同等工作量的对比。矩阵显式保留原有缓存前缀，避免因 job 重命名而清空缓存。以相同质量范围的冷、热缓存运行分别记录耗时与缓存传输。
 
 Desktop Release 从同一仓库查找 `main` 上目标提交的成功 CI。只有同一次运行包含有效的三平台产物，才会下载并核验。发布任务在 `desktop-release` 环境中运行，拥有读取 Actions 和发布 Release 的权限。发布阶段复用安装包，编译只在 CI 执行。
@@ -246,7 +248,7 @@ Actions → Desktop CI → Run workflow → main
 git fetch origin main --tags
 commit="$(git rev-parse origin/main)"
 bash scripts/find-desktop-ci-artifacts.sh --pre-tag v0.12.0 "$commit" \
-  bruceblink/operlith release-ci-evidence.txt
+  bruceblink/Operlith release-ci-evidence.txt
 ```
 
 脚本检查远端 main SHA、Cargo 版本、远端同名 Tag/Release 不存在，以及目标提交的成功打包 CI 与三平台产物，输出 run_id 和 commit。任何失败停止发布。人工核验签名、保护规则和发布审批仍是必需条件，不由此脚本代替。
