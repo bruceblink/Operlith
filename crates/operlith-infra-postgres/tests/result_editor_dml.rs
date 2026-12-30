@@ -2,22 +2,14 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
-use operlith_domain::entities::{ConnectionConfig, DriverKind, Query, QueryResult, Value};
+mod support;
+
+use operlith_domain::entities::{ConnectionConfig, Query, QueryResult, Value};
 use operlith_domain::traits::Driver;
 use operlith_infra_postgres::PostgresDriver;
 
 fn config_from_env() -> Option<ConnectionConfig> {
-    let host = std::env::var("OPERLITH_TEST_PG_HOST").ok()?;
-    let port = std::env::var("OPERLITH_TEST_PG_PORT").ok()?.parse().ok()?;
-    let user = std::env::var("OPERLITH_TEST_PG_USER").ok()?;
-    let password = std::env::var("OPERLITH_TEST_PG_PASSWORD").ok()?;
-    let database = std::env::var("OPERLITH_TEST_PG_DB").ok()?;
-    Some(ConnectionConfig {
-        driver: DriverKind::Postgres,
-        password,
-        database: Some(database),
-        ..ConnectionConfig::new_mysql("result-editor-dml", host, port, user)
-    })
+    support::config_from_env("result-editor-dml")
 }
 
 fn assert_value(result: &QueryResult, expected: &str) {
@@ -25,6 +17,31 @@ fn assert_value(result: &QueryResult, expected: &str) {
         result.rows.first().and_then(|row| row.values.first()),
         Some(Value::Text(value)) if value == expected
     ));
+}
+
+async fn prepare_result_editor_table(
+    driver: &PostgresDriver,
+    config: &ConnectionConfig,
+    qualified_table: &str,
+) {
+    driver
+        .execute(
+            config,
+            &Query::new(format!(
+                "CREATE TABLE {qualified_table} (id BIGINT PRIMARY KEY, value VARCHAR(64) NOT NULL)"
+            )),
+        )
+        .await
+        .expect("创建 PostgreSQL 结果编辑测试表失败");
+    driver
+        .execute(
+            config,
+            &Query::new(format!(
+                "INSERT INTO {qualified_table} (id, value) VALUES (1, 'before'), (2, 'stable')"
+            )),
+        )
+        .await
+        .expect("写入 PostgreSQL 结果编辑测试数据失败");
 }
 
 /// Exercises result-cell UPDATE semantics without relying on a SQL transaction mock.
@@ -47,24 +64,7 @@ async fn result_editor_update_round_trip_uses_postgres_dml_and_transactions() {
     );
     let qualified_table = format!("public.\"{table}\"");
 
-    driver
-        .execute(
-            &config,
-            &Query::new(format!(
-                "CREATE TABLE {qualified_table} (id BIGINT PRIMARY KEY, value VARCHAR(64) NOT NULL)"
-            )),
-        )
-        .await
-        .expect("创建 PostgreSQL 结果编辑测试表失败");
-    driver
-        .execute(
-            &config,
-            &Query::new(format!(
-                "INSERT INTO {qualified_table} (id, value) VALUES (1, 'before'), (2, 'stable')"
-            )),
-        )
-        .await
-        .expect("写入 PostgreSQL 结果编辑测试数据失败");
+    prepare_result_editor_table(&driver, &config, &qualified_table).await;
 
     let updated = driver
         .execute(

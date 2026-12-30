@@ -2,22 +2,47 @@
 
 #![allow(clippy::expect_used, clippy::panic)]
 
+mod support;
+
 use operlith_domain::entities::{ConnectionConfig, DriverKind, Query};
 use operlith_domain::traits::Driver;
 use operlith_infra_postgres::PostgresDriver;
 
 fn config_from_env() -> Option<ConnectionConfig> {
-    let host = std::env::var("OPERLITH_TEST_PG_HOST").ok()?;
-    let port = std::env::var("OPERLITH_TEST_PG_PORT").ok()?.parse().ok()?;
-    let user = std::env::var("OPERLITH_TEST_PG_USER").ok()?;
-    let password = std::env::var("OPERLITH_TEST_PG_PASSWORD").ok()?;
-    let database = std::env::var("OPERLITH_TEST_PG_DB").ok()?;
-    Some(ConnectionConfig {
-        driver: DriverKind::Postgres,
-        password,
-        database: Some(database),
-        ..ConnectionConfig::new_mysql("migration-replay", host, port, user)
-    })
+    support::config_from_env("migration-replay")
+}
+
+#[test]
+fn postgres_test_config_honors_tls_with_synthetic_values() {
+    use std::env::VarError;
+
+    let config = |tls: Option<&str>, missing_database: bool| {
+        support::config_from_values("migration-replay", |key| {
+            let value = match key {
+                "OPERLITH_TEST_PG_HOST" => Some("127.0.0.1"),
+                "OPERLITH_TEST_PG_PORT" => Some("5432"),
+                "OPERLITH_TEST_PG_USER" | "OPERLITH_TEST_PG_PASSWORD" => Some("synthetic"),
+                "OPERLITH_TEST_PG_DB" if !missing_database => Some("synthetic"),
+                "OPERLITH_TEST_PG_TLS" => tls,
+                _ => None,
+            };
+            value.map(str::to_owned).ok_or(VarError::NotPresent)
+        })
+    };
+    for (tls, enabled) in [(Some("verify-full"), true), (None, false)] {
+        let config = config(tls, false).expect("完整合成配置");
+        assert_eq!(config.name, "migration-replay");
+        assert_eq!(config.driver, DriverKind::Postgres);
+        assert_eq!(config.database.as_deref(), Some("synthetic"));
+        assert_eq!(config.tls, enabled);
+        assert_eq!(
+            config.tls_verify,
+            operlith_domain::entities::TlsVerify::Full
+        );
+    }
+    assert!(config(None, true).is_none());
+    assert!(std::panic::catch_unwind(|| config(Some("invalid"), false)).is_err());
+    assert!(std::panic::catch_unwind(|| config(Some(""), false)).is_err());
 }
 
 /// Replays a reviewed multi-statement migration in one PostgreSQL transaction.

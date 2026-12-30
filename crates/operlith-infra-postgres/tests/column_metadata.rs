@@ -2,6 +2,8 @@
 
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
+mod support;
+
 use operlith_domain::entities::{
     ConnectionConfig, ConnectionId, GeneratedColumnStorage, IdentityGeneration, Query,
 };
@@ -9,17 +11,7 @@ use operlith_domain::traits::Driver;
 use operlith_infra_postgres::PostgresDriver;
 
 fn config_from_env() -> Option<ConnectionConfig> {
-    let host = std::env::var("OPERLITH_TEST_PG_HOST").ok()?;
-    let port = std::env::var("OPERLITH_TEST_PG_PORT").ok()?.parse().ok()?;
-    let user = std::env::var("OPERLITH_TEST_PG_USER").ok()?;
-    let password = std::env::var("OPERLITH_TEST_PG_PASSWORD").ok()?;
-    let database = std::env::var("OPERLITH_TEST_PG_DB").ok()?;
-    Some(ConnectionConfig {
-        driver: operlith_domain::entities::DriverKind::Postgres,
-        password,
-        database: Some(database),
-        ..ConnectionConfig::new_mysql("column-metadata-test", host, port, user)
-    })
+    support::config_from_env("column-metadata-test")
 }
 
 #[tokio::test(flavor = "multi_thread")]

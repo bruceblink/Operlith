@@ -2,33 +2,15 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use operlith_domain::entities::{
-    ConnectionConfig, DriverKind, ForeignKeyAction, Query, TlsVerify, Value,
-};
+mod support;
+
+use operlith_domain::entities::{ConnectionConfig, ForeignKeyAction, Query, Value};
 use operlith_domain::traits::Driver;
 use operlith_infra_postgres::PostgresDriver;
 
 /// 缺任一字段就跳过测试。PG 必须指定 database，`OPERLITH_TEST_PG_DB` 必填
 fn config_from_env() -> Option<ConnectionConfig> {
-    let host = std::env::var("OPERLITH_TEST_PG_HOST").ok()?;
-    let port: u16 = std::env::var("OPERLITH_TEST_PG_PORT").ok()?.parse().ok()?;
-    let user = std::env::var("OPERLITH_TEST_PG_USER").ok()?;
-    let password = std::env::var("OPERLITH_TEST_PG_PASSWORD").ok()?;
-    let database = std::env::var("OPERLITH_TEST_PG_DB").ok()?;
-
-    let tls = match std::env::var("OPERLITH_TEST_PG_TLS") {
-        Ok(value) if value == "verify-full" => true,
-        Err(std::env::VarError::NotPresent) => false,
-        _ => panic!("OPERLITH_TEST_PG_TLS 仅支持 verify-full 或不设置"),
-    };
-    Some(ConnectionConfig {
-        driver: DriverKind::Postgres,
-        password,
-        database: Some(database),
-        tls,
-        tls_verify: TlsVerify::Full,
-        ..ConnectionConfig::new_mysql("integration-test", host, port, user)
-    })
+    support::config_from_env("integration-test")
 }
 
 fn seeded_dataset_enabled() -> bool {

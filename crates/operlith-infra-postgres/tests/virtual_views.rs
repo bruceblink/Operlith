@@ -2,23 +2,15 @@
 
 #![allow(clippy::expect_used, clippy::unwrap_used)]
 
-use operlith_domain::entities::{ConnectionConfig, DriverKind, Query, QueryResult, Value};
+mod support;
+
+use operlith_domain::entities::{ConnectionConfig, Query, QueryResult, Value};
 use operlith_domain::error::DomainError;
 use operlith_domain::traits::Driver;
 use operlith_infra_postgres::PostgresDriver;
 
 fn config_from_env() -> Option<ConnectionConfig> {
-    let host = std::env::var("OPERLITH_TEST_PG_HOST").ok()?;
-    let port: u16 = std::env::var("OPERLITH_TEST_PG_PORT").ok()?.parse().ok()?;
-    let user = std::env::var("OPERLITH_TEST_PG_USER").ok()?;
-    let password = std::env::var("OPERLITH_TEST_PG_PASSWORD").ok()?;
-    let database = std::env::var("OPERLITH_TEST_PG_DB").ok()?;
-    Some(ConnectionConfig {
-        driver: DriverKind::Postgres,
-        password,
-        database: Some(database),
-        ..ConnectionConfig::new_mysql("virtual-views-test", host, port, user)
-    })
+    support::config_from_env("virtual-views-test")
 }
 
 /// 查询失败时不输出结果，避免泄露其他会话的 SQL 正文。

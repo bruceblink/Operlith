@@ -1,24 +1,15 @@
 //! PostgreSQL 触发器元数据的 Docker 集成测试。
 
-use operlith_domain::entities::{ConnectionConfig, DriverKind, Query};
+mod support;
+
+use operlith_domain::entities::{ConnectionConfig, Query};
 use operlith_domain::error::{DomainError, Result};
 use operlith_domain::traits::Driver;
 use operlith_infra_postgres::PostgresDriver;
 
 /// 从本机 Docker PostgreSQL 测试环境读取连接配置；环境变量不完整时跳过测试。
 fn config_from_env() -> Option<ConnectionConfig> {
-    let host = std::env::var("OPERLITH_TEST_PG_HOST").ok()?;
-    let port: u16 = std::env::var("OPERLITH_TEST_PG_PORT").ok()?.parse().ok()?;
-    let user = std::env::var("OPERLITH_TEST_PG_USER").ok()?;
-    let password = std::env::var("OPERLITH_TEST_PG_PASSWORD").ok()?;
-    let database = std::env::var("OPERLITH_TEST_PG_DB").ok()?;
-
-    Some(ConnectionConfig {
-        driver: DriverKind::Postgres,
-        password,
-        database: Some(database),
-        ..ConnectionConfig::new_mysql("integration-test", host, port, user)
-    })
+    support::config_from_env("integration-test")
 }
 
 /// 创建临时表、函数和触发器，再确认表属性所需元数据可从 PostgreSQL 读取。
