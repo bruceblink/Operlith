@@ -108,6 +108,23 @@ cargo +stable test --offline --locked -p operlith-tool-dbclient --lib --no-run
 
 本次只验任务 12 的取消路径和任务 11 的 GPUI 离屏复测。正式原生窗口、物理输入和完整 `DB-RED-05` 矩阵仍待验收。任务 14 的前置尚未通过。
 
+## 12 SQLite 计划失败专项
+
+2026-12-30，父提交 `d3c61f18`，受测源码树 `b3f9d08befe3c9220fb95a7bf6db0ac3c794a091`。使用 macOS ARM64、Rust stable 1.101.0 和真实 SQLite 临时库。
+
+GPUI 离屏点击运行，主查询返回两条已知记录。测试聚焦编辑器后派发正式 `ExplainQuery` Action，核对计划来源 SQL 和 Schema。随后输入缺列查询，再次生成计划。SQLite 返回错误，主结果及其来源、标签、连接、`main` 和当前草稿均保留。恢复有效 SQL 后，计划显示索引 `idx_value`。独立的 `SqliteDriver` 实例回读三行合成数据，确认内容未变。两个驱动池均已释放，临时库已清理。
+
+主工作区精确测试 1 项通过，耗时 0.19 秒。数据库工具包 466 项通过、0 项失败、6 项忽略。格式、尺寸和日志检查、全目标检查、严格 Clippy、锁定构建及相关包检查通过。全仓 `cargo test-all` 共 127 组，3,490 项通过、0 项失败、85 项忽略。定向与全仓数量有重叠。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --offline --locked -p operlith-tool-dbclient --lib \
+  views::query_tab::tests::explain_tests::sqlite_plan_error_preserves_query_context_and_recovers \
+  -- --exact --test-threads=1
+```
+
+本项使用 GPUI 离屏操作和 Action 派发。原生窗口和实际键鼠操作、MySQL 和 PostgreSQL 的相同计划失败情境仍待验收。本项不代表完整 `DB-RED-05` 矩阵通过。
+
 ## 13 事务、DDL 与迁移专项
 
 2026-12-30，父提交为 `97316bdb`，代码树为 `90241ae9d0d0a2ea17a94ed139ab2bc03c00ae32`。macOS ARM64 使用 Rust stable 1.101.0。修复仅涉及 PostgreSQL 集成测试配置。

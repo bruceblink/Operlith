@@ -78,6 +78,145 @@ fn sqlite_explain_uses_query_plan_without_changing_draft(cx: &mut TestAppContext
     driver.evict_pool(&config.id);
 }
 
+fn click_run(visual: &mut gpui_kit::VisualTestContext) {
+    let bounds = visual.debug_bounds("sql-run-query").expect("运行按钮");
+    visual.simulate_click(bounds.center(), gpui_kit::Modifiers::default());
+    visual.run_until_parked();
+}
+
+fn set_draft(tab: &Entity<QueryTab>, visual: &mut gpui_kit::VisualTestContext, sql: &str) {
+    tab.update_in(visual, |tab, window, cx| {
+        tab.restore_draft(sql.to_string().into(), Some("main".into()), window, cx);
+        tab.focus_editor(window, cx);
+    });
+    visual.run_until_parked();
+}
+
+fn request_plan(tab: &Entity<QueryTab>, visual: &mut gpui_kit::VisualTestContext) {
+    visual.dispatch_action(crate::actions::ExplainQuery);
+    wait_for_query(tab, visual);
+}
+
+#[gpui_kit::test]
+fn sqlite_plan_error_preserves_query_context_and_recovers(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    cx.update(gpui_kit::component::init);
+    let temporary = tempfile::tempdir().expect("临时目录");
+    let config = ConnectionConfig::new_sqlite(
+        "计划失败测试",
+        temporary.path().join("plan.sqlite3").to_string_lossy(),
+    );
+    let driver = Arc::new(SqliteDriver::new());
+    futures::executor::block_on(driver.execute(
+        &config,
+        &Query::new(
+            "CREATE TABLE items (id INTEGER PRIMARY KEY, value INTEGER); \
+             CREATE INDEX idx_value ON items(value); \
+             INSERT INTO items VALUES (1, 7), (2, 7), (3, 8);",
+        ),
+    ))
+    .expect("创建索引和测试数据");
+    let mut drivers: HashMap<DriverKind, Arc<dyn Driver>> = HashMap::new();
+    drivers.insert(DriverKind::Sqlite, driver.clone());
+    let service = Arc::new(ConnectionService::new(drivers, Arc::new(NoopStorage)));
+    let mut tab_handle = None;
+    let (_, visual) = cx.add_window_view(|window, cx| {
+        let tab = cx.new(|cx| {
+            QueryTab::new(
+                service,
+                "查询计划",
+                Some(config.clone()),
+                SchemaCache::new_shared(),
+                operlith_ui::ResultMemoryBudget::default(),
+                window,
+                cx,
+            )
+        });
+        tab_handle = Some(tab.clone());
+        Root::new(tab, window, cx)
+    });
+    let tab = tab_handle.expect("查询标签");
+    visual.simulate_resize(gpui_kit::size(gpui_kit::px(1440.), gpui_kit::px(900.)));
+    let sql = "SELECT id, value FROM items WHERE value = 7 ORDER BY id";
+    set_draft(&tab, visual, sql);
+    click_run(visual);
+    wait_for_query(&tab, visual);
+    let data = tab.read_with(visual, |tab, cx| {
+        let ResultState::Ok(rows) = tab.result.read(cx).state() else {
+            panic!("主查询未成功");
+        };
+        assert_eq!(rows.rows.len(), 2);
+        assert!(matches!(rows.rows[0].values[0], Value::Int(1)));
+        assert!(matches!(rows.rows[1].values[0], Value::Int(2)));
+        assert_eq!(tab.result.read(cx).source_sql().as_deref(), Some(sql));
+        assert_eq!(tab.result.read(cx).source_schema().as_deref(), Some("main"));
+        rows.clone()
+    });
+    request_plan(&tab, visual);
+    let title = tab.read_with(visual, |tab, cx| {
+        assert!(matches!(
+            tab.plan_result.read(cx).state(),
+            ResultState::Ok(_)
+        ));
+        assert_eq!(tab.plan_result.read(cx).source_sql().as_deref(), Some(sql));
+        assert_eq!(
+            tab.plan_result.read(cx).replay_sql(),
+            Some("EXPLAIN QUERY PLAN SELECT id, value FROM items WHERE value = 7 ORDER BY id")
+        );
+        tab.display_title().to_string()
+    });
+    let invalid = "SELECT missing_column FROM items";
+    set_draft(&tab, visual, invalid);
+    request_plan(&tab, visual);
+    tab.read_with(visual, |tab, cx| {
+        assert!(matches!(tab.plan_result.read(cx).state(), ResultState::Error(message) if message.contains("missing_column")));
+        assert!(matches!(tab.result.read(cx).state(), ResultState::Ok(rows) if Arc::ptr_eq(rows, &data)));
+        assert_eq!(tab.result.read(cx).source_sql().as_deref(), Some(sql));
+        assert_eq!(tab.result.read(cx).source_schema().as_deref(), Some("main"));
+        assert_eq!(tab.display_title(), title);
+        assert_eq!(tab.connection.as_ref().map(|c| &c.id), Some(&config.id));
+        assert_eq!(tab.active_schema.as_deref(), Some("main"));
+        assert_eq!(tab.editor.read(cx).value().to_string(), invalid);
+        assert!(tab.show_plan);
+    });
+    set_draft(&tab, visual, sql);
+    request_plan(&tab, visual);
+    tab.read_with(visual, |tab, cx| {
+        let panel = tab.plan_result.read(cx);
+        let ResultState::Ok(plan) = panel.state() else {
+            panic!("恢复后的计划未成功");
+        };
+        assert!(plan.rows.iter().any(|row| {
+            matches!(row.values.get(3), Some(Value::Text(detail)) if detail.contains("idx_value"))
+        }));
+        assert_eq!(panel.source_sql().as_deref(), Some(sql));
+        assert_eq!(panel.source_schema().as_deref(), Some("main"));
+        assert!(
+            matches!(tab.result.read(cx).state(), ResultState::Ok(rows) if Arc::ptr_eq(rows, &data))
+        );
+        assert_eq!(tab.editor.read(cx).value().to_string(), sql);
+    });
+    let reader = SqliteDriver::new();
+    let rows = futures::executor::block_on(reader.execute(
+        &config,
+        &Query::new("SELECT id, value FROM items ORDER BY id"),
+    ))
+    .expect("独立回读测试数据");
+    let actual: Vec<_> = rows
+        .rows
+        .iter()
+        .map(|row| {
+            let [Value::Int(id), Value::Int(value)] = row.values.as_slice() else {
+                panic!("回读行格式无效");
+            };
+            (*id, *value)
+        })
+        .collect();
+    assert_eq!(actual, [(1, 7), (2, 7), (3, 8)]);
+    reader.evict_pool(&config.id);
+    driver.evict_pool(&config.id);
+}
+
 fn pragma_values(driver: &SqliteDriver, config: &ConnectionConfig) -> Vec<i64> {
     [
         "SELECT * FROM pragma_foreign_keys",

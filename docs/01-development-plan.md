@@ -8,6 +8,8 @@
 
 任务 10 的 SFTP 菜单与断线回读已通过 macOS ARM64 的 GPUI 离屏和本机隔离 OpenSSH 复验。原生窗口、物理输入与其他平台仍待验证。任务 11 的 PostgreSQL JOIN 复测与任务 12 使用同一候选版本。真实服务和 GPUI 离屏复测通过，正式实窗验收尚未完成。任务 12 的 SQLite、MySQL、PostgreSQL 取消后同页查询已通过专项验证，完整 `DB-RED-05` 矩阵仍待验。任务 14 的前置尚未通过。见[数据路径增量验收](testing/2026-12-29-workbench/02-domain-verification.md)。
 
+任务 12 的 SQLite 计划失败保留与恢复已通过真实临时库和 GPUI 离屏测试。原生窗口和实际键鼠操作、其他引擎的相同计划失败情境仍待验收。见[SQLite 计划失败专项](testing/2026-12-29-workbench/02-domain-verification.md#12-sqlite-计划失败专项)。
+
 任务 13 的 PostgreSQL、MySQL 事务和迁移回读已通过本机专项验证。SQLite 事务、迁移与固定负载定向测试通过。运行中的手动事务查询或分页统计无法取消，需等待结果后再提交或回滚。该提示尚未在原生实窗验证。完整冲突与迁移交互及跨平台仍待验收。
 
 任务 20 的自有进程身份、退出和真实权限拒绝已通过 macOS 专项复验。GPUI 离屏验证仅结束选中目标并清除退出详情。1k/10k 合成样本和过期恢复已复跑。真实设备负载、可见反馈、长稳和其他平台仍需补证。见[系统进程权限专项](testing/2026-12-29-workbench/02-domain-verification.md#20-系统进程权限专项)。
