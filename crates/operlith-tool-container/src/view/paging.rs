@@ -56,7 +56,10 @@ impl ContainerView {
 
     pub(super) fn change_resource_page(&mut self, next: bool, cx: &mut Context<Self>) {
         let has_more = self.resource_page_info().is_some_and(|info| info.has_more);
-        if self.loading || (next && !has_more) || (!next && self.resource_page <= 1) {
+        if self.initial_resource_loading()
+            || (next && !has_more)
+            || (!next && self.resource_page <= 1)
+        {
             return;
         }
         self.resource_page = if next {
@@ -73,7 +76,7 @@ impl ContainerView {
         if info.is_none() && self.resource_page == 1 && !self.loading {
             return None;
         }
-        let disabled = self.loading || self.service.is_none();
+        let disabled = self.initial_resource_loading() || self.service.is_none();
         Some(
             operlith_ui::responsive_toolbar()
                 .id("container-resource-pagination")

@@ -173,8 +173,13 @@ impl ContainerView {
         self.resource_search_input = None;
     }
 
+    /// 首次读取没有可展示的快照。后台重读期间仍可使用已加载的页面。
+    pub(super) fn initial_resource_loading(&self) -> bool {
+        self.loading && self.snapshot_at.is_none()
+    }
+
     pub(super) fn resource_empty_label(&self, empty: &'static str) -> &'static str {
-        if self.loading {
+        if self.initial_resource_loading() {
             return "正在读取资源...";
         }
         if self.snapshot_at.is_none() {
