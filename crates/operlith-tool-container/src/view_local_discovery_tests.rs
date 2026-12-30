@@ -5,7 +5,10 @@ use std::sync::{Arc, Mutex};
 
 use gpui_kit::{VisualTestContext, component::Root, px, size};
 use operlith_app::{ContainerRegistryService, ContainerService};
-use operlith_domain::entities::DockerOverview;
+use operlith_domain::entities::{
+    ContainerListQuery, ContainerPage, DockerContainerDetail, DockerContainerSummary,
+    DockerOverview,
+};
 use operlith_domain::error::Result;
 use operlith_domain::traits::{
     ContainerDriver, ContainerOperationCancellation, LocalContainerDiscovery,
@@ -51,6 +54,22 @@ impl ContainerDriver for DiscoveryDriver {
 
     async fn overview(&self, profile: &ContainerEndpointProfile) -> Result<DockerOverview> {
         self.inner.overview(profile).await
+    }
+
+    async fn list_containers(
+        &self,
+        profile: &ContainerEndpointProfile,
+        query: &ContainerListQuery,
+    ) -> Result<ContainerPage<DockerContainerSummary>> {
+        self.inner.list_containers(profile, query).await
+    }
+
+    async fn get_container(
+        &self,
+        profile: &ContainerEndpointProfile,
+        id: &str,
+    ) -> Result<DockerContainerDetail> {
+        self.inner.get_container(profile, id).await
     }
 }
 
@@ -239,4 +258,34 @@ fn late_discovery_after_platform_switch_cannot_connect(cx: &mut TestAppContext) 
         assert_ne!(view.profile.address, "unix:///tmp/late.sock");
         assert!(view.connection.is_none());
     });
+}
+
+#[gpui_kit::test]
+fn compact_discovery_keeps_detail_and_connection_controls_accessible(cx: &mut TestAppContext) {
+    let driver = driver(LocalContainerDiscovery {
+        available: vec![environment(
+            "Docker Desktop",
+            "unix:///tmp/desktop.sock",
+            true,
+        )],
+        ..Default::default()
+    });
+    let h = setup_discovery(cx, driver);
+    click(h.visual, "container-resource-containers");
+    h.view.update(h.visual, |view, cx| {
+        view.load_detail("context-container".into(), cx)
+    });
+    h.visual.run_until_parked();
+    h.visual.simulate_resize(size(px(360.0), px(640.0)));
+    h.visual.run_until_parked();
+    let viewport = h
+        .visual
+        .debug_bounds("container-detail-scroll")
+        .expect("详情滚动区");
+    assert!(viewport.size.height >= px(24.0));
+    assert!(h.visual.debug_bounds("container-refresh").is_some());
+    click(h.visual, "container-engine-config-toggle");
+    h.visual
+        .update(|_, app| assert!(h.view.read(app).engine_config_open));
+    assert!(h.visual.debug_bounds("container-engine-test").is_some());
 }

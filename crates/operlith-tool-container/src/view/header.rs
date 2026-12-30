@@ -129,11 +129,13 @@ impl ContainerView {
                     .child(
                         operlith_ui::pulse_ui::pulse_page_title(
                             "容器管理",
-                            Some(if docker {
-                                "Docker Engine 只读查询"
+                            if compact && self.selected_detail.is_some() {
+                                None
+                            } else if docker {
+                                Some("Docker Engine 只读查询")
                             } else {
-                                "Kubernetes 只读查询"
-                            }),
+                                Some("Kubernetes 只读查询")
+                            },
                             cx,
                         )
                         .flex_1()
@@ -180,7 +182,20 @@ impl ContainerView {
                     )),
             );
         header.when(docker, |header| {
-            header.child(self.render_engine_config(compact, cx))
+            // 窄窗口选中详情时，仅连接设置区域滚动。标题和刷新入口保持可见。
+            let config = self.render_engine_config(compact, cx);
+            let config = if compact && self.selected_detail.is_some() {
+                v_flex()
+                    .w_full()
+                    .flex_none()
+                    .max_h(px(48.0))
+                    .child(config)
+                    .overflow_y_scrollbar()
+                    .into_any_element()
+            } else {
+                config.into_any_element()
+            };
+            header.child(config)
         })
     }
 }

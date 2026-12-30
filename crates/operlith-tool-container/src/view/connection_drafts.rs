@@ -257,7 +257,7 @@ pub(super) fn display_endpoint(endpoint: &str) -> String {
 impl ContainerView {
     pub(super) fn render_engine_config(
         &self,
-        _compact: bool,
+        compact: bool,
         cx: &mut Context<Self>,
     ) -> impl IntoElement + use<> {
         let theme = cx.theme().clone();
@@ -327,31 +327,32 @@ impl ContainerView {
                         })),
                 )
             });
+        let discovery = self.render_local_discovery(cx);
+        let toggle = operlith_ui::clickable_button("container-engine-config-toggle")
+            .debug_selector(|| "container-engine-config-toggle".into())
+            .ghost()
+            .small()
+            .label(if self.engine_config_open {
+                "收起高级设置"
+            } else {
+                "高级连接设置"
+            })
+            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                this.engine_config_open = !this.engine_config_open;
+                cx.notify();
+            }));
+        let toolbar = operlith_ui::responsive_toolbar().items_center();
+        let toolbar = if compact && self.selected_detail.is_some() {
+            toolbar.child(toggle).child(discovery)
+        } else {
+            toolbar.child(discovery).child(toggle)
+        };
         v_flex()
             .id("container-connection-config")
             .debug_selector(|| "container-connection-config".into())
             .w_full()
             .gap(px(4.0))
-            .child(
-                operlith_ui::responsive_toolbar()
-                    .items_center()
-                    .child(self.render_local_discovery(cx))
-                    .child(
-                        operlith_ui::clickable_button("container-engine-config-toggle")
-                            .debug_selector(|| "container-engine-config-toggle".into())
-                            .ghost()
-                            .small()
-                            .label(if self.engine_config_open {
-                                "收起高级设置"
-                            } else {
-                                "高级连接设置"
-                            })
-                            .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
-                                this.engine_config_open = !this.engine_config_open;
-                                cx.notify();
-                            })),
-                    ),
-            )
+            .child(toolbar)
             .when(self.engine_config_open, |view| {
                 view.child(endpoint_toolbar).child(draft_summary(
                     "Engine",

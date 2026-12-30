@@ -42,6 +42,10 @@ use operlith_domain::{
 mod resource_navigation;
 use resource_navigation::{compact_resource_button, resource_button};
 
+#[path = "view/draft_check.rs"]
+mod draft_check;
+use draft_check::DraftCheck;
+
 const RESOURCE_PAGE_SIZE: usize = 100;
 const MAX_CONTAINER_STATS_HISTORY: usize = 20;
 
@@ -394,42 +398,6 @@ pub struct ContainerView {
     request_id: u64,
     #[cfg(test)]
     request_completions: Option<async_channel::Sender<(u64, bool)>>,
-}
-
-/// 编辑和停止等待都会更新编号，旧连接测试不能覆盖新草稿。
-struct DraftCheck<T> {
-    generation: u64,
-    pending: bool,
-    stopped: bool,
-    verified: Option<T>,
-    error: Option<String>,
-}
-
-impl<T> Default for DraftCheck<T> {
-    fn default() -> Self {
-        Self {
-            generation: 0,
-            pending: false,
-            stopped: false,
-            verified: None,
-            error: None,
-        }
-    }
-}
-
-impl<T> DraftCheck<T> {
-    fn reset(&mut self) {
-        self.generation = self.generation.wrapping_add(1);
-        self.pending = false;
-        self.stopped = false;
-        self.verified = None;
-        self.error = None;
-    }
-
-    fn stop_waiting(&mut self) {
-        self.reset();
-        self.stopped = true;
-    }
 }
 
 #[path = "view/connection_drafts.rs"]
