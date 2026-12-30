@@ -2,7 +2,7 @@
 
 > 状态：历史版本已发布 Linux x86_64、Windows x64、macOS ARM64 安装包。本文的名称和安装标识适用于当前源码。历史资产和标签保持原状。
 >
-> 更新日期：2026-12-13。
+> 更新日期：2026-12-30。
 >
 > 版本记录：[CHANGELOG.md](../CHANGELOG.md)；开发与验收缺口统一见[主线设计与开发计划](01-development-plan.md)。
 >
@@ -107,13 +107,13 @@ Linux CI 另执行 `bash scripts/test-update-deltas.sh`，使用真实 `bsdiff` 
 
 ```toml
 [workspace.package]
-version = "0.11.0"
+version = "0.12.0"
 ```
 
 发布标签必须完全一致：
 
 ```text
-Cargo version 0.11.0  →  tag v0.11.0（仅在验收通过后创建）
+Cargo version 0.12.0  →  tag v0.12.0（仅在验收通过后创建）
 ```
 
 三个平台的脚本都通过 `cargo metadata --locked --no-deps` 读取唯一的 `operlith-bin` 版本。标签、应用版本或产物版本不一致时，发布会在上传前失败。
@@ -230,18 +230,22 @@ Actions → Desktop CI → Run workflow → main
 - 运行 `cargo metadata --locked --no-deps`、适用的本地检查和真实桌面验收；记录缺失环境，不把 Headless 或启动冒烟当成完整原生交互验收。
 - PR 通过源码及三平台质量门禁后合并；记录合并后完整 SHA。不得使用 PR head、旧 main 或其他版本的 CI 替代。
 
+`v0.12.0` 按独立安装验收。核对 Windows 安装与卸载、macOS DMG 应用启动和 Linux deb、AppImage 启动。旧 Ramag 的升级与数据迁移不在本版范围。发布前记录各平台实际验收结果。
+
+本版已获所有者批准沿用历史签名方式。Windows 和 Linux 安装包无代码签名。macOS 应用采用 adhoc 签名，未提交 Apple 公证。系统可能警告或阻止安装和运行。Release 说明须披露实际签名状态。
+
 #### 阶段 R1：正式打包 CI
 
 在目标提交仍为 `main` HEAD 时运行 Desktop CI，明确启用 `build_packages=true`。等待该 SHA 的完整 CI 成功，确认同一次运行包含 Windows、macOS、Linux 三份未过期产物；保留四个完整安装包、平台摘要和专项验收记录。普通 CI 通过不满足发布门禁。检查三平台签名、公证与真实性证据；未签名、临时签名、凭据缺失或未核验均不是通过。若继续沿用未签名的历史分发方式，必须有针对本版本的明确授权及风险披露，不能默认继承。无授权时停止。
 
 #### 阶段 R2：Tag 前置核查
 
-确认没有并行发布者，已配置并核验下文的 Environment 与 Tag Ruleset 保护。使用带仓库读取权限的 GitHub CLI，在最新源码仓库中执行（示例为候选 0.11.0；此命令不会创建 Tag）：
+确认没有并行发布者，已配置并核验下文的 Environment 与 Tag Ruleset 保护。使用带仓库读取权限的 GitHub CLI，在最新源码仓库中执行候选 0.12.0 的检查。此命令不会创建 Tag。
 
 ```bash
 git fetch origin main --tags
 commit="$(git rev-parse origin/main)"
-bash scripts/find-desktop-ci-artifacts.sh --pre-tag v0.11.0 "$commit" \
+bash scripts/find-desktop-ci-artifacts.sh --pre-tag v0.12.0 "$commit" \
   bruceblink/operlith release-ci-evidence.txt
 ```
 
@@ -250,8 +254,8 @@ bash scripts/find-desktop-ci-artifacts.sh --pre-tag v0.11.0 "$commit" \
 只有 R0、R1、R2 通过后，在确保 main 未移动的情况下创建附注标签并推送精确引用：
 
 ```bash
-git tag -a v0.11.0 "$commit" -m "Operlith 0.11.0"
-git push origin refs/tags/v0.11.0
+git tag -a v0.12.0 "$commit" -m "Operlith 0.12.0"
+git push origin refs/tags/v0.12.0
 ```
 
 若版本要求加密签名 Tag，使用受控签名密钥创建 `git tag -s` 并执行 `git verify-tag`；附注 Tag 本身不等于签名 Tag。不得先推 Tag 再补 CI，不得移动或覆盖已推送的 Tag。
@@ -450,7 +454,7 @@ target/macos-dist/
 
 ## 签名与公证状态
 
-历史对外产物尚未达到无警告分发状态。下列是仓库记录的签名边界，不是对 0.11.0 候选安装包的实测结果：
+历史对外产物尚未达到无警告分发状态。下列是历史签名记录。0.12.0 候选安装包的实际状态须按本版产物核验：
 
 - Windows EXE 和安装器未做 Authenticode 签名，可能显示未知发布者或 SmartScreen 警告。
 - macOS APP 只有 adhoc 签名，DMG 未做 Developer ID 签名和 Apple 公证，下载后可能被 Gatekeeper 阻止。
