@@ -720,7 +720,7 @@ cargo +stable test --locked --offline -p operlith-tool-kafka --lib \
   -- --ignored --exact --nocapture --test-threads=1
 ```
 
-本项验证已加载结果的本地分页与详情选择。活跃消费组分页见下一节。消费组其他能力、端点移除、Connect、指标、原生窗口和跨平台仍待核验。
+本项验证已加载结果的本地分页与详情选择。活跃消费组分页见下一节。消费组其他能力、其他可选端点移除、Connect、指标、原生窗口和跨平台仍待核验。
 
 Kafka 工具包常规测试 70 项通过、0 项失败、3 项忽略。真实服务测试单独运行。格式、尺寸和日志检查、全目标编译检查、严格 Clippy 与锁定工作区构建均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、78 项忽略。
 
@@ -748,6 +748,28 @@ cargo +stable test --locked --offline -p operlith-tool-kafka --lib \
 本项覆盖活跃组读取和本地分页。消费组其他能力、真实端点移除、Connect、指标、原生窗口和跨平台仍待验收。
 
 Kafka 工具包常规测试 70 项通过、0 项失败、4 项忽略。真实服务测试单独运行。格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定工作区构建均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、79 项忽略。
+
+## 25 Schema Registry 端点移除专项
+
+父提交为 `b754e865`，源码树为 `b1b46ea9bffc4e76f6c97b98453a01df4c67fd83`。使用 macOS ARM64 和 Rust stable 1.101.0。主仓通过专属 Docker HTTP 合成服务运行 GPUI 离屏测试。回环端口为 51383，缓存 Linux/ARM64 镜像 ID 为 `sha256:229667bebb0fadc43c20f0928b28a8e98b3cf0bd7608f9a7f6f3152ec03548ac`。精确测试通过 1 项，耗时 0.15 秒。容器、网络和卷均已清理。
+
+真实 HTTP 驱动先读取 Subject、版本和详情。第二次 Subject 请求到达服务端后暂缓返回。点击连接设置时，取消信号尚未发出。清空地址并保存后，只有 Schema Registry 地址和凭据被清除。测试比较完整配置，确认其他字段不变。界面发出取消信号，更新请求代次，清空旧列表与详情，并隐藏页签。
+
+测试随后放行旧响应，等待驱动返回。旧结果没有回填。再次尝试导航和刷新后，服务计数仍为 Subject 请求 2 次、版本与详情请求共 2 次。服务端连接何时关闭仍待测。
+
+此专项范围为真实 HTTP 驱动、合成响应、`FakeKafkaDriver` 和内存 `ProfileStorage`。真实 Schema Registry 产品与 Kafka Broker 仍待验证。Connect、ksqlDB、指标、原生窗口与跨平台仍待验收。
+
+### 复现条件与命令
+
+使用 macOS ARM64 的 Docker Desktop `desktop-linux` 本机 socket。先在本机缓存上述镜像。脚本核对镜像 ID，禁止拉取镜像，并创建独占 Compose 项目。服务只映射随机回环端口，以只读方式挂载测试脚本。脚本核对身份和健康状态，运行精确测试并清理专属资源。见[复现脚本](../../../scripts/kafka-test/run-schema-endpoint-removal.py)。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B scripts/kafka-test/run-schema-endpoint-removal.py \
+  --target-dir "$PWD/target/schema-endpoint-removal"
+```
+
+前两次归档测试分别因测试进程未安装 TLS 加密提供程序、放行响应缺少测试身份而失败。现已修正测试环境。生产代码未变。主仓两份 Python 脚本语法检查、格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建均通过。Kafka 工具包常规测试 70 项通过、0 项失败、5 项忽略。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、80 项忽略。
 
 ## 26 MQTT 断线与手动重订专项
 

@@ -8,6 +8,9 @@ use operlith_domain::entities::{
 use operlith_domain::traits::Storage;
 use std::sync::Mutex;
 
+#[path = "schema_endpoint_removal_live_tests.rs"]
+mod schema_endpoint_removal_live_tests;
+
 struct ProfileStorage(Mutex<KafkaClusterConfig>);
 
 struct LiveTestHost {
