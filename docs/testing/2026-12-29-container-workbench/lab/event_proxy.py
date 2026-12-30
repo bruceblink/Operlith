@@ -18,6 +18,8 @@ import threading
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qsl, urlencode, urlsplit
 
+from resource_proxy import ResourceAccess, discover_resources
+
 PROJECT = "operlith-c0-stream-5372d56d"
 NAME = "/operlith-c0-stream-5372d56d-stream-1"
 LABELS = {
@@ -361,7 +363,9 @@ class Handler(BaseHTTPRequestHandler):
             path = re.sub(r"^/v[0-9]+\.[0-9]+(?=/)", "", url.path)
             detail = f"/containers/{self.server.container_id}/json"
             stats = f"/containers/{self.server.container_id}/stats"
-            if path not in ("/version", "/containers/json", detail, stats, "/events"):
+            resources = getattr(self.server, "resources", None)
+            route = resources.route(path, url.query) if isinstance(resources, ResourceAccess) else None
+            if path not in ("/version", "/containers/json", detail, stats, "/events") and not route:
                 self.reject()
                 return
             if path == stats and not stats_query_allowed(url.query):
@@ -373,6 +377,8 @@ class Handler(BaseHTTPRequestHandler):
                 state.increment(detail_requests=1)
             elif path == stats:
                 state.increment(stats_requests=1)
+            elif route:
+                state.increment(**{"list_requests" if route.listing else "detail_requests": 1})
             mode, epoch = state.refresh()
             if mode == "offline":
                 state.increment(offline_requests=1)
@@ -383,6 +389,9 @@ class Handler(BaseHTTPRequestHandler):
                     self.reject(403)
                 else:
                     self.events(epoch)
+                return
+            if route:
+                self.read_extra_resource(resources, route)
                 return
             self.read_resource(path)
         except (OSError, ValueError, TypeError, http.client.HTTPException):
@@ -405,6 +414,19 @@ class Handler(BaseHTTPRequestHandler):
             data = get_json(server.engine, path, server.state)
             if not matching_detail(data, server.container_id):
                 raise ValueError("容器身份不匹配")
+        if server.state.refresh()[0] == "offline":
+            self.disconnect()
+            return
+        self.respond(200, json.dumps(data, separators=(",", ":")).encode())
+
+    def read_extra_resource(self, resources, route):
+        server = self.server
+        detail = get_json(server.engine, f"/containers/{server.container_id}/json", server.state)
+        if (not matching_detail(detail, server.container_id)
+            or discover_resources(detail, server.container_id, PROJECT) != resources):
+            raise ValueError("专属资源关联已变化")
+        data = get_json(server.engine, route.upstream, server.state)
+        data = resources.project(route, data)
         if server.state.refresh()[0] == "offline":
             self.disconnect()
             return
@@ -500,6 +522,7 @@ def main():
             inode = endpoint.lstat().st_ino
             endpoint.chmod(0o600)
             server.state, server.engine, server.container_id = state, engine, container_id
+            server.resources = discover_resources(detail, container_id, PROJECT)
             server.timeout = 0.1
             signal.signal(signal.SIGTERM, lambda *_: state.stop.set())
             monitor = threading.Thread(target=state.monitor, daemon=True)

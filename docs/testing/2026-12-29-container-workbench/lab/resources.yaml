@@ -1,0 +1,24 @@
+# 与 C0 stream.yaml 叠加使用。项目名由基础配置提供。
+services:
+  stream:
+    network_mode: !reset null
+    networks:
+      - resources-net
+    volumes:
+      - type: volume
+        source: resources-vol
+        target: /operlith-c0-empty
+        read_only: true
+        volume:
+          nocopy: true
+
+networks:
+  resources-net:
+    internal: true
+    labels:
+      operlith.c0.resource: network-5372d56d
+
+volumes:
+  resources-vol:
+    labels:
+      operlith.c0.resource: volume-5372d56d

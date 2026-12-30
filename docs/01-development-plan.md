@@ -16,7 +16,7 @@
 
 ### 2026-12-30 产品收敛提案与原始取证状态
 
-2026-12-30 核查的 main 为 `3e2d0f988eb3785a8640bf1e692eaf8c0d2ad8fe`。PR [#140](https://github.com/bruceblink/Operlith/pull/140)、[#141](https://github.com/bruceblink/Operlith/pull/141)、[#142](https://github.com/bruceblink/Operlith/pull/142) 均已合并。任务 07 第三项已有本机离屏和隔离文件证据。任务 08 的事件失效合并、列表自动刷新和有界重试已进入主线。[专项记录](testing/2026-12-29-container-workbench/01-acceptance.md)有真实 Engine 和离屏回读证据。真实隔离断连、自动重连、全量同步、详情复验和原生平台证据仍待补充。核查当时的 [Desktop CI](https://github.com/bruceblink/Operlith/actions/runs/52668843987) 中，Source quality gates 已成功，三个平台作业仍在运行。该记录不代表后续 CI 已通过。正式发布版本仍为 v0.11.0。
+2026-12-30 核查的 main 为 `3e2d0f988eb3785a8640bf1e692eaf8c0d2ad8fe`。PR [#140](https://github.com/bruceblink/Operlith/pull/140)、[#141](https://github.com/bruceblink/Operlith/pull/141)、[#142](https://github.com/bruceblink/Operlith/pull/142) 均已合并。任务 07 第三项已有本机离屏和隔离文件证据。任务 08 的事件失效合并、列表自动刷新和有界重试已进入主线。[专项记录](testing/2026-12-29-container-workbench/01-acceptance.md)有真实 Engine 和离屏回读证据。当时真实隔离断连、自动重连、全量同步、详情复验和原生平台证据仍待补充。核查当时的 [Desktop CI](https://github.com/bruceblink/Operlith/actions/runs/52668843987) 中，Source quality gates 已成功，三个平台作业仍在运行。该记录不代表后续 CI 已通过。正式发布版本仍为 v0.11.0。
 
 产品面向本地优先的个人原生开发工作站，保留现有工具。以可靠性、性能、原生体验、安全和维护需求决定投入。O1–O4 分别关注现有功能收口、稳定性与性能、稳定发布和长期维护。00–37 任务节点及其前置和验收条件继续有效。优先处理 08、09、数据与写入路径及实际缺陷。
 
@@ -85,7 +85,7 @@ Compose、Podman、多端点、跨工具及 DB-P3–P5 的新增范围须先核�
 
 C1 的 00 至 05 和 C2 的 06 已通过本机专项验收。07 的队列、退出、脱敏与窗口预算已完成本机专项验证。复制与导出通过本机离屏交互和隔离文件验收，原生保存对话框与跨平台实窗待复验。
 
-08 的事件读取与固定容量失效集合已实现。本机真实 Engine 事件、并行读取与取消退出通过专项验证。概览与资源列表已接入事件观察、定期核对和有界重试。2026-12-30 的第三项通过容器列表隔离断连、丢事件与恢复验证。第四项通过已选容器详情的隔离回读和离屏验证。真实镜像、网络和卷详情、原生窗口与跨平台验收仍待完成。见[容器验收记录](testing/2026-12-29-container-workbench/01-acceptance.md)。
+08 的事件读取与固定容量失效集合已实现。本机真实 Engine 事件、并行读取与取消退出通过专项验证。概览与资源列表已接入事件观察、定期核对和有界重试。2026-12-30 的第三项通过容器列表隔离断连、丢事件与恢复验证。第四项通过已选容器详情的隔离回读和离屏验证。第五项通过镜像、网络和卷真实资源详情的离屏恢复复验。原生窗口与跨平台验收仍待完成。见[容器验收记录](testing/2026-12-29-container-workbench/01-acceptance.md)。
 
 09 第一项修正单次指标的缺失值映射。第二项验证手动相邻 CPU 样本和过期提示。第三项完成本机持续采样专项验证，覆盖开启、停止、换选、隐藏与关闭回收。见[持续采样验收记录](testing/2026-12-29-container-workbench/01-acceptance.md#持续采样与退出任务-09-第三项)。原生窗口与跨平台验收仍待完成。
 
