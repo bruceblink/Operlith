@@ -23,6 +23,8 @@ impl SocketFixture {
             while !signal.load(Ordering::Acquire) {
                 match listener.accept() {
                     Ok((mut socket, _)) => {
+                        // macOS 的已接受连接可能继承监听器的非阻塞模式。
+                        socket.set_nonblocking(false).expect("阻塞连接");
                         let _ = socket.set_read_timeout(Some(Duration::from_millis(300)));
                         let _ = socket.set_write_timeout(Some(Duration::from_millis(300)));
                         let mut reader = BufReader::new(&mut socket);
