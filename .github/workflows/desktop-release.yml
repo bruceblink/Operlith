@@ -7,6 +7,10 @@ on:
         description: "已有的 v* 附注标签"
         required: true
         type: string
+      macos_sha256:
+        description: "本机 macOS DMG 的 SHA-256，仅供标记为 local 的标签使用"
+        required: false
+        type: string
   push:
     tags:
       - "v*"
@@ -20,8 +24,53 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  inspect:
+    name: Inspect release source
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      publish: ${{ steps.source.outputs.publish }}
+      local_macos: ${{ steps.source.outputs.local_macos }}
+    steps:
+      - name: Inspect annotated tag and release inputs
+        id: source
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          MACOS_SHA256: ${{ inputs.macos_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.+-]+)?$ ]]
+          tag_ref=$(gh api "repos/$GH_REPO/git/ref/tags/$RELEASE_TAG" --jq '.object | [.type, .sha] | @tsv')
+          read -r tag_type tag_sha <<<"$tag_ref"
+          [[ "$tag_type" == tag && "$tag_sha" =~ ^[0-9a-f]{40}$ ]]
+          message=$(gh api "repos/$GH_REPO/git/tags/$tag_sha" --jq '.message')
+          local_macos=false
+          if grep -Fxq 'macOS-package-source: local' <<<"$message"; then
+            local_macos=true
+          fi
+          publish=true
+          if [[ "$local_macos" == true && "$GITHUB_EVENT_NAME" == push ]]; then
+            publish=false
+            echo '::notice::Local macOS package requested. Create the draft and dispatch Desktop Release with its SHA-256.'
+          elif [[ "$local_macos" == true ]]; then
+            [[ "$MACOS_SHA256" =~ ^[0-9a-f]{64}$ ]] || {
+              echo 'Local macOS release requires a lowercase SHA-256.' >&2
+              exit 1
+            }
+          elif [[ -n "$MACOS_SHA256" ]]; then
+            echo 'macos_sha256 requires the local macOS tag marker.' >&2
+            exit 1
+          fi
+          printf 'publish=%s\nlocal_macos=%s\n' "$publish" "$local_macos" >>"$GITHUB_OUTPUT"
+
   release:
     name: Publish GitHub Release
+    needs: inspect
+    if: needs.inspect.outputs.publish == 'true'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     environment: desktop-release
@@ -43,8 +92,13 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          LOCAL_MACOS: ${{ needs.inspect.outputs.local_macos }}
         run: |
-          bash scripts/find-desktop-ci-artifacts.sh "$RELEASE_TAG" "$GH_REPO" "$GITHUB_OUTPUT"
+          if [[ "$LOCAL_MACOS" == true ]]; then
+            bash scripts/find-desktop-ci-artifacts.sh --local-macos "$RELEASE_TAG" "$GH_REPO" "$GITHUB_OUTPUT"
+          else
+            bash scripts/find-desktop-ci-artifacts.sh "$RELEASE_TAG" "$GH_REPO" "$GITHUB_OUTPUT"
+          fi
 
       - name: Generate release notes from commit range
         shell: bash
@@ -65,12 +119,37 @@ jobs:
           path: release-input/windows
 
       - name: Download verified macOS package
+        if: needs.inspect.outputs.local_macos == 'false'
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
         with:
           name: operlith-macos-${{ steps.ci.outputs.commit }}
           run-id: ${{ steps.ci.outputs.run_id }}
           github-token: ${{ github.token }}
           path: release-input/macos
+
+      - name: Download and verify locally built macOS package from draft
+        if: needs.inspect.outputs.local_macos == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
+          MACOS_SHA256: ${{ inputs.macos_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+([+-][0-9A-Za-z.+-]+)?$ ]]
+          [[ "$MACOS_SHA256" =~ ^[0-9a-f]{64}$ ]]
+          name="Operlith-${RELEASE_TAG#v}-macos-arm64.dmg"
+          release_id=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
+            jq -s -er --arg tag "$RELEASE_TAG" '[.[][] | select(.tag_name == $tag and .draft == true and .immutable != true)] | if length == 1 then .[0].id else empty end')
+          [[ "$release_id" =~ ^[0-9]+$ ]]
+          gh api "repos/$GH_REPO/releases/$release_id" >release-draft.json
+          jq -e --arg name "$name" '[.assets[] | select(.name == $name and .state == "uploaded")] | length == 1' release-draft.json >/dev/null
+          mkdir -p release-input/macos
+          gh release download "$RELEASE_TAG" --repo "$GH_REPO" --pattern "$name" --dir release-input/macos
+          (cd release-input/macos && printf '%s  %s\n' "$MACOS_SHA256" "$name" | sha256sum --check -)
+          printf '%s  %s\n' "$MACOS_SHA256" "$name" >release-input/macos/SHA256SUMS.txt
+          printf '%s\n' "$release_id" >release-draft-id.txt
 
       - name: Download verified Linux packages
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
@@ -117,6 +196,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           MANUAL_RELEASE_TAG: ${{ inputs.release_tag }}
+          LOCAL_MACOS: ${{ needs.inspect.outputs.local_macos }}
+          MACOS_SHA256: ${{ inputs.macos_sha256 }}
         run: |
           set -euo pipefail
           cd release-assets
@@ -244,29 +325,54 @@ jobs:
 
           title="Operlith ${tag#v}"
 
-          if is_draft=$(gh release view "$tag" --repo "$GH_REPO" --json isDraft --jq .isDraft 2>/dev/null); then
-            if [[ "$is_draft" != "true" ]]; then
-              echo "Release $tag is already published; refusing to replace public assets." >&2
-              exit 1
+          if [[ "$LOCAL_MACOS" == true ]]; then
+            release_id=$(<"$GITHUB_WORKSPACE/release-draft-id.txt")
+            [[ "$release_id" =~ ^[0-9]+$ && "$MACOS_SHA256" =~ ^[0-9a-f]{64}$ ]]
+            gh api "repos/$GH_REPO/releases/$release_id" >"$GITHUB_WORKSPACE/release-input/release-metadata.json"
+            jq -e --arg tag "$tag" --arg mac "$macos" '
+              .tag_name == $tag and .draft == true and .immutable != true and
+              ([.assets[] | select(.name == $mac and .state == "uploaded")] | length == 1)
+            ' "$GITHUB_WORKSPACE/release-input/release-metadata.json" >/dev/null
+            # A retry may contain assets from an earlier attempt. Reject unknown names.
+            allowed=$(printf '%s\n' "${assets[@]}" | jq -R . | jq -s .)
+            jq -e --argjson allowed "$allowed" '
+              [.assets[].name] | length == (unique | length) and
+              all(.[]; . as $name | $allowed | index($name) != null)
+            ' "$GITHUB_WORKSPACE/release-input/release-metadata.json" >/dev/null
+            [[ "$(sha256sum "$macos" | cut -d' ' -f1)" == "$MACOS_SHA256" ]]
+            [[ "$(gh api "repos/$GH_REPO/git/ref/tags/$tag" --jq '.object.type + " " + .object.sha')" == "$tag_object_type $tag_object_sha" ]]
+            upload_assets=()
+            for asset in "${assets[@]}"; do
+              [[ "$asset" == "$macos" ]] || upload_assets+=("$asset")
+            done
+            run_release_command "Upload verified assets to existing draft" \
+              gh release upload "$tag" --repo "$GH_REPO" --clobber "${upload_assets[@]}"
+            run_release_command "Update release draft notes" \
+              gh release edit "$tag" --repo "$GH_REPO" --notes-file release-notes.md --title "$title"
+          else
+            if is_draft=$(gh release view "$tag" --repo "$GH_REPO" --json isDraft --jq .isDraft 2>/dev/null); then
+              if [[ "$is_draft" != "true" ]]; then
+                echo "Release $tag is already published; refusing to replace public assets." >&2
+                exit 1
+              fi
+              # A failed previous run may have left an incomplete draft.
+              run_release_command "Delete incomplete draft release" \
+                gh release delete "$tag" --repo "$GH_REPO" --yes
             fi
-            # A failed previous run may have left an incomplete draft. Start
-            # from a clean draft so stale assets cannot affect this release.
-            run_release_command "Delete incomplete draft release" \
-              gh release delete "$tag" --repo "$GH_REPO" --yes
-            is_draft=""
-          fi
 
-          # Explicit draft staging keeps unverified remote assets private.
-          release_flags=(--draft --verify-tag --notes-file release-notes.md --title "$title")
-          if [[ "$tag" == *-* ]]; then
-            release_flags+=(--prerelease)
+            release_flags=(--draft --verify-tag --notes-file release-notes.md --title "$title")
+            if [[ "$tag" == *-* ]]; then
+              release_flags+=(--prerelease)
+            fi
+            run_release_command "Create GitHub release draft" \
+              gh release create "$tag" --repo "$GH_REPO" "${release_flags[@]}" "${assets[@]}"
           fi
-          run_release_command "Create GitHub release draft" \
-            gh release create "$tag" --repo "$GH_REPO" "${release_flags[@]}" "${assets[@]}"
 
           # Use the authenticated releases collection, which includes drafts.
-          release_id=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
-            jq -r --arg tag "$tag" '.[] | select(.tag_name == $tag) | .id')
+          if [[ "$LOCAL_MACOS" != true ]]; then
+            release_id=$(gh api --paginate "repos/$GH_REPO/releases?per_page=100" |
+              jq -r --arg tag "$tag" '.[] | select(.tag_name == $tag) | .id')
+          fi
           [[ "$release_id" =~ ^[0-9]+$ ]]
           metadata_file="$GITHUB_WORKSPACE/release-input/release-metadata.json"
           gh api "repos/$GH_REPO/releases/$release_id" >"$metadata_file"
