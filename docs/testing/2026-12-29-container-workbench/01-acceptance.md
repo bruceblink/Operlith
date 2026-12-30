@@ -349,6 +349,30 @@ Mac ARM64 Rust 1.101.0 下的定向测试实际核对 GPUI 离屏 360×640 筛�
 
 `cargo check-all`、`cargo clippy-all`（严格警告为错误）及全仓 `cargo test-all` 实际通过：122 组，3425 项通过、0 项失败、50 项忽略；容器工具 152/0/4。初次筛选复制离屏测试发现测试数据只改视图字段、被输入组件的订阅覆盖，改用实际输入控件后原断言通过。初次严格 Clippy 报告可折叠条件，按提示修复并重新通过。忽略项目和旧原生历史不计本次通过。 正式入口 `cargo build --locked -p operlith-bin --bin operlith` 实际成功；保留既有 Apple linker `__eh_frame` compact unwind 警告及第三方 block 未来兼容提示，不降低警告策略。格式、源码尺寸、日志规范及计划检查器七项测试均通过。
 
+### 真实历史日志输出（任务 07）
+
+2026-12-30，父提交 `ab4cdeab`，受测源码树 `e36db1e1663383b2ee0261dd6744043ee9430f8f`。使用 macOS ARM64、Rust stable 1.101.0 和本机 Docker Desktop。
+
+专属 Linux ARM64 Alpine 3.20 容器使用缓存镜像 `sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc`。容器无网络。私有只读 Unix 代理仅允许本轮容器的必要读取。独立 Docker 回读确认原始 stdout 和 stderr 各含一个合成敏感标记。
+
+真实 `ContainerService` 读取历史日志并脱敏，结果进入 GPUI 测试视图。测试使用实际输入和范围按钮，通过测试剪贴板核对筛选与全部内容。两个敏感行均被替换。测试使用生产快照的原子写入方法写入临时文件，并逐字节回读。
+
+归档首轮代理未接收 Bollard 默认传入的 `since` 和 `until`。代理随后仅允许这两个参数各出现一次且值为 0。修正测试代理后，归档精确测试通过 1 项，耗时 0.11 秒。
+
+主工作区精确测试通过 1 项，耗时 0.10 秒。只读请求计数为 version 成功 1 次、logs 成功 1 次。原始两流回读通过，专属容器、网络和卷均已清理。容器工具包 185 项通过、0 项失败、15 项忽略。格式、尺寸和日志检查、全目标检查、严格 Clippy、锁定构建和 Python 语法检查通过。全仓 `cargo test-all` 共 127 组，3,490 项通过、0 项失败、88 项忽略。真实用例单独执行。
+
+#### 复现条件与命令
+
+使用本机 Docker Unix socket 和已缓存的固定镜像。脚本创建专属无网络容器与私有只读代理，核对身份后运行精确测试。诊断日志写入 `target/container-log-output-evidence`。见[实验脚本](lab/run_log_output.py)。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B docs/testing/2026-12-29-container-workbench/lab/run_log_output.py \
+  --target-dir "$(pwd -P)/target/container-log-output-build"
+```
+
+本项覆盖历史日志和临时文件写入。原生保存对话框、系统剪贴板和跨平台实窗仍待验收。
+
 ### 资源事件读取与合并提示（任务 08 第一项）
 
 基线为 [fcc33d24](https://github.com/bruceblink/Operlith/commit/fcc33d244e23c55b3e9990876e217d9b8b5faef8)。事件流仍通过现有 Engine 会话与已配置的授权端点读取，不增加写操作。独立单许可避免事件占用普通读取、日志或连接草稿的许可；复用现有会话退出和请求取消机制。

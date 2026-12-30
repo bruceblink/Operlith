@@ -21,6 +21,9 @@ use operlith_infra_container_docker::DockerDriver;
 
 use super::{ContainerSection, ContainerView};
 
+#[path = "view_log_output_live_tests.rs"]
+mod output_tests;
+
 const NAME: &str = "/operlith-c0-stream-5372d56d-stream-1";
 const PROJECT: &str = "operlith-c0-stream-5372d56d";
 const STREAM_LINES: usize = 20_001;
