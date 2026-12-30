@@ -833,6 +833,29 @@ cargo +stable test --offline --locked -p operlith-app --lib \
 
 主仓格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建均通过。全仓 `cargo test-all` 共 125 组，3,485 项通过、0 项失败、72 项忽略。应用配置定向测试 1 项通过，S3 库测试 7 项通过。缺少专属端口时，精确实服测试退出码为 101，并明确报告缺失变量。
 
+## 27 S3 只读界面专项
+
+主仓候选的父提交为 `95bcaa70`，代码树为 `238bcb9a71bf74de5688903ffe532e2742c32337`。使用 macOS ARM64 和 Rust stable 1.101.0。专属 RustFS 使用 Linux/ARM64 缓存镜像，ID 为 `sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620`。主仓回环端口为 52099。精确测试 1 项通过，耗时 0.07 秒。桶、容器、网络和卷均已清理。
+
+测试先用可写的合成账号副本在 A、B 前缀写入同名对象，两者大小不同。首次归档实测将只读配置用于预置对象，驱动拒绝写入。修正后，浏览和删除检查仍使用只读配置。
+
+离屏测试点击账号、挂载和对象行，再调用生产详情加载入口。列表仅显示 A 的相对键，详情返回该键及大小。上传按钮未显示，写入和删除能力均禁用。应用服务的删除请求返回 `Forbidden`，独立读取确认 A、B 两个对象仍存在。测试没有操作右键菜单，也没有验证服务端访问控制。COS、OSS、原生窗口和跨平台仍待验收。
+
+### 复现条件与命令
+
+沿用上一专项的独占 RustFS。设置 `OPERLITH_TEST_S3_PREFIX_PORT`、`OPERLITH_TEST_S3_PREFIX_BUCKET`、`OPERLITH_TEST_S3_PREFIX_ACCESS_KEY` 和 `OPERLITH_TEST_S3_PREFIX_SECRET_KEY`。端口必须指向本轮 `127.0.0.1` 服务，桶必须为空。仅使用本轮生成的合成凭据。测试会写入 `scope-a/item.txt` 和 `scope-b/item.txt`。结束后核对资源身份，再删除这两个对象和专属桶。不要将凭据写入仓库或日志。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --offline --locked -p operlith-tool-object-storage --lib \
+  views::render_test::live_browse_tests::read_only_mount_browses_real_s3_prefix_on_live_service \
+  -- --ignored --exact --nocapture --test-threads=1
+```
+
+测试新增 `operlith-infra-object-storage` 开发依赖。锁文件只增加工具包对该依赖的引用，保留 Schema 测试依赖变更。
+
+对象存储工具包常规测试 44 项通过、0 项失败、1 项忽略。精确实服测试已单独运行。格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、81 项忽略。
+
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页和活跃消费组检查、任务 26 的 MQTT 断线状态与手动重订检查，以及任务 27 的 S3 挂载前缀检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组和 Schema Registry 端点移除检查、任务 26 的 MQTT 断线状态与手动重订检查，以及任务 27 的 S3 挂载前缀与只读浏览检查。当前记录不表示整阶段、所有平台或 CI 已通过。

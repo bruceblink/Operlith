@@ -8734,6 +8734,7 @@ dependencies = [
  "gpui-kit",
  "operlith-app",
  "operlith-domain",
+ "operlith-infra-object-storage",
  "operlith-ui",
  "rfd",
  "schemars",

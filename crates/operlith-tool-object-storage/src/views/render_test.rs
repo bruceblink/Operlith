@@ -22,6 +22,7 @@ use super::account_form::AccountFormPanel;
 use super::model::{ObjectTransferDirection, TransferUi};
 
 mod account_tests;
+mod live_browse_tests;
 mod mount_sort_tests;
 mod page_layout_tests;
 mod transfer_conflict_tests;
