@@ -314,7 +314,84 @@ cargo build --workspace --locked
 cargo test-all
 ```
 
-本项覆盖 HTTP 合成写入已收到后的本地取消与结果提示。gRPC 真实写入、原生窗口和跨平台仍待验收。
+本项覆盖 HTTP 合成写入已收到后的本地取消与结果提示。原生窗口和跨平台仍待验收。
+
+## 24 gRPC 取消结果专项
+
+2026-12-30，父提交为 `d92b1554`。最终测试与复现源码树为 `a17c9cb5be029b911df7ffbf537ba2c88a2c991e`。本项未新增产品接口。macOS ARM64 使用 Rust stable 1.101.0、Docker Engine 29.10.1 和 Compose 5.8.1。
+
+专属 gRPC 服务从现有 Dockerfile 构建 ARM64 镜像。镜像 ID 为 `sha256:eb2925aad9bd9626428aa28c781fc8b0ebcc1e6ca5c31dee20fe82a20d72d5a8`。源码清单 SHA-256 为 `cd0af3aecc20140299377a71a79cbffac431c6d9e69d1c3656472e833080f05d`。测试开关仅启用固定的合成消息。控制查询使用独立 gRPC 连接。
+
+错误 Method 返回 `InvalidConfig` 后，服务状态为 `attempts=0;applied=0;released=0`。真实写入 RPC 先在服务进程内记录一次合成改变。客户端取消时，服务尚未放行响应，状态为 `1/1/0`。放行并独立回读后状态为 `1/1/1`。GPUI 离屏核对未知结果提示，随后发送真实请求。旧回调未覆盖新响应或提示。该实验验证进程内合成状态，不证明外部业务数据已持久化。
+
+归档精确测试 1 项通过，耗时 0.15 秒。主仓精确测试 1 项通过，Rust 测试耗时 0.16 秒，测试进程耗时 5.511 秒。回环端口 49641 映射至容器 50051，健康与 TCP 检查通过。专属容器和网络已清理，无数据卷。四个实服文件的 SHA 在复跑前后一致。独立 gRPC manifest 格式、2 项测试和严格 Clippy 均通过。
+
+四个文件的 SHA-256 如下。
+
+| 文件 | SHA-256 |
+|---|---|
+| `crates/operlith-tool-api/src/grpc_cancel_outcome_live_tests.rs` | `b8eb38224af188cd795bf0229083edfe0cda990b6c185a946f40808dd7b23a25` |
+| `crates/operlith-tool-api/src/view.rs` | `cd67b0ac0e5fa1007940bf1a14a24c62d75730f91e601555fe0f07b6197321b6` |
+| `scripts/api-test/grpc/src/cancel_outcome.rs` | `ef622c70bc46296fe6b45f11a1f85d267ecbf9eabdd53ff6f8c93e4e13ce223a` |
+| `scripts/api-test/grpc/src/main.rs` | `3a25d72da948b34bfed210673672d0524b51f2a17a6b64211fa3ce7541313d2d` |
+
+### 构建与复现
+
+仅在 macOS ARM64 的本机 `desktop-linux` 上使用专属测试镜像。先核对上下文为本机 Docker socket。构建可能需要获取 Dockerfile 锁定的基础镜像与依赖。已有同名镜像时先核对源码标签和镜像 ID，不覆盖未知镜像。
+
+```sh
+set -o pipefail
+SOURCE_SHA=$(find scripts/api-test/grpc -type f -print | LC_ALL=C sort | xargs shasum -a 256 | shasum -a 256 | awk '{print $1}')
+IMAGE_TAG="operlith-grpc-cancel-test:$(printf %s "$SOURCE_SHA" | cut -c1-16)"
+test "$(uname -s)" = Darwin && test "$(uname -m)" = arm64 || exit 1
+test "$(docker context inspect desktop-linux --format '{{.Endpoints.docker.Host}}')" = "unix://$HOME/.docker/run/docker.sock" || exit 1
+docker --context desktop-linux image inspect "$IMAGE_TAG" --format '{{.Id}} {{index .Config.Labels "org.operlith.test.grpc-source"}}'
+```
+
+若镜像不存在且已确认本机上下文，可构建专属镜像。构建后核对镜像平台、ID 和源码标签。若标签不符，停止测试。
+
+```sh
+if docker --context desktop-linux image inspect "$IMAGE_TAG" >/dev/null 2>&1; then
+  echo '同名镜像已存在，请先核对标签与 ID'
+  exit 1
+fi
+docker --context desktop-linux buildx build --load --platform linux/arm64 --pull=false \
+  --label "org.operlith.test.grpc-source=$SOURCE_SHA" --tag "$IMAGE_TAG" \
+  --file scripts/api-test/grpc/Dockerfile scripts/api-test/grpc
+docker --context desktop-linux image inspect "$IMAGE_TAG" \
+  --format '{{.Os}}/{{.Architecture}} {{.Id}} {{index .Config.Labels "org.operlith.test.grpc-source"}}'
+```
+
+使用唯一 Compose 项目、`restart: unless-stopped` 和 `pull_policy: never`。仅将容器 50051 映射到 `127.0.0.1` 的随机端口。设置 `OPERLITH_API_GRPC_CANCEL_TEST=1`，不挂载文件、数据卷或证书。启动前检查项目无资源冲突。启动后核对完整容器 ID、项目与服务标签、镜像 ID、端口、健康状态及网络归属。将核对后的数字端口设为 `PORT`。
+
+```sh
+export CARGO_TARGET_DIR="$(pwd -P)/target/grpc-cancel-tests"
+rustup run stable rustc -Vv
+cargo +stable fmt --manifest-path scripts/api-test/grpc/Cargo.toml -- --check
+cargo +stable test --offline --locked --manifest-path scripts/api-test/grpc/Cargo.toml
+cargo +stable clippy --offline --locked --manifest-path scripts/api-test/grpc/Cargo.toml --all-targets -- -D warnings
+OPERLITH_TEST_API_GRPC_CANCEL_PORT="$PORT" cargo +stable test --offline --locked \
+  -p operlith-tool-api --lib \
+  view::grpc_cancel_outcome_live_tests::grpc_cancel_reports_unknown_remote_outcome_on_live_service \
+  -- --ignored --exact --nocapture --test-threads=1
+```
+
+确认精确测试实际运行 1 项。核对状态为 `0/0/0`、`0/0/0`、`1/1/0` 和 `1/1/1`，分别对应初始、错误目标、取消时和放行后。清理前重新核对完整 ID、标签、端口、无挂载及网络关联。只清理该项目的容器和网络，保留镜像。核对失败时停止清理。
+
+主仓 API 工具包 74 项通过、0 项失败、5 项忽略。gRPC 筛选 17 项通过、0 项失败、2 项忽略。真实服务测试单独执行，不与常规测试相加。格式、源码尺寸与日志检查、全目标编译检查、严格 Clippy 和锁定工作区构建均通过。全仓 `cargo test-all` 共 122 组，3,483 项通过、0 项失败、68 项忽略。
+
+```sh
+cargo +stable test --locked --offline -p operlith-tool-api --lib -- --test-threads=1
+cargo +stable test --locked --offline -p operlith-tool-api --lib grpc -- --test-threads=1
+cargo fmt-check
+make size-check log-check
+cargo check-all
+cargo clippy-all
+cargo build --workspace --locked
+cargo test-all
+```
+
+任务 24 的原生窗口、跨平台及其他请求场景仍待验收。合成状态不能证明外部业务持久化。
 
 ## 汇合边界
 

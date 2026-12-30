@@ -539,6 +539,9 @@ mod compact_workspace_tests;
 #[path = "view_docker_tests.rs"]
 mod docker_tests;
 #[cfg(test)]
+#[path = "grpc_cancel_outcome_live_tests.rs"]
+mod grpc_cancel_outcome_live_tests;
+#[cfg(test)]
 #[path = "grpc_catalog_tests.rs"]
 mod grpc_catalog_tests;
 #[cfg(test)]

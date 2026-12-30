@@ -14,7 +14,7 @@
 
 任务 23 已验证 SQLite 分页结果的可见行列导出和旧选择拒绝。比较专项的 SQLite 离屏测试已在主仓通过定向复验。10k/100k 驱动负载已有任务 13 的定向证据。原生窗口、其他平台及结构化结果完整矩阵仍待验收。见[结果导出专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果导出专项)和[结果比较专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果比较专项)。
 
-任务 24 的 HTTP 取消结果专项已通过本机独立服务与 GPUI 离屏复验。取消已送达服务端的请求后，界面提示已停止本地等待，服务端结果未知。后续请求成功时，旧回调不能覆盖新结果。gRPC 真实写入、原生窗口与跨平台仍待验收。见[HTTP 取消结果专项](testing/2026-12-29-workbench/02-domain-verification.md#24-http-取消结果专项)。
+任务 24 的 HTTP 和 gRPC 取消结果专项已通过本机独立服务与 GPUI 离屏复验。取消已送达服务端的合成写入后，界面提示已停止本地等待，服务端结果未知。后续请求成功时，旧回调不能覆盖新结果。原生窗口、跨平台及其他请求场景仍待验收。见[HTTP 取消结果专项](testing/2026-12-29-workbench/02-domain-verification.md#24-http-取消结果专项)和[gRPC 取消结果专项](testing/2026-12-29-workbench/02-domain-verification.md#24-grpc-取消结果专项)。
 
 正式发布版本为 [v0.11.0](https://github.com/bruceblink/Operlith/releases/tag/v0.11.0)。开发进度以候选、工作树和实际证据为准。发布版本不代表后续改动已发布。容器 C0 证据仅适用于 `5372d56d`。
 

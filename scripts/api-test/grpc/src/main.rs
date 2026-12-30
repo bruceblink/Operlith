@@ -12,11 +12,16 @@ mod proto {
     tonic::include_proto!("api.docker");
 }
 
+mod cancel_outcome;
+
+use cancel_outcome::CancelOutcome;
+
 const DESCRIPTOR_SET: &[u8] = tonic::include_file_descriptor_set!("api_docker");
 
 #[derive(Clone, Default)]
 struct EchoService {
     reject_first_oauth: Arc<AtomicBool>,
+    cancel_outcome: CancelOutcome,
 }
 
 type EchoResponseStream =
@@ -70,6 +75,9 @@ impl proto::echo_server::Echo for EchoService {
             check_oauth_metadata(&request)?;
         }
         let message = request.into_inner().message;
+        if let Some(result) = self.cancel_outcome.handle(&message).await {
+            return result.map(|message| Response::new(proto::EchoResponse { message }));
+        }
         if message == "error" {
             let mut status = Status::failed_precondition("docker requested failure");
             status
@@ -165,7 +173,10 @@ async fn serve(
         builder
     };
     builder
-        .add_service(proto::echo_server::EchoServer::new(EchoService::default()))
+        .add_service(proto::echo_server::EchoServer::new(EchoService {
+            cancel_outcome: CancelOutcome::from_env(),
+            ..Default::default()
+        }))
         .add_service(reflection)
         .serve(address)
         .await?;
