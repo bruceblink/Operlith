@@ -405,6 +405,8 @@ mod visual_connect_tests;
 mod visual_consumer_group_tests;
 #[path = "visual_ksqldb_tests.rs"]
 mod visual_ksqldb_tests;
+#[path = "visual_live_tail_tests.rs"]
+mod visual_live_tail_tests;
 #[path = "visual_live_tests.rs"]
 mod visual_live_tests;
 #[path = "visual_loading_tests.rs"]

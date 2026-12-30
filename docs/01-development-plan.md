@@ -20,7 +20,7 @@
 
 任务 25 已取得 Kafka 专属 Broker 停启期间持续读取的真实驱动证据。恢复后同一任务读到后续消息，取消后正常退出。该测试未观察到重连事件，不能证明退避分支或界面状态。完整验收仍须汇合分页、消费组、端点移除、Connect 与指标的证据。见[Kafka 持续读取专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-持续读取专项)。
 
-任务 25 的停止中状态已通过 GPUI 离屏专项验证。界面等待驱动退出后才允许重新启动，保留已有记录并忽略迟到事件。真实 Broker 与 GPUI 联合验证仍待完成。见[Kafka 停止状态专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-停止状态专项)。
+任务 25 的停止中状态已通过 GPUI 离屏专项验证。界面等待驱动退出后才允许重新启动，保留已有记录并忽略迟到事件。真实 Broker 与 GPUI 联合停启测试已通过。同一视图和读取任务在恢复后收到后续消息，停止后保留记录。实测未出现重连事件，退避分支、原生窗口和跨平台仍待验收。见[Kafka 停止状态专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-停止状态专项)和[Kafka 视图实服专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-视图实服专项)。
 
 任务 26 已通过 MQTT 断线状态与手动重订的本机专项验证。两种协议的真实驱动测试通过，离屏测试验证了动态订阅行的状态和重订入口。原生窗口、跨平台、权限与完整矩阵仍待核对。任务 35 汇合时需复验断线状态和手动重订。见[MQTT 断线与手动重订专项](testing/2026-12-29-workbench/02-domain-verification.md#26-mqtt-断线与手动重订专项)。
 

@@ -500,7 +500,34 @@ cargo +stable test --locked --offline -p operlith-tool-kafka --lib \
   visual_tail_stop_tests -- --test-threads=1
 ```
 
-本项使用受控驱动验证界面停止和退出次序。此前真实驱动的 Broker 停启证据见[持续读取专项](#25-kafka-持续读取专项)。真实 Broker 与 GPUI 的联合停止测试仍待单独验证。
+本项使用受控驱动验证界面停止和退出次序。此前真实驱动的 Broker 停启证据见[持续读取专项](#25-kafka-持续读取专项)。真实 Broker 与 GPUI 的联合验证见下一节。
+
+## 25 Kafka 视图实服专项
+
+父提交为 `f3a5528e`，候选代码树为 `a20e0b369d34ebb7e567bb5fbcdc9ef53f837b9e`。使用 macOS ARM64、Rust stable 1.101.0 和专属 Apache Kafka 4.0.0。镜像 ID 为 `sha256:3f7b939115cd4872e9cee9369d80bd69712fde55f9902f46d793f64848dedc75`。
+
+测试核对专属集群 ID 后创建独立 Topic。离屏测试点击实时消费和开始后，同一视图收到偏移 0。测试创建 `ready_stop`，协调程序核对容器、卷和网络身份后停止 Broker。原容器恢复健康且资源身份一致后，协调程序创建 `restarted`。测试写入偏移 1 和 2，核对同一读取任务的三条消息及视图行。点击停止后，测试等待驱动返回和界面完成，并核对已有记录仍保留。
+
+主仓实服回环端口为 61025，精确测试通过 1 项，Rust 耗时 20.31 秒。停机请求至确认停止耗时 1,143 毫秒，同容器启动至健康核验耗时 17,866 毫秒，停机请求至恢复共 19,010 毫秒。停止点击至驱动返回耗时 266 毫秒，至界面完成耗时 270 毫秒。这些数据仅代表本轮本机观测。测试记录 0 次重连事件、1 次连接事件，不能据此认定重连退避分支已执行。已核对本轮容器、网络和卷均无剩余。
+
+首轮实服的消息与停止断言完成后，GPUI 测试仍在退出检查时失败。诊断日志确认真实后台线程唤醒被调度器记录为非确定性活动。测试按仓库已有真实 I/O 用法启用 `cx.executor().allow_parking()` 后复验通过。产品代码与业务断言未因此改变。新增依赖仅为 tool-kafka 测试使用的 Kafka 驱动。
+
+### 复现条件与命令
+
+复用[持续读取专项](#25-kafka-持续读取专项)的 Compose 隔离参数、资源核对和停启步骤。协调程序必须先核对本机 `desktop-linux`、镜像 ID、专属完整容器 ID、卷、网络和回环端口。不要连接业务 Broker。协调程序向测试设置 `OPERLITH_TEST_KAFKA_BOOTSTRAP=127.0.0.1:PORT`、`OPERLITH_TEST_KAFKA_CLUSTER_ID` 和 `OPERLITH_TEST_KAFKA_TAIL_STAGE`。私有阶段目录的 `identity` 保存本轮随机标识。
+
+以下精确命令须由完成上述隔离和阶段协调的程序执行。测试写入 `ready_stop` 后，协调程序才可停止 Broker。恢复健康并核对原资源后，协调程序写入 `restarted`。测试结束后核对结果并清理本轮专属资源。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --locked --offline -p operlith-tool-kafka --lib \
+  tests::visual_live_tail_tests::kafka_view_keeps_same_tail_after_broker_restart \
+  -- --ignored --exact --nocapture --test-threads=1
+```
+
+### 主工作区检查
+
+Kafka 工具包常规测试 70 项通过、0 项失败、2 项忽略。真实服务测试单独运行。格式、尺寸和日志检查、全目标编译检查、严格 Clippy 与锁定工作区构建均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、76 项忽略。原生窗口、跨平台、重连退避以及任务 25 的其他验收范围仍待核对。
 
 ## 26 MQTT 断线与手动重订专项
 
@@ -566,4 +593,4 @@ cargo +stable test --offline --locked -p operlith-app --lib \
 
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 停启后持续读取和退出检查、任务 26 的 MQTT 断线状态与手动重订检查，以及任务 27 的 S3 挂载前缀检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图停启后持续读取和退出检查、任务 26 的 MQTT 断线状态与手动重订检查，以及任务 27 的 S3 挂载前缀检查。当前记录不表示整阶段、所有平台或 CI 已通过。

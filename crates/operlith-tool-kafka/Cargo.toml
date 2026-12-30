@@ -26,3 +26,4 @@ tracing = { workspace = true }
 [dev-dependencies]
 async-trait = { workspace = true }
 gpui-kit = { workspace = true, features = ["test-support"] }
+operlith-infra-kafka = { workspace = true, features = ["cmake-build"] }
