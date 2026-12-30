@@ -12,6 +12,8 @@ mod postgres_test_config;
 pub mod query_panel;
 pub mod query_tab;
 mod recent_connections_dialog;
+#[cfg(test)]
+mod redis_live_tests;
 mod result_diff;
 mod result_diff_dialog;
 mod result_feedback;

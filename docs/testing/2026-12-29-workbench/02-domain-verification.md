@@ -151,7 +151,33 @@ PostgreSQL 元数据精确测试 1 项通过，耗时 36.408 秒。直连使用 
 
 目标对象测试 23 项通过、1 项忽略。虚拟视图 17 项通过、1 项忽略。导航 66 项通过。Redis 键树 29 项和 MongoDB 集合树 7 项通过。各定向筛选有交叉，不相加。主仓 `cargo fmt-check`、尺寸检查、全目标检查、严格 Clippy 和锁定工作区构建均通过。`cargo test-all` 共 122 组，3,481 项通过、0 项失败、62 项忽略。真实服务证据独立记录。
 
-原生窗口、真实 Redis 和 MongoDB 的 UI 导航、权限与重试，以及完整 DB-RED-01 至 04 矩阵仍待验收。当前证据仅覆盖列出的范围。
+当时的原生窗口、真实 Redis 和 MongoDB 的 UI 导航、权限与重试，以及完整 DB-RED-01 至 04 矩阵仍待验收。当前证据仅覆盖列出的范围。
+
+## 22 Redis 真实键树复验
+
+2026-12-30，父提交为 `c24b0de6`，候选源码树为 `526618e9457a2ffb90549cbf4900dd1c44d18aa8`。macOS ARM64 使用 Rust stable 1.101.0。
+
+独立本机 Redis 7.4.12 在回环端口 58993 运行。GPUI 离屏测试通过真实 RedisService 和驱动读取 DB 15 的 Hash 与 String。测试展开命名空间并查看两种详情，再通过 DB 菜单切到 DB 14。切换后旧详情清除，树中只有一个 String，没有保留旧 Hash。切回 DB 15 后重新展开并核对两类详情区块。测试核对键树形状和详情区块，未核对界面文本值。
+
+测试要求两个库开始时均为空，只创建和删除本轮三个唯一合成键。结束时 DB 14 和 DB 15 均为零键，专属容器、网络和卷已清理。精确测试 1 项通过，耗时 0.186 秒。归档中缺少配置时的失败路径也已验证。
+
+### 复现命令
+
+为独立测试服务设置 `OPERLITH_TEST_REDIS_HOST`、`OPERLITH_TEST_REDIS_PORT` 和 `OPERLITH_TEST_REDIS_PASSWORD`。仅使用回环地址和专属端口。测试要求 DB 14 和 DB 15 均为空。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --locked --offline -p operlith-tool-dbclient --lib \
+  views::redis_live_tests::redis_key_tree_switches_databases_on_live_service -- --ignored --exact --test-threads=1
+```
+
+主仓 `cargo fmt-check`、`make size-check log-check`、`cargo check-all`、`cargo clippy-all` 和 `cargo build --workspace --locked` 均通过。全仓 `cargo test-all` 共 122 组，3,483 项通过、0 项失败、64 项忽略。Redis 工具包 116 项通过、0 项失败、0 项忽略。新增真实服务测试在常规运行中忽略，已在上文单独执行。
+
+```sh
+cargo +stable test --locked --offline -p operlith-tool-redis --lib -- --test-threads=1
+```
+
+本项仅验证 Redis 的离屏键树和详情区块。MongoDB 真实 UI、原生窗口、权限与重试及完整矩阵仍待验收。
 
 ## 23 结果导出专项
 
