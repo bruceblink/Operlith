@@ -388,6 +388,9 @@ mod visual_message_option_tests;
 #[cfg(test)]
 mod visual_subscription_reconnect_tests;
 
+#[cfg(all(test, target_os = "macos"))]
+mod visual_live_reconnect_tests;
+
 #[cfg(test)]
 mod visual_management_tests;
 

@@ -8722,6 +8722,7 @@ dependencies = [
  "hex",
  "operlith-app",
  "operlith-domain",
+ "operlith-infra-mqtt",
  "operlith-ui",
  "serde_json",
 ]
