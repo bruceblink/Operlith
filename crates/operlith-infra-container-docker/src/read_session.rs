@@ -11,6 +11,7 @@ pub(super) struct ReadSession {
     ordinary: Arc<Semaphore>,
     logs: Arc<Semaphore>,
     drafts: Arc<Semaphore>,
+    events: Arc<Semaphore>,
 }
 
 impl Default for ReadSession {
@@ -22,6 +23,7 @@ impl Default for ReadSession {
             ordinary: Arc::new(Semaphore::new(4)),
             logs: Arc::new(Semaphore::new(2)),
             drafts: Arc::new(Semaphore::new(1)),
+            events: Arc::new(Semaphore::new(1)),
         }
     }
 }
@@ -59,6 +61,7 @@ pub(super) enum ReadKind {
     Ordinary,
     Log,
     Draft,
+    Event,
 }
 
 struct ReadTicket(Arc<AtomicUsize>);
@@ -199,6 +202,7 @@ impl ReadSession {
             ReadKind::Ordinary => self.ordinary.clone(),
             ReadKind::Log => self.logs.clone(),
             ReadKind::Draft => self.drafts.clone(),
+            ReadKind::Event => self.events.clone(),
         }
     }
 
@@ -350,7 +354,13 @@ impl DockerDriver {
                 // Log and statistics actions already observe their external cancellation flag.
                 let result = tokio::select! {
                     biased;
-                    _ = signals.wait_internal() => Err(read_cancelled(operation)),
+                    _ = async {
+                        if matches!(kind, ReadKind::Event) {
+                            signals.wait().await;
+                        } else {
+                            signals.wait_internal().await;
+                        }
+                    } => Err(read_cancelled(operation)),
                     result = action(client, profile) => result,
                 };
                 if let Err(error) = &result {

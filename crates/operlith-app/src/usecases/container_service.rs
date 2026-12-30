@@ -22,6 +22,8 @@ use operlith_domain::traits::{
     ContainerDriver, ContainerLogWarningSink, ContainerOperationCancellation,
 };
 
+mod container_event_follow;
+pub use container_event_follow::{ContainerEventChanges, ContainerEventInbox};
 mod container_log_follow;
 mod container_session;
 
