@@ -8,6 +8,9 @@ use operlith_domain::entities::{
 use operlith_domain::traits::Storage;
 use std::sync::Mutex;
 
+#[cfg(target_os = "macos")]
+#[path = "visual_broker_jmx_live_tests.rs"]
+mod broker_jmx_live_tests;
 #[path = "real_schema_registry_tests.rs"]
 mod real_schema_registry_tests;
 #[path = "schema_endpoint_removal_live_tests.rs"]

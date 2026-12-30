@@ -829,6 +829,26 @@ python3 -B scripts/kafka-test/run-real-schema-registry-ui.py \
 
 主仓 Kafka 工具包常规测试 70 项通过、0 项失败、7 项忽略。真实服务测试单独通过 1 项，不计入常规通过数。格式、尺寸和日志检查、全目标检查、严格 Clippy、锁定构建与 Python 语法检查均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、83 项忽略。
 
+## 25 Broker JMX 指标专项
+
+主仓父提交为 `59834e5c`，测试与复现源码树为 `961c54ce487fc8d1c9c0a9c090dda376097043d2`。使用 macOS ARM64 和 Rust stable 1.101.0。协调程序使用本机缓存的 Apache Kafka 4.0.0 和 `ramag-kafka-jmx-exporter:1.6.0` 的 Linux/ARM64 镜像。镜像 ID 分别为 `sha256:3f7b939115cd4872e9cee9369d80bd69712fde55f9902f46d793f64848dedc75` 和 `sha256:ef5210733e90d243ec84bd974581830c9497a6b93c5f7d1e0f063b44636c4bfc`。
+
+真实 Exporter 在无凭据时返回 HTTP 401，GPUI 显示 `PermissionDenied`。测试通过配置页保存本轮合成 Basic 凭据后，真实 Prometheus HTTP 驱动读取 CPU、内存、磁盘和请求延迟，界面显示 `Ready`。停止专属 Broker 后，Exporter 继续返回 HTTP 200，且 `jmx_scrape_error=1`。界面刷新后显示 `CollectionFailed`。启动同一 Broker 并确认采集恢复后，界面再次显示 `Ready`。
+
+Broker 元数据使用 `FakeKafkaDriver`，指标请求使用真实驱动。此项未验证真实 HTTP 403、原生窗口、其他平台或生产遥测。任务 25 的其他请求场景仍须按主计划验收。
+
+### 复现条件与命令
+
+使用本机 Docker Desktop 的 `desktop-linux` 和上述缓存镜像。见[协调程序](../../../scripts/kafka-test/run-jmx-ui-evidence.py)。程序禁止拉取镜像，只向回环地址发布随机端口。每轮建立独占普通 bridge 和三个命名 Kafka 卷，核对容器、网络、卷的身份与使用情况。Exporter 配置只读挂载，凭据在本轮生成。清理前再次核对资源归属。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B scripts/kafka-test/run-jmx-ui-evidence.py \
+  --source-root "$(pwd -P)" --target-dir "$(pwd -P)/target/kafka-jmx-ui"
+```
+
+主仓精确 GPUI 测试通过 1 项，Rust 耗时 51.82 秒，协调程序总耗时 66.227 秒。专属资源和私有目录均已清理。Kafka 工具包常规测试 70 项通过、0 项失败、8 项忽略。格式、源码规模、日志、全目标检查、严格 Clippy、锁定构建和脚本语法检查均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、84 项忽略。真实服务测试单独运行。
+
 ## 26 MQTT 断线与手动重订专项
 
 父提交为 `99a0c77b`，测试与复现源码树为 `3b99eba17692d192d353abc4f5b5bf32afbdc3c6`。本项核对 Broker 断线后动态订阅行的状态和手动重订入口。原生窗口、跨平台、权限与完整矩阵仍待验收。任务 35 需在汇合候选上复验这些行为。
@@ -916,4 +936,4 @@ cargo +stable test --offline --locked -p operlith-tool-object-storage --lib \
 
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组和 Schema Registry 版本与端点移除检查、任务 26 的 MQTT 断线状态与手动重订检查，以及任务 27 的 S3 挂载前缀与只读浏览检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组、Schema Registry 版本与端点移除及 Broker JMX 指标检查、任务 26 的 MQTT 断线状态与手动重订检查，以及任务 27 的 S3 挂载前缀与只读浏览检查。当前记录不表示整阶段、所有平台或 CI 已通过。
