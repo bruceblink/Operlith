@@ -24,7 +24,8 @@ impl ContainerView {
             // 工作台已提供右侧边距，正文仅在资源导航旁留出间距。
             .pl(px(16.0))
             .gap(if compact { px(4.0) } else { px(12.0) });
-        let loading = self.loading || self.registry_loading;
+        // 已有快照时后台刷新不改变工具栏和列表的布局。
+        let loading = self.initial_resource_loading() || self.registry_loading;
         content = content.child(
             operlith_ui::responsive_toolbar()
                 .id("container-section-heading")
@@ -56,22 +57,14 @@ impl ContainerView {
                 .child(empty_state("Kubernetes 资源查询暂未接入", cx))
                 .into_any_element();
         }
-        if let Some(at) = self
-            .snapshot_at
-            .filter(|_| self.loading || self.snapshot_stale)
-        {
-            let label = if self.snapshot_stale {
-                "数据可能过期，请先刷新"
-            } else {
-                "正在刷新"
-            };
+        if let Some(at) = self.snapshot_at.filter(|_| self.snapshot_stale) {
             content = content.child(
                 div()
                     .id("container-snapshot-status")
                     .text_sm()
                     .text_color(theme.muted_foreground)
                     .child(format!(
-                        "{label} · 上次读取 {} UTC",
+                        "数据可能过期，请先刷新 · 上次读取 {} UTC",
                         at.format("%Y-%m-%d %H:%M:%S")
                     )),
             );
@@ -352,8 +345,9 @@ impl ContainerView {
         ) {
             return None;
         }
-        let disabled =
-            self.loading || self.service.is_none() || self.platform != ContainerPlatform::Docker;
+        let disabled = self.initial_resource_loading()
+            || self.service.is_none()
+            || self.platform != ContainerPlatform::Docker;
         let input = self
             .resource_search_input
             .as_ref()

@@ -298,7 +298,6 @@ impl ContainerView {
             self.start_event_stream(cx);
         }
         if read {
-            self.snapshot_stale = self.snapshot_at.is_some();
             self.refresh(cx);
         }
         true

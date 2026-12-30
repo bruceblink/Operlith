@@ -530,7 +530,7 @@ fn adopting_engine_discards_previous_page_and_filter(cx: &mut TestAppContext) {
 }
 
 #[gpui_kit::test]
-fn old_snapshot_cannot_replace_new_sort_or_selection(cx: &mut TestAppContext) {
+fn old_background_snapshot_cannot_replace_new_page_sort_or_selection(cx: &mut TestAppContext) {
     let driver = Arc::new(PagingDriver::default());
     let (view, visual) = setup(cx, driver.clone(), 1008.0, 672.0);
     let (sender, completions) = async_channel::unbounded();
@@ -538,8 +538,15 @@ fn old_snapshot_cannot_replace_new_sort_or_selection(cx: &mut TestAppContext) {
     click(visual, "container-resource-containers");
     while completions.try_recv().is_ok() {}
     let release = driver.delay_next();
-    view.update(visual, |view, cx| view.refresh(cx));
+    view.update(visual, |view, cx| {
+        let inbox = view.event_inbox_for_test().expect("端点事件集合");
+        assert!(view.event_refresh_tick(&inbox, Instant::now() + Duration::from_secs(31), cx));
+    });
     visual.run_until_parked();
+    click(visual, "container-resource-next-page");
+    assert_eq!(driver.last_query().0.page, 2);
+    click(visual, "container-resource-prev-page");
+    assert_eq!(driver.last_query().0.page, 1);
     click(visual, "container-resource-container-sort-name");
     click(visual, "container-resource-container-container-000");
     assert_pagination_on_screen(visual, 1008.0, 672.0);

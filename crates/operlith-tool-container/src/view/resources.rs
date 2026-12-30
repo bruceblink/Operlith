@@ -57,10 +57,10 @@ impl ContainerView {
         };
         if self.snapshot_key.as_ref() != Some(&key) {
             self.clear_resource_data();
+            self.clear_read_error(read_state::ReadScope::Snapshot);
             self.snapshot_key = Some(key);
         }
         self.loading = true;
-        self.clear_read_error(read_state::ReadScope::Snapshot);
         if let Err(error) = profile.validate() {
             self.invalidate_request(RequestKind::Snapshot);
             self.loading = false;
