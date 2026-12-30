@@ -21,8 +21,9 @@ impl Render for WorkspaceHost {
 fn message_modes_preserve_drafts_and_running_tasks(cx: &mut TestAppContext) {
     cx.update(gpui_kit::component::init);
     let cluster = KafkaClusterConfig::new("Kafka workspace", vec!["127.0.0.1:19092".into()]);
+    let (driver, release) = super::visual_tail_stop_tests::driver();
     let service = Arc::new(KafkaService::new(
-        Arc::new(FakeKafkaDriver),
+        driver,
         Arc::new(FakeStorage {
             cluster: cluster.clone(),
         }),
@@ -101,108 +102,8 @@ fn message_modes_preserve_drafts_and_running_tasks(cx: &mut TestAppContext) {
             assert!(!view.loading_messages);
         });
 
-        click(cx, "kafka-message-mode-live");
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("kafka-live-topic-field").is_some());
-        assert!(cx.debug_bounds("kafka-live-partition-field").is_some());
-        assert!(cx.debug_bounds("kafka-live-idle").is_some());
-        assert!(cx.debug_bounds("kafka-message-query-row").is_none());
-
-        let cancelled = Arc::new(AtomicBool::new(false));
-        view.update(cx, |view, cx| {
-            view.message_tail_running = true;
-            view.message_tail_connected = false;
-            view.message_tail_paused = false;
-            view.message_tail_cancelled = Some(cancelled.clone());
-            cx.notify();
-        });
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("kafka-live-reconnecting").is_some());
-        view.update(cx, |view, cx| {
-            view.message_tail_connected = true;
-            cx.notify();
-        });
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("kafka-live-waiting").is_some());
-
-        click(cx, "kafka-message-mode-produce");
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("kafka-message-producer").is_some());
-        assert!(cx.debug_bounds("kafka-mode-stop-tail").is_some());
-        assert!(cx.debug_bounds("kafka-message-tail").is_none());
-        view.read_with(cx, |view, cx| {
-            assert!(view.message_tail_running);
-            assert!(view.message_page.is_some());
-            assert_eq!(view.topic_input.read(cx).value(), "events");
-            assert_eq!(view.produce_value_input.read(cx).value(), "draft");
-        });
-        assert!(!cancelled.load(Ordering::Acquire));
-
-        // Returning to the Topic list and attempting another resource must
-        // neither cancel the live task nor replace its bound Topic.
-        click(cx, "kafka-back-to-topics");
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("kafka-topics").is_some());
-        assert!(cx.debug_bounds("kafka-section-Messages").is_none());
-        assert!(cx.debug_bounds("kafka-return-message-task").is_some());
-        cx.update(|window, app| {
-            view.update(app, |view, cx| {
-                assert!(!view.select_topic("other".into(), window, cx));
-                assert_eq!(view.selected_topic.as_deref(), Some("events"));
-                assert!(view.message_tail_running);
-            });
-        });
-        assert!(!cancelled.load(Ordering::Acquire));
-        click(cx, "kafka-return-message-task");
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("kafka-topic-message-context").is_some());
-        assert!(cx.debug_bounds("kafka-message-producer").is_some());
-        assert!(cx.debug_bounds("kafka-mode-stop-tail").is_some());
-        assert!(!cancelled.load(Ordering::Acquire));
-
-        // Both read modes can be active. Cancelling one must leave the other
-        // task and its generation unchanged, even from the Produce page.
-        let history_cancelled = Arc::new(AtomicBool::new(false));
-        let (history_request, tail_request) = view.update(cx, |view, cx| {
-            view.loading_messages = true;
-            view.message_read_cancelled = Some(history_cancelled.clone());
-            cx.notify();
-            (view.message_request_id, view.message_tail_request_id)
-        });
-        cx.run_until_parked();
-        assert!(cx.debug_bounds("kafka-mode-cancel-read").is_some());
-        click(cx, "kafka-mode-cancel-read");
-        cx.run_until_parked();
-        assert!(history_cancelled.load(Ordering::Acquire));
-        assert!(!cancelled.load(Ordering::Acquire));
-        view.read_with(cx, |view, _| {
-            assert!(!view.loading_messages);
-            assert_eq!(view.message_request_id, history_request.wrapping_add(1));
-            assert!(view.message_tail_running);
-            assert_eq!(view.message_tail_request_id, tail_request);
-        });
-
-        let next_history_cancelled = Arc::new(AtomicBool::new(false));
-        let history_request = view.update(cx, |view, cx| {
-            view.loading_messages = true;
-            view.message_read_cancelled = Some(next_history_cancelled.clone());
-            cx.notify();
-            view.message_request_id
-        });
-        cx.run_until_parked();
-        click(cx, "kafka-mode-stop-tail");
-        cx.run_until_parked();
-        assert!(cancelled.load(Ordering::Acquire));
-        assert!(!next_history_cancelled.load(Ordering::Acquire));
-        view.read_with(cx, |view, _| {
-            assert!(!view.message_tail_running);
-            assert_eq!(view.message_tail_request_id, tail_request.wrapping_add(1));
-            assert!(view.loading_messages);
-            assert_eq!(view.message_request_id, history_request);
-        });
-        click(cx, "kafka-mode-cancel-read");
-        cx.run_until_parked();
-        assert!(next_history_cancelled.load(Ordering::Acquire));
+        let cancelled = exercise_live_navigation(cx, &view);
+        exercise_live_stop(cx, &view, &cancelled, &release);
 
         click(cx, "kafka-message-mode-browse");
         cx.run_until_parked();
@@ -215,6 +116,139 @@ fn message_modes_preserve_drafts_and_running_tasks(cx: &mut TestAppContext) {
         });
     }
 
+    exercise_notice_scroll(cx, &view);
+}
+
+/// 保留跨页面的实时任务，并拒绝切换其绑定的 Topic。
+fn exercise_live_navigation(
+    cx: &mut VisualTestContext,
+    view: &gpui_kit::Entity<KafkaView>,
+) -> Arc<AtomicBool> {
+    click(cx, "kafka-message-mode-live");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("kafka-live-topic-field").is_some());
+    assert!(cx.debug_bounds("kafka-live-partition-field").is_some());
+    assert!(cx.debug_bounds("kafka-live-idle").is_some());
+    assert!(cx.debug_bounds("kafka-message-query-row").is_none());
+
+    click(cx, "kafka-tail-start");
+    cx.run_until_parked();
+    let cancelled = view
+        .read_with(cx, |view, _| view.message_tail_cancelled.clone())
+        .expect("活动消费任务");
+    view.update(cx, |view, cx| {
+        view.message_tail_connected = false;
+        view.message_tail_paused = false;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("kafka-live-reconnecting").is_some());
+    view.update(cx, |view, cx| {
+        view.message_tail_connected = true;
+        cx.notify();
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("kafka-live-waiting").is_some());
+
+    click(cx, "kafka-message-mode-produce");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("kafka-message-producer").is_some());
+    assert!(cx.debug_bounds("kafka-mode-stop-tail").is_some());
+    assert!(cx.debug_bounds("kafka-message-tail").is_none());
+    view.read_with(cx, |view, cx| {
+        assert!(view.message_tail_running);
+        assert!(view.message_page.is_some());
+        assert_eq!(view.topic_input.read(cx).value(), "events");
+        assert_eq!(view.produce_value_input.read(cx).value(), "draft");
+    });
+    assert!(!cancelled.load(Ordering::Acquire));
+
+    // Returning to the Topic list and attempting another resource must
+    // neither cancel the live task nor replace its bound Topic.
+    click(cx, "kafka-back-to-topics");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("kafka-topics").is_some());
+    assert!(cx.debug_bounds("kafka-section-Messages").is_none());
+    assert!(cx.debug_bounds("kafka-return-message-task").is_some());
+    cx.update(|window, app| {
+        view.update(app, |view, cx| {
+            assert!(!view.select_topic("other".into(), window, cx));
+            assert_eq!(view.selected_topic.as_deref(), Some("events"));
+            assert!(view.message_tail_running);
+        });
+    });
+    assert!(!cancelled.load(Ordering::Acquire));
+    click(cx, "kafka-return-message-task");
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("kafka-topic-message-context").is_some());
+    assert!(cx.debug_bounds("kafka-message-producer").is_some());
+    assert!(cx.debug_bounds("kafka-mode-stop-tail").is_some());
+    assert!(!cancelled.load(Ordering::Acquire));
+
+    cancelled
+}
+
+/// 停止实时任务时，历史读取仍由自己的取消入口控制。
+fn exercise_live_stop(
+    cx: &mut VisualTestContext,
+    view: &gpui_kit::Entity<KafkaView>,
+    cancelled: &Arc<AtomicBool>,
+    release: &async_channel::Sender<operlith_domain::error::Result<()>>,
+) {
+    // Both read modes can be active. Cancelling one must leave the other
+    // task and its generation unchanged, even from the Produce page.
+    let history_cancelled = Arc::new(AtomicBool::new(false));
+    let (history_request, tail_request) = view.update(cx, |view, cx| {
+        view.loading_messages = true;
+        view.message_read_cancelled = Some(history_cancelled.clone());
+        cx.notify();
+        (view.message_request_id, view.message_tail_request_id)
+    });
+    cx.run_until_parked();
+    assert!(cx.debug_bounds("kafka-mode-cancel-read").is_some());
+    click(cx, "kafka-mode-cancel-read");
+    cx.run_until_parked();
+    assert!(history_cancelled.load(Ordering::Acquire));
+    assert!(!cancelled.load(Ordering::Acquire));
+    view.read_with(cx, |view, _| {
+        assert!(!view.loading_messages);
+        assert_eq!(view.message_request_id, history_request.wrapping_add(1));
+        assert!(view.message_tail_running);
+        assert_eq!(view.message_tail_request_id, tail_request);
+    });
+
+    let next_history_cancelled = Arc::new(AtomicBool::new(false));
+    let history_request = view.update(cx, |view, cx| {
+        view.loading_messages = true;
+        view.message_read_cancelled = Some(next_history_cancelled.clone());
+        cx.notify();
+        view.message_request_id
+    });
+    cx.run_until_parked();
+    click(cx, "kafka-mode-stop-tail");
+    cx.run_until_parked();
+    assert!(cancelled.load(Ordering::Acquire));
+    assert!(!next_history_cancelled.load(Ordering::Acquire));
+    view.read_with(cx, |view, _| {
+        assert!(view.message_tail_running && view.message_tail_stopping());
+        assert_eq!(view.message_tail_request_id, tail_request);
+        assert!(view.loading_messages);
+        assert_eq!(view.message_request_id, history_request);
+    });
+    assert!(release.try_send(Ok(())).is_ok());
+    cx.run_until_parked();
+    view.read_with(cx, |view, _| {
+        assert!(!view.message_tail_running);
+        assert_eq!(view.message_tail_request_id, tail_request.wrapping_add(1));
+        assert!(view.loading_messages);
+        assert_eq!(view.message_request_id, history_request);
+    });
+    click(cx, "kafka-mode-cancel-read");
+    cx.run_until_parked();
+    assert!(next_history_cancelled.load(Ordering::Acquire));
+}
+
+fn exercise_notice_scroll(cx: &mut VisualTestContext, view: &gpui_kit::Entity<KafkaView>) {
     let error = "模拟 Kafka 读取失败，请检查连接。\n".repeat(180);
     view.update(cx, |view, cx| {
         view.notice = Some((error.clone(), true));

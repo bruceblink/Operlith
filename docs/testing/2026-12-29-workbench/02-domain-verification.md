@@ -453,6 +453,22 @@ cargo build --workspace --locked
 cargo test-all
 ```
 
+## 25 Kafka 停止状态专项
+
+2026-12-30，主仓候选父提交为 `4864cf16`，源码树为 `c50f4c890ff8c5b63fdaf40704e198153c3bddea`。使用 macOS ARM64 和 Rust stable 1.101.0。
+
+归档红例 0 项通过、1 项失败。驱动仍在等待退出时，旧界面已解除运行占用并允许再次启动。修复复用取消信号显示停止中。驱动退出前禁用重复启动。界面保留已有记录，忽略迟到事件，并显示退出错误。另一个离屏测试检查上下文失效后旧任务不能更新当前状态。
+
+主仓 GPUI 离屏定向测试 2 项通过。Kafka 工具包 70 项通过、0 项失败、1 项忽略。格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建通过。全仓 `cargo test-all` 共 125 组，3,487 项通过、0 项失败、72 项忽略。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --locked --offline -p operlith-tool-kafka --lib \
+  visual_tail_stop_tests -- --test-threads=1
+```
+
+本项使用受控驱动验证界面停止和退出次序。此前真实驱动的 Broker 停启证据见[持续读取专项](#25-kafka-持续读取专项)。真实 Broker 与 GPUI 的联合停止测试仍待单独验证。
+
 ## 26 MQTT 断线与手动重订专项
 
 父提交为 `99a0c77b`，测试与复现源码树为 `3b99eba17692d192d353abc4f5b5bf32afbdc3c6`。本项核对 Broker 断线后动态订阅行的状态和手动重订入口。原生窗口、跨平台、权限与完整矩阵仍待验收。任务 35 需在汇合候选上复验这些行为。

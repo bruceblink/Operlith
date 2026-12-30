@@ -10,34 +10,10 @@ impl KafkaView {
     ) -> impl IntoElement {
         let theme = cx.theme().clone();
         let compact = kafka_main_content_width(window) < 900.0;
-        let start_modes = KafkaTailStartMode::ALL.into_iter().fold(
-            h_flex()
-                .id("kafka-tail-start-modes")
-                .debug_selector(|| "kafka-tail-start-modes".into())
-                .gap(px(4.0)),
-            |row, mode| {
-                let selected = self.message_tail_start_mode == mode;
-                row.child(
-                    operlith_ui::clickable_button(SharedString::from(format!(
-                        "kafka-tail-start-{}",
-                        mode.label().to_lowercase()
-                    )))
-                    .small()
-                    .label(mode.label())
-                    .when(selected, |button| button.primary())
-                    .when(!selected, |button| button.ghost())
-                    .disabled(self.message_tail_running)
-                    .on_click(cx.listener(
-                        move |this, _: &ClickEvent, _, cx| {
-                            this.message_tail_start_mode = mode;
-                            cx.notify();
-                        },
-                    )),
-                )
-            },
-        );
         let status = if !self.message_tail_running {
             ("未运行", PulseStatus::Unavailable)
+        } else if self.message_tail_stopping() {
+            ("停止中", PulseStatus::Warming)
         } else if self.message_tail_paused {
             ("已暂停展示", PulseStatus::Warming)
         } else if self.message_tail_connected {
@@ -45,15 +21,16 @@ impl KafkaView {
         } else {
             ("重连中", PulseStatus::Warming)
         };
-        let status_text = if !self.message_tail_running || self.message_tail_reconnect_attempt == 0
-        {
-            status.0.to_owned()
-        } else {
-            format!(
-                "{} · 第 {} 次重连",
-                status.0, self.message_tail_reconnect_attempt
-            )
-        };
+        let stopping = self.message_tail_stopping();
+        let status_text =
+            if !self.message_tail_running || stopping || self.message_tail_reconnect_attempt == 0 {
+                status.0.to_owned()
+            } else {
+                format!(
+                    "{} · 第 {} 次重连",
+                    status.0, self.message_tail_reconnect_attempt
+                )
+            };
         let window_text = format!(
             "窗口 {} 条 / {} bytes · 已保留 {} 条 / {} bytes",
             self.message_tail_window_messages,
@@ -68,7 +45,70 @@ impl KafkaView {
             self.message_tail_evicted_records,
             self.message_tail_evicted_bytes
         );
-        let actions = h_flex()
+        let actions = self.render_tail_actions(cx);
+        v_flex()
+            .id("kafka-message-tail-controls")
+            .debug_selector(|| "kafka-message-tail-controls".into())
+            .w_full()
+            .flex_none()
+            .gap(px(8.0))
+            .p(px(12.0))
+            .border_1()
+            .border_color(theme.border.opacity(0.82))
+            .rounded(theme.radius)
+            .bg(theme.secondary)
+            .shadow_sm()
+            .child(
+                h_flex()
+                    .w_full()
+                    .min_w_0()
+                    .items_center()
+                    .gap(px(8.0))
+                    .when(compact, |row| row.flex_col().items_stretch())
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .gap(px(2.0))
+                            .child(
+                                h_flex()
+                                    .min_w_0()
+                                    .flex_wrap()
+                                    .items_center()
+                                    .gap(px(8.0))
+                                    .child(
+                                        div()
+                                            .text_sm()
+                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
+                                            .child("持续实时消费"),
+                                    )
+                                    .child(
+                                        pulse_status_badge_with_label(status.1, status_text, cx)
+                                            .debug_selector(move || {
+                                                if stopping {
+                                                    "kafka-tail-stopping".into()
+                                                } else {
+                                                    "kafka-tail-status".into()
+                                                }
+                                            }),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(theme.muted_foreground)
+                                    .min_w_0()
+                                    .whitespace_normal()
+                                    .child(format!("{} · {}", window_text, stats_text)),
+                            ),
+                    )
+                    .child(actions),
+            )
+            .child(self.render_tail_inputs(compact, cx))
+    }
+
+    fn render_tail_actions(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        h_flex()
             .id("kafka-tail-actions")
             .debug_selector(|| "kafka-tail-actions".into())
             .flex_none()
@@ -101,6 +141,7 @@ impl KafkaView {
                         .debug_selector(|| "kafka-tail-pause".into())
                         .outline()
                         .small()
+                        .disabled(self.message_tail_stopping())
                         .icon(if self.message_tail_paused {
                             IconName::Play
                         } else {
@@ -120,6 +161,7 @@ impl KafkaView {
                         .debug_selector(|| "kafka-tail-stop".into())
                         .outline()
                         .small()
+                        .disabled(self.message_tail_stopping())
                         .icon(IconName::Close)
                         .label("停止")
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
@@ -138,7 +180,40 @@ impl KafkaView {
                     .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                         this.clear_message_tail(cx);
                     })),
-            );
+            )
+    }
+
+    fn render_tail_inputs(
+        &self,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement + use<> {
+        let start_modes = KafkaTailStartMode::ALL.into_iter().fold(
+            h_flex()
+                .id("kafka-tail-start-modes")
+                .debug_selector(|| "kafka-tail-start-modes".into())
+                .gap(px(4.0)),
+            |row, mode| {
+                let selected = self.message_tail_start_mode == mode;
+                row.child(
+                    operlith_ui::clickable_button(SharedString::from(format!(
+                        "kafka-tail-start-{}",
+                        mode.label().to_lowercase()
+                    )))
+                    .small()
+                    .label(mode.label())
+                    .when(selected, |button| button.primary())
+                    .when(!selected, |button| button.ghost())
+                    .disabled(self.message_tail_running)
+                    .on_click(cx.listener(
+                        move |this, _: &ClickEvent, _, cx| {
+                            this.message_tail_start_mode = mode;
+                            cx.notify();
+                        },
+                    )),
+                )
+            },
+        );
         let start_inputs = h_flex()
             .debug_selector(|| "kafka-tail-start-inputs".into())
             .items_end()
@@ -186,68 +261,14 @@ impl KafkaView {
                 Input::new(&self.message_tail_poll_timeout_input).small(),
                 90.0,
             ));
-        v_flex()
-            .id("kafka-message-tail-controls")
-            .debug_selector(|| "kafka-message-tail-controls".into())
+        h_flex()
             .w_full()
-            .flex_none()
+            .min_w_0()
+            .items_end()
             .gap(px(8.0))
-            .p(px(12.0))
-            .border_1()
-            .border_color(theme.border.opacity(0.82))
-            .rounded(theme.radius)
-            .bg(theme.secondary)
-            .shadow_sm()
-            .child(
-                h_flex()
-                    .w_full()
-                    .min_w_0()
-                    .items_center()
-                    .gap(px(8.0))
-                    .when(compact, |row| row.flex_col().items_stretch())
-                    .child(
-                        v_flex()
-                            .flex_1()
-                            .min_w_0()
-                            .gap(px(2.0))
-                            .child(
-                                h_flex()
-                                    .min_w_0()
-                                    .flex_wrap()
-                                    .items_center()
-                                    .gap(px(8.0))
-                                    .child(
-                                        div()
-                                            .text_sm()
-                                            .font_weight(gpui_kit::FontWeight::SEMIBOLD)
-                                            .child("持续实时消费"),
-                                    )
-                                    .child(
-                                        pulse_status_badge_with_label(status.1, status_text, cx)
-                                            .debug_selector(|| "kafka-tail-status".into()),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(theme.muted_foreground)
-                                    .min_w_0()
-                                    .whitespace_normal()
-                                    .child(format!("{} · {}", window_text, stats_text)),
-                            ),
-                    )
-                    .child(actions),
-            )
-            .child(
-                h_flex()
-                    .w_full()
-                    .min_w_0()
-                    .items_end()
-                    .gap(px(8.0))
-                    .when(compact, |row| row.flex_col().items_stretch())
-                    .child(start_inputs)
-                    .child(limits),
-            )
+            .when(compact, |row| row.flex_col().items_stretch())
+            .child(start_inputs)
+            .child(limits)
     }
 
     /// 实时窗口使用独立有限列表，不与历史查询分页结果混用。
@@ -265,6 +286,13 @@ impl KafkaView {
                     PulseStatus::Unavailable,
                     "未运行",
                     "开始后，实时消息会显示在这里。",
+                )
+            } else if self.message_tail_stopping() {
+                (
+                    "kafka-live-stopping",
+                    PulseStatus::Warming,
+                    "停止中",
+                    "正在等待消费任务退出。",
                 )
             } else if self.message_tail_paused {
                 (

@@ -10,8 +10,6 @@ impl KafkaView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> impl IntoElement {
-        let border = cx.theme().border;
-        let secondary = cx.theme().secondary;
         let context = h_flex()
             .id("kafka-topic-message-context")
             .debug_selector(|| "kafka-topic-message-context".into())
@@ -43,7 +41,36 @@ impl KafkaView {
                         .child(topic),
                 )
             });
-        let modes = h_flex()
+        let modes = self.render_message_mode_bar(cx);
+        let body = match self.message_mode {
+            KafkaMessageMode::Browse => self.render_message_history(window, cx).into_any_element(),
+            KafkaMessageMode::Live => self.render_live_workspace(window, cx).into_any_element(),
+            KafkaMessageMode::Produce => v_flex()
+                .id("kafka-produce-workspace")
+                .debug_selector(|| "kafka-produce-workspace".into())
+                .flex_1()
+                .min_w_0()
+                .min_h_0()
+                .overflow_y_scroll()
+                .p(px(14.0))
+                .child(self.render_message_producer(window, cx))
+                .into_any_element(),
+        };
+        v_flex()
+            .id("kafka-messages")
+            .debug_selector(|| "kafka-messages".into())
+            .flex_1()
+            .min_w_0()
+            .min_h_0()
+            .child(context)
+            .child(modes)
+            .child(body)
+    }
+
+    fn render_message_mode_bar(&self, cx: &mut Context<Self>) -> impl IntoElement + use<> {
+        let border = cx.theme().border;
+        let secondary = cx.theme().secondary;
+        h_flex()
             .id("kafka-message-mode-bar")
             .debug_selector(|| "kafka-message-mode-bar".into())
             .w_full()
@@ -103,36 +130,18 @@ impl KafkaView {
                             .debug_selector(|| "kafka-mode-stop-tail".into())
                             .outline()
                             .small()
-                            .label("停止实时")
+                            .disabled(self.message_tail_stopping())
+                            .label(if self.message_tail_stopping() {
+                                "停止中"
+                            } else {
+                                "停止实时"
+                            })
                             .on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                                 this.stop_message_tail(cx);
                             })),
                     )
                 },
-            );
-        let body = match self.message_mode {
-            KafkaMessageMode::Browse => self.render_message_history(window, cx).into_any_element(),
-            KafkaMessageMode::Live => self.render_live_workspace(window, cx).into_any_element(),
-            KafkaMessageMode::Produce => v_flex()
-                .id("kafka-produce-workspace")
-                .debug_selector(|| "kafka-produce-workspace".into())
-                .flex_1()
-                .min_w_0()
-                .min_h_0()
-                .overflow_y_scroll()
-                .p(px(14.0))
-                .child(self.render_message_producer(window, cx))
-                .into_any_element(),
-        };
-        v_flex()
-            .id("kafka-messages")
-            .debug_selector(|| "kafka-messages".into())
-            .flex_1()
-            .min_w_0()
-            .min_h_0()
-            .child(context)
-            .child(modes)
-            .child(body)
+            )
     }
 
     fn render_live_workspace(

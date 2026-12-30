@@ -427,6 +427,8 @@ mod visual_runtime_tests;
 mod visual_schema_registry_tests;
 #[path = "visual_shell_tests.rs"]
 mod visual_shell_tests;
+#[path = "visual_tail_stop_tests.rs"]
+mod visual_tail_stop_tests;
 #[path = "visual_tests.rs"]
 mod visual_tests;
 #[path = "visual_topic_tests.rs"]

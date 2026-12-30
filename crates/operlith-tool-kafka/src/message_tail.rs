@@ -12,58 +12,15 @@ impl KafkaView {
             cx.notify();
             return;
         };
-        let topic = value(&self.topic_input, cx);
-        let partitions = match parse_partition_list(&value(&self.partition_input, cx)) {
-            Ok(partitions) => partitions,
+        let request = match self.message_tail_request(cx) {
+            Ok(request) => request,
             Err(error) => {
                 self.notice = Some((error, true));
                 cx.notify();
                 return;
             }
         };
-        let start = match self.message_tail_start_mode {
-            KafkaTailStartMode::Latest => KafkaMessageTailStart::Latest,
-            KafkaTailStartMode::Earliest => KafkaMessageTailStart::Earliest,
-            KafkaTailStartMode::Offset => {
-                match parse_tail_i64(&self.message_tail_offset_input, cx, "实时起始 Offset") {
-                    Ok(offset) => KafkaMessageTailStart::Offset(offset),
-                    Err(error) => {
-                        self.notice = Some((error, true));
-                        cx.notify();
-                        return;
-                    }
-                }
-            }
-        };
-        let limits = match (
-            parse_tail_usize(&self.message_tail_window_messages_input, cx, "实时窗口条数"),
-            parse_tail_u64(&self.message_tail_window_bytes_input, cx, "实时窗口字节数"),
-            parse_tail_usize(
-                &self.message_tail_max_message_bytes_input,
-                cx,
-                "实时单条最大字节数",
-            ),
-            parse_tail_u32(&self.message_tail_poll_timeout_input, cx, "实时轮询毫秒"),
-        ) {
-            (Ok(messages), Ok(bytes), Ok(max_message), Ok(timeout)) => {
-                (messages, bytes, max_message, timeout)
-            }
-            (Err(error), _, _, _)
-            | (_, Err(error), _, _)
-            | (_, _, Err(error), _)
-            | (_, _, _, Err(error)) => {
-                self.notice = Some((error, true));
-                cx.notify();
-                return;
-            }
-        };
-        let request = KafkaMessageTailRequest::new(topic.clone(), partitions, start)
-            .with_limits(limits.0, limits.1, limits.2, limits.3);
-        if let Err(error) = request.validate() {
-            self.notice = Some((error, true));
-            cx.notify();
-            return;
-        }
+        let topic = request.topic.clone();
 
         self.invalidate_message_tail();
         self.message_tail_records.clear();
@@ -100,6 +57,10 @@ impl KafkaView {
                 if this.message_tail_request_id != request_id {
                     return;
                 }
+                if this.message_tail_stopping() {
+                    // 结束后使队列中尚未处理的旧事件失效。
+                    this.message_tail_request_id = this.message_tail_request_id.wrapping_add(1);
+                }
                 this.message_tail_running = false;
                 this.message_tail_connected = false;
                 this.message_tail_cancelled = None;
@@ -118,7 +79,7 @@ impl KafkaView {
         cx.spawn_in(window, async move |this, cx| {
             while let Ok(event) = receiver.recv().await {
                 let _ = this.update_in(cx, |this, _window, cx| {
-                    if this.message_tail_request_id != request_id {
+                    if this.message_tail_request_id != request_id || this.message_tail_stopping() {
                         return;
                     }
                     this.apply_message_tail_event(event);
@@ -131,17 +92,53 @@ impl KafkaView {
         cx.notify();
     }
 
+    /// 从当前表单构建并校验有界读取请求。
+    fn message_tail_request(&self, cx: &App) -> Result<KafkaMessageTailRequest, String> {
+        let topic = value(&self.topic_input, cx);
+        let partitions = parse_partition_list(&value(&self.partition_input, cx))?;
+        let start = match self.message_tail_start_mode {
+            KafkaTailStartMode::Latest => KafkaMessageTailStart::Latest,
+            KafkaTailStartMode::Earliest => KafkaMessageTailStart::Earliest,
+            KafkaTailStartMode::Offset => KafkaMessageTailStart::Offset(parse_tail_i64(
+                &self.message_tail_offset_input,
+                cx,
+                "实时起始 Offset",
+            )?),
+        };
+        let request = KafkaMessageTailRequest::new(topic, partitions, start).with_limits(
+            parse_tail_usize(&self.message_tail_window_messages_input, cx, "实时窗口条数")?,
+            parse_tail_u64(&self.message_tail_window_bytes_input, cx, "实时窗口字节数")?,
+            parse_tail_usize(
+                &self.message_tail_max_message_bytes_input,
+                cx,
+                "实时单条最大字节数",
+            )?,
+            parse_tail_u32(&self.message_tail_poll_timeout_input, cx, "实时轮询毫秒")?,
+        );
+        request.validate()?;
+        Ok(request)
+    }
+
     pub(super) fn stop_message_tail(&mut self, cx: &mut Context<Self>) {
-        if !self.message_tail_running {
+        if !self.message_tail_running || self.message_tail_stopping() {
             return;
         }
-        self.invalidate_message_tail();
-        self.notice = Some(("持续读取消息已停止；当前窗口仍保留".into(), false));
+        if let Some(cancelled) = self.message_tail_cancelled.as_ref() {
+            cancelled.store(true, Ordering::Release);
+        }
+        self.notice = Some(("正在停止持续读取，等待驱动退出".into(), false));
         cx.notify();
     }
 
+    /// 取消信号发出后，保留任务占用直到驱动返回。
+    pub(super) fn message_tail_stopping(&self) -> bool {
+        self.message_tail_cancelled
+            .as_ref()
+            .is_some_and(|cancelled| cancelled.load(Ordering::Acquire))
+    }
+
     pub(super) fn toggle_message_tail_pause(&mut self, cx: &mut Context<Self>) {
-        if !self.message_tail_running {
+        if !self.message_tail_running || self.message_tail_stopping() {
             return;
         }
         self.message_tail_paused = !self.message_tail_paused;
