@@ -128,6 +128,7 @@ impl Storage for MockStorage {
 struct MockSshDriver {
     working_terminal: bool,
     download_error: Option<String>,
+    write_calls: std::sync::atomic::AtomicUsize,
 }
 
 struct MockJumpServerDriver;
@@ -356,10 +357,14 @@ impl SshDriver for MockSshDriver {
     }
 
     async fn create_directory(&self, _profile: &SshProfile, _path: &str) -> Result<()> {
+        self.write_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(())
     }
 
     async fn rename(&self, _profile: &SshProfile, _old_path: &str, _new_path: &str) -> Result<()> {
+        self.write_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(())
     }
 
@@ -369,6 +374,8 @@ impl SshDriver for MockSshDriver {
         _path: &str,
         _kind: RemoteEntryKind,
     ) -> Result<()> {
+        self.write_calls
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         Ok(())
     }
 
@@ -426,6 +433,8 @@ mod jumpserver_tests;
 mod lifecycle_tests;
 mod manager_tests;
 mod restored_workspace_tests;
+mod sftp_menu_support;
+mod sftp_menu_tests;
 #[cfg(unix)]
 mod sftp_recovery_tests;
 #[cfg(target_os = "macos")]

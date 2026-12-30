@@ -16,7 +16,31 @@
 
 运行使用独立临时 HOME、Docker 配置、测试密钥和 known_hosts。SSH 包装器禁用用户配置并启用严格主机校验。未读取或修改用户 SSH 文件。历史 known_hosts 丢失仍未恢复，见[事故记录](../2026-10-06-ui-integration-test-report.md#ssh-清理事故与恢复状态)。
 
-离屏测试直接调用旧动作，真实服务测试核对断线恢复与写入回读。尚未在隔离原生窗口核对菜单打开后能力变化、点击旧菜单和焦点反馈。任务 10 仍待该路径及受影响平台复核。
+当时离屏测试直接调用旧动作，真实服务测试核对断线恢复与写入回读。菜单打开后能力变化、点击旧菜单和焦点反馈当时仍待复核。后续本机复验见下节。
+
+### 主工作区菜单复验（任务 10）
+
+2026-12-30，父提交为 `2c56a6ce`，候选代码树为 `96f7ba4caf7c70f66d7a0909a3c07fba25f2661d`。本项只修改测试。macOS ARM64 使用 Rust stable 1.101.0。
+
+GPUI 离屏通过目录行右键打开菜单。正常改名和删除分别打开对应对话框。模拟 UI 写能力失效后，重绘关闭旧菜单。点击旧坐标不打开写对话框。重新打开菜单时仅有查看和下载。受控驱动的写入次数为 0，刷新按钮可接收键盘焦点。原直接回调的拒绝文案测试仍保留。
+
+自定义菜单没有可用的文字快照。测试按 `MenuItem` 角色和位置定位，并核对实际打开的对话框类型。能力变化只在 UI 中模拟，未更改服务器权限。
+
+本机 Docker Desktop Engine 29.10.1 使用 Debian 12 slim 构建 OpenSSH 9.2。服务绑定 `127.0.0.1:62175` 并通过健康检查。测试使用独立 HOME、临时密钥和严格主机校验。两个真实测试均通过，合计 26.91 秒。菜单拒绝用例通过独立连接逐次回读，目录清单及目标、对照文件内容保持不变。断线恢复用例先回读，再确认重试。重试后目标为新内容，对照文件不变。专属镜像、服务、网络和卷均已清理。
+
+复现时先核对编译器，再运行仓库隔离脚本。输出必须实际运行 2 项且 2 项通过。零用例不算通过。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B scripts/ssh-test/recovery-test.py run -- cargo test --offline --locked \
+  -p operlith-tool-ssh --lib -- --ignored --exact --test-threads=1 \
+  views::render_test::sftp_recovery_tests::real_sftp_menu_rechecks_write_capability \
+  views::render_test::sftp_recovery_tests::real_sftp_error_details_and_confirmed_retry
+```
+
+未知上传结果的应用层定向测试 `unknown_upload_requires_readback_before_retry_or_removal` 另有 1 项通过。主仓 `cargo fmt-check`、`make size-check log-check`、`cargo check-all`、`cargo clippy-all`、`cargo build --workspace --locked` 和 `cargo test-all` 均通过。全仓 122 组，3,478 项通过、0 项失败、59 项忽略。SSH 包 110 项通过、0 项失败、3 项忽略。Apple 链接器 `__eh_frame` 与 block 0.1.6 兼容性提示仍在。
+
+真实服务与 GPUI 离屏证据不证明原生窗口或物理输入。其他平台仍需分别复验。本次未检查或更改用户的 SSH 文件，历史事故见上文。
 
 ## 11 PostgreSQL JOIN 正式入口复验
 

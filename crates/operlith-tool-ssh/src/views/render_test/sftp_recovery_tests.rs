@@ -6,12 +6,17 @@ use std::path::PathBuf;
 use std::process::{Child, ChildStdout, Command, Stdio};
 use std::time::{Duration, Instant};
 
+use gpui_kit::component::WindowExt as _;
+
 use operlith_domain::entities::{
     OverwritePolicy, RemoteCapabilityState, RemoteEntryKind, RemoteOperatingSystem, SshAuthMode,
     TransferStatus, join_remote_path,
 };
 use operlith_infra_ssh::OpenSshDriver;
 
+use super::sftp_menu_support::{
+    menu_action_bounds, menu_has_action, menu_is_open, open_entry_menu,
+};
 use super::*;
 
 fn run_io<F: Future>(future: F) -> F::Output {
@@ -351,4 +356,163 @@ fn real_sftp_error_details_and_confirmed_retry(cx: &mut TestAppContext) {
         std::panic::resume_unwind(payload);
     }
     cleanup.expect("清理隔离远程目录");
+}
+
+fn verify_menu_fixture(driver: &OpenSshDriver, fixture: &RecoveryFixture, local: &std::path::Path) {
+    let listing =
+        run_io(driver.list_directory(&fixture.direct, &fixture.directory)).expect("独立回读目录");
+    let mut names: Vec<_> = listing
+        .entries
+        .iter()
+        .map(|entry| {
+            assert_eq!(entry.kind, RemoteEntryKind::File);
+            entry.name.as_str()
+        })
+        .collect();
+    names.sort_unstable();
+    assert_eq!(names, ["sentinel.bin", "target.bin"], "目录清单发生变化");
+    for (name, contents) in [
+        ("target.bin", b"target".as_slice()),
+        ("sentinel.bin", b"sentinel".as_slice()),
+    ] {
+        let path = join_remote_path(&fixture.directory, name).expect("回读路径");
+        check_remote_file(driver, &fixture.direct, &path, contents, local);
+    }
+}
+
+fn menu_target_bounds(
+    view: &Entity<SshView>,
+    visual: &mut VisualTestContext,
+) -> gpui_kit::Bounds<gpui_kit::Pixels> {
+    let index = view.read_with(visual, |view, _| {
+        view.active_workspace()
+            .expect("活动工作区")
+            .entries
+            .iter()
+            .position(|entry| entry.name == "target.bin")
+            .expect("目标行")
+    });
+    let selector = match index {
+        0 => "sftp-entry-0",
+        1 => "sftp-entry-1",
+        _ => panic!("测试目录包含意外项目"),
+    };
+    visual.debug_bounds(selector).expect("目标行不可见")
+}
+
+fn verify_menu_refusal(
+    visual: &mut VisualTestContext,
+    old_bounds: gpui_kit::Bounds<gpui_kit::Pixels>,
+) {
+    visual.run_until_parked();
+    assert!(!menu_is_open(visual), "能力变化后旧菜单应关闭");
+    assert!(
+        visual.debug_bounds("ssh-write-capability-status").is_some(),
+        "缺少写能力失效提示"
+    );
+    visual.simulate_click(old_bounds.center(), Modifiers::default());
+    visual.run_until_parked();
+    assert!(
+        !visual.update(|window, app| window.has_active_dialog(app)),
+        "不应打开写对话框"
+    );
+}
+
+#[ignore = "需要专属回环 OpenSSH 测试服务"]
+#[gpui_kit::test]
+fn real_sftp_menu_rechecks_write_capability(cx: &mut TestAppContext) {
+    cx.executor().allow_parking();
+    let fixture = RecoveryFixture::from_env();
+    let local = tempfile::tempdir().expect("临时目录");
+    let source = local.path().join("source.bin");
+    let readback = local.path().join("readback.bin");
+    let driver = OpenSshDriver::default();
+    run_io(driver.create_directory(&fixture.direct, &fixture.directory)).expect("创建专属目录");
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        for (name, contents) in [
+            ("target.bin", b"target".as_slice()),
+            ("sentinel.bin", b"sentinel".as_slice()),
+        ] {
+            std::fs::write(&source, contents).expect("写入合成源文件");
+            let path = join_remote_path(&fixture.directory, name).expect("上传路径");
+            run_io(driver.upload(
+                &fixture.direct,
+                &source,
+                &path,
+                OverwritePolicy::Refuse,
+                TransferCancellation::default(),
+                Arc::new(|_, _| {}),
+            ))
+            .expect("创建专属文件");
+        }
+        verify_menu_fixture(&driver, &fixture, &readback);
+        let service = recovery_service(&fixture);
+        let (view, visual) = add_ssh_window(cx, service);
+        wait_for_workspace(&view, &fixture, visual);
+        for action in ["改名", "删除"] {
+            view.update(visual, |view, cx| {
+                let capabilities = view
+                    .workspace_mut(&fixture.relay.id)
+                    .expect("工作区")
+                    .capabilities
+                    .as_mut()
+                    .expect("已确认能力");
+                capabilities.sftp = RemoteCapabilityState::Available;
+                view.notice = None;
+                cx.notify();
+            });
+            visual.run_until_parked();
+            let bounds = menu_target_bounds(&view, visual);
+            open_entry_menu(visual, bounds);
+            let old_bounds = menu_action_bounds(visual, action).expect("原菜单应有写入口");
+            // 菜单打开后仅模拟 UI 能力变化，不更改远端权限。
+            view.update(visual, |view, cx| {
+                view.workspace_mut(&fixture.relay.id)
+                    .expect("工作区")
+                    .capabilities
+                    .as_mut()
+                    .expect("已确认能力")
+                    .sftp = RemoteCapabilityState::Failed;
+                cx.notify();
+            });
+            verify_menu_refusal(visual, old_bounds);
+            let bounds = menu_target_bounds(&view, visual);
+            open_entry_menu(visual, bounds);
+            assert!(
+                menu_has_action(visual, "查看") && menu_has_action(visual, "下载"),
+                "只读入口应保留"
+            );
+            assert!(
+                !menu_has_action(visual, "改名") && !menu_has_action(visual, "删除"),
+                "写入口应消失"
+            );
+            visual.simulate_keystrokes("escape");
+            visual.run_until_parked();
+            verify_menu_fixture(&driver, &fixture, &readback);
+        }
+    }));
+    // 只删除本次唯一目录内已核对的两个文件。
+    let listing =
+        run_io(driver.list_directory(&fixture.direct, &fixture.directory)).expect("清理前核对");
+    assert!(
+        listing.entries.iter().all(|entry| {
+            entry.kind == RemoteEntryKind::File
+                && matches!(entry.name.as_str(), "target.bin" | "sentinel.bin")
+        }),
+        "目录含未知项目，停止清理"
+    );
+    for entry in listing.entries {
+        run_io(driver.remove(&fixture.direct, &entry.path, RemoteEntryKind::File))
+            .expect("清理专属文件");
+    }
+    run_io(driver.remove(
+        &fixture.direct,
+        &fixture.directory,
+        RemoteEntryKind::Directory,
+    ))
+    .expect("清理专属目录");
+    if let Err(payload) = result {
+        std::panic::resume_unwind(payload);
+    }
+    println!("菜单改名与删除均被拒绝，专属目录和文件内容未改变");
 }

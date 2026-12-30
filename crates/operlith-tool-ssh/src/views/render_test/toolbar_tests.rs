@@ -133,7 +133,7 @@ fn directory_toolbar_wraps_controls_inside_supported_file_browser_widths(cx: &mu
     }
 }
 
-fn button_can_receive_keyboard_focus(cx: &mut VisualTestContext, id: &str) -> bool {
+pub(super) fn button_can_receive_keyboard_focus(cx: &mut VisualTestContext, id: &str) -> bool {
     let id = gpui_kit::ElementId::from(id.to_owned());
     for _ in 0..100 {
         cx.update(|window, app| window.focus_next(app));
