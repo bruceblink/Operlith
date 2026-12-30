@@ -10,7 +10,7 @@
 
 任务 10 的 SFTP 服务器目录权限变化已通过真实 OpenSSH 和 GPUI 离屏专项。删除被拒绝后，恢复权限，用户重新确认删除并成功。原生窗口和实际键鼠操作仍待验收。见[SFTP 服务端权限变化专项](testing/2026-12-29-workbench/02-domain-verification.md#10-sftp-服务端权限变化专项)。
 
-任务 12 的 SQLite 计划失败保留与恢复已通过真实临时库和 GPUI 离屏测试。原生窗口和实际键鼠操作、其他引擎的相同计划失败情境仍待验收。见[SQLite 计划失败专项](testing/2026-12-29-workbench/02-domain-verification.md#12-sqlite-计划失败专项)。
+任务 12 的 SQLite 和 MySQL 计划失败保留与恢复已通过真实数据库和 GPUI 离屏测试。原生窗口和实际键鼠操作、PostgreSQL 的相同情境及完整矩阵仍待验收。见[SQLite 计划失败专项](testing/2026-12-29-workbench/02-domain-verification.md#12-sqlite-计划失败专项)和[MySQL 计划失败专项](testing/2026-12-29-workbench/02-domain-verification.md#12-mysql-计划失败专项)。
 
 任务 13 的 PostgreSQL、MySQL 事务和迁移回读已通过本机专项验证。SQLite 事务、迁移与固定负载定向测试通过。运行中的手动事务查询或分页统计无法取消，需等待结果后再提交或回滚。该提示尚未在原生实窗验证。完整冲突与迁移交互及跨平台仍待验收。
 

@@ -152,7 +152,34 @@ cargo +stable test --offline --locked -p operlith-tool-dbclient --lib \
   -- --exact --test-threads=1
 ```
 
-本项使用 GPUI 离屏操作和 Action 派发。原生窗口和实际键鼠操作、MySQL 和 PostgreSQL 的相同计划失败情境仍待验收。本项不代表完整 `DB-RED-05` 矩阵通过。
+本项使用 GPUI 离屏操作和 Action 派发。当时 MySQL 和 PostgreSQL 的相同计划失败情境仍待验收。MySQL 后续结果见[计划失败专项](#12-mysql-计划失败专项)。本项不代表完整 `DB-RED-05` 矩阵通过。
+
+## 12 MySQL 计划失败专项
+
+2026-12-30，父提交 `9406365d`，受测 Rust 源码树 `44f990680e625f1c1c9292762573413b1e3e1ddd`。使用 macOS ARM64、Rust stable 1.101.0 和本机 Docker Desktop。
+
+专属 Compose 服务使用本机缓存的 `mysql:8.4`，镜像 ID 为 `sha256:40cbe63f35f4ebcf8261d4bf3eceabce8a7d0043fef38b36315206a0c91a60ea`。实际版本为 8.4.13。每轮创建独占数据库、普通测试账号和命名卷。宿主端口只绑定回环地址。测试不访问外部数据库。
+
+GPUI 离屏点击运行，主查询返回两条已知记录。测试聚焦编辑器后派发正式 `ExplainQuery` Action，核对计划来源 SQL、实际数据库 Schema 和索引。随后输入缺列查询并生成计划。真实 MySQL 返回“字段不存在”，主结果及其来源、标题、连接、Schema 和当前草稿均保留。恢复有效 SQL 后，计划再次显示 `idx_value`。独立的 `MysqlDriver` 实例回读三行合成数据，确认内容未变。两个驱动池均已释放。
+
+归档首轮使用专属内部 bridge。容器内普通账号执行 `SELECT 42` 成功，宿主驱动连接池等待超时，未执行计划断言。后续使用普通专属 bridge，并在测试前核对宿主回环 MySQL 握手。该轮归档精确测试通过 1 项，耗时 0.22 秒，回环端口为 59256。专属容器、网络和卷均已清理。
+
+主工作区精确测试通过 1 项，耗时 0.22 秒，回环端口为 59609。使用同一缓存镜像。容器内普通账号查询、宿主握手和真实驱动查询均通过。专属容器、网络和卷已清理，协调程序退出码为 0。数据库工具包 466 项通过、0 项失败、7 项忽略。格式、尺寸、日志、全目标检查、严格 Clippy 和锁定构建通过。全仓 `cargo test-all` 共 127 组，3,490 项通过、0 项失败、87 项忽略。真实服务测试单独执行，定向与全仓数量有重叠。
+
+### 复现条件与命令
+
+先核对本机缓存镜像和 Docker Unix socket。仅使用本轮独占 Compose 项目、随机回环端口、专属数据库和普通账号。核对容器健康、普通账号查询及宿主握手后再运行测试。运行结束后核对资源归属并清理。
+
+测试需通过安全方式提供 `OPERLITH_TEST_MYSQL_EXPLAIN_ID`、`OPERLITH_TEST_MYSQL_EXPLAIN_PORT` 和 `OPERLITH_TEST_MYSQL_EXPLAIN_PASSWORD`。专属空库名称为 `operlith_explain_<ID>`，普通测试账号为 `operlith_test`。仅在隔离服务中提供凭据变量，不记录实际值。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --offline --locked -p operlith-tool-dbclient --lib \
+  views::query_tab::mysql_explain_live_tests::mysql_plan_error_preserves_query_context_and_recovers \
+  -- --ignored --exact --test-threads=1
+```
+
+测试须实际运行 1 项且通过 1 项。本项使用 GPUI 离屏操作和 Action 派发。原生窗口和实际键鼠操作、PostgreSQL 的相同计划失败情境及完整 `DB-RED-05` 矩阵仍待验收。
 
 ## 13 事务、DDL 与迁移专项
 
