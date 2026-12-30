@@ -28,7 +28,9 @@
 
 任务 25 的活跃消费组状态、分配与偏移分页已通过真实 Broker 和 GPUI 离屏复验。翻页未重新读取或提交偏移。消费组其他能力、Connect、指标、原生窗口与跨平台仍待验收。见[Kafka 活跃消费组专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-活跃消费组专项)。
 
-任务 25 的 Schema Registry 端点移除已通过本机合成 HTTP 服务与 GPUI 离屏专项。保存后旧请求结果不会回填，视图后续操作不再访问旧端点。Connect、ksqlDB、指标及原生窗口与跨平台仍待验收。见[Schema Registry 端点移除专项](testing/2026-12-29-workbench/02-domain-verification.md#25-schema-registry-端点移除专项)。
+任务 25 的 Schema Registry 端点移除已通过本机合成 HTTP 服务与 GPUI 离屏专项。保存后旧请求结果不会回填，视图后续操作不再访问旧端点。见[Schema Registry 端点移除专项](testing/2026-12-29-workbench/02-domain-verification.md#25-schema-registry-端点移除专项)。
+
+任务 25 的 Kafka Connect 活跃状态已通过本机真实服务和 GPUI 离屏复验。界面刷新后保留连接器选择，并显示连接器和 Task 的运行、暂停及恢复状态。服务端角色权限、Basic Auth、ksqlDB、指标、原生窗口和跨平台仍待验收。见[Kafka Connect 状态专项](testing/2026-12-29-workbench/02-domain-verification.md#25-kafka-connect-状态专项)。
 
 任务 26 已通过 MQTT 断线状态与手动重订的本机专项验证。两种协议的真实驱动测试通过，离屏测试验证了动态订阅行的状态和重订入口。原生窗口、跨平台、权限与完整矩阵仍待核对。任务 35 汇合时需复验断线状态和手动重订。见[MQTT 断线与手动重订专项](testing/2026-12-29-workbench/02-domain-verification.md#26-mqtt-断线与手动重订专项)。
 

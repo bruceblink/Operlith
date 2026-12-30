@@ -771,6 +771,40 @@ python3 -B scripts/kafka-test/run-schema-endpoint-removal.py \
 
 前两次归档测试分别因测试进程未安装 TLS 加密提供程序、放行响应缺少测试身份而失败。现已修正测试环境。生产代码未变。主仓两份 Python 脚本语法检查、格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建均通过。Kafka 工具包常规测试 70 项通过、0 项失败、5 项忽略。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、80 项忽略。
 
+## 25 Kafka Connect 状态专项
+
+父提交为 `9f4eda51`，代码树为 `6c50421eaa6cea4b4a6ed7f0479758881ba3aaba`。使用 macOS ARM64 和 Rust stable 1.101.0。专属 Apache Kafka/Connect 4.0.0 使用同一 Linux/ARM64 缓存镜像，ID 为 `sha256:3f7b939115cd4872e9cee9369d80bd69712fde55f9902f46d793f64848dedc75`。主仓回环端口为 53278 和 53279。精确测试 1 项通过，耗时 2.86 秒。专属容器、网络、6 个卷和私有目录均已清理。
+
+协调程序创建本轮专属 MirrorHeartbeatConnector。它独立读取 REST 状态，确认连接器和 Task 0 运行后，暂停连接器并等待两者进入 PAUSED，再恢复并等待两者进入 RUNNING。GPUI 使用真实 Connect HTTP 驱动点击页签、刷新和选择连接器。测试核对连接器类型、状态、Worker、Task 0 和 Worker，并确认刷新后选择保持。最后一次请求已完成，测试进程正常退出。
+
+首次归档使用内部网络。容器内健康检查通过后，宿主访问回环端口被拒绝，测试尚未启动。改用每轮独占的普通 bridge 和两个回环映射后，宿主握手及实测通过。普通 bridge 不保证阻断外连。协调程序只配置本轮 Broker 和 Connect，连接器的源与目标均指向该 Broker。
+
+本项验证应用只读请求和界面状态。测试没有验证在途取消、服务端角色权限、Basic Auth 或真实 Kafka 元数据界面。原生窗口和跨平台仍待验收。
+
+### 复现条件与命令
+
+使用本机 `desktop-linux` socket 和上述缓存镜像。临时协调程序创建独占 Compose 项目、随机 KRaft ID、两个回环端口和带本轮标签的卷。启动时禁止拉取镜像。它核对容器、网络、卷、端口和挂载，清理前再次核对身份。
+
+测试接收 `OPERLITH_TEST_KAFKA_BOOTSTRAP`、`OPERLITH_TEST_KAFKA_CONNECT_ADDR`、`OPERLITH_TEST_KAFKA_CLUSTER_ID` 和 `OPERLITH_TEST_KAFKA_CONNECT_STAGE`。私有阶段目录含 `identity`。测试写入 `running_ready` 后，协调程序暂停连接器并写入 `paused`。测试核对暂停状态后写入 `paused_ready`。协调程序恢复连接器并写入 `resumed`。测试核对最终状态后退出。
+
+本机归档协调程序位于 `target/c1-acceptance/5372d56d.O0Jalc/kafka-connect-ui-proposal/run_kafka_connect_ui.py`。该文件属于本机验收记录，未纳入源码。复现时需先取得该程序，并指定要测试的源码目录。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --locked --offline -p operlith-tool-kafka --lib \
+  tests::visual_live_connect_tests::kafka_connect_view_reads_real_connector_state_changes \
+  -- --ignored --exact --nocapture --test-threads=1
+```
+
+精确测试需要协调程序提供上述变量和阶段标记。可在本机使用以下命令启动独占环境，替换 `--source-root` 即可复测其他候选。不要将变量指向业务集群。
+
+```sh
+python3 -B target/c1-acceptance/5372d56d.O0Jalc/kafka-connect-ui-proposal/run_kafka_connect_ui.py \
+  --source-root "$PWD" --target-dir "$PWD/target/kafka-connect-ui"
+```
+
+Kafka 工具包常规测试 70 项通过、0 项失败、6 项忽略。精确实服测试单独运行。格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、82 项忽略。
+
 ## 26 MQTT 断线与手动重订专项
 
 父提交为 `99a0c77b`，测试与复现源码树为 `3b99eba17692d192d353abc4f5b5bf32afbdc3c6`。本项核对 Broker 断线后动态订阅行的状态和手动重订入口。原生窗口、跨平台、权限与完整矩阵仍待验收。任务 35 需在汇合候选上复验这些行为。
