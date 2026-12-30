@@ -43,6 +43,19 @@ assert_fails "Intel release asset" \
 assert_fails "Universal release asset" \
     macos_get_release_asset_name "1.2.3" "universal"
 
+make_help="$(make -s -C "$REPO_DIR" help)"
+if grep -Fq 'dmg-x86' <<< "$make_help"; then
+    echo "Help must not expose the unsupported Intel macOS target." >&2
+    exit 1
+fi
+assert_equal "./scripts/build-dmg.sh" \
+    "$(make -s -n -C "$REPO_DIR" dmg)" "Native ARM64 DMG entry"
+assert_equal "./scripts/build-dmg.sh --target=arm64" \
+    "$(make -s -n -C "$REPO_DIR" dmg-arm64)" "Explicit ARM64 DMG entry"
+assert_equal "./scripts/package-macos.sh" \
+    "$(make -s -n -C "$REPO_DIR" mac-package)" "ARM64 package entry"
+assert_fails "Unsupported Intel make target" make -s -n -C "$REPO_DIR" dmg-x86
+
 (
     export OPERLITH_PACKAGE_PUBLISHER="octocat"
     assert_equal "octocat" "$(operlith_package_get_author "$REPO_DIR")" \

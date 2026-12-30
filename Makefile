@@ -7,7 +7,7 @@
         db-test db-test-up db-test-seed db-test-run db-test-workspace \
         db-test-status db-test-down db-test-clean \
         _db-test-test _db-test-check _db-test-clippy _db-test-fmt \
-        dmg dmg-x86 dmg-arm64 mac-package mac-package-test \
+        dmg dmg-arm64 mac-package mac-package-test \
         linux-package linux-package-test \
         clean \
         deps-update lock-refresh
@@ -44,9 +44,8 @@ help:
 	@printf "    make db-test-down   停止容器，保留数据卷与本地凭据\n"
 	@printf "    make db-test-clean  删除专用容器、数据卷与本地凭据\n"
 	@printf "\n  \033[36m打包（macOS）\033[0m\n"
-	@printf "    make dmg            当前架构：svg → icns → cargo build → Operlith.app → Operlith.dmg\n"
-	@printf "    make dmg-x86        交叉编译 Intel mac\n"
-	@printf "    make dmg-arm64      交叉编译 Apple Silicon\n"
+	@printf "    make dmg            ARM64 本机：svg → icns → cargo build → Operlith.app → Operlith.dmg\n"
+	@printf "    make dmg-arm64      显式生成 ARM64 DMG\n"
 	@printf "    make mac-package    验证并生成 ARM64 正式 DMG；对外 Release 走 Actions\n"
 	@printf "\n  \033[36mLinux x86_64\033[0m\n"
 	@printf "    make linux-package  生成 deb、AppImage 与 SHA256SUMS；需在 Linux x86_64 运行\n"
@@ -140,9 +139,6 @@ _db-test-fmt:
 # 交叉编译目标若未安装 rustup target，脚本会自动 rustup target add。
 dmg:
 	./scripts/build-dmg.sh
-
-dmg-x86:
-	./scripts/build-dmg.sh --target=x86_64
 
 dmg-arm64:
 	./scripts/build-dmg.sh --target=arm64
