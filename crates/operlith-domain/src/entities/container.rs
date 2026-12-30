@@ -463,6 +463,9 @@ pub struct DockerContainerLogLine {
 #[path = "container_resources.rs"]
 mod resources;
 pub use resources::*;
+#[cfg(test)]
+#[path = "docker_cpu_counter_tests.rs"]
+mod docker_cpu_counter_tests;
 
 fn validate_bounded_text(
     field: &str,

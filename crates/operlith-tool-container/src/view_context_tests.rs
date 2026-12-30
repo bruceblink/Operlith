@@ -88,6 +88,8 @@ fn registry_summaries_distinguish_unconfigured_loading_empty_and_denied(cx: &mut
 
 #[path = "view_request_tests.rs"]
 mod request_tests;
+#[path = "view_stats_sample_tests.rs"]
+mod stats_sample_tests;
 
 #[gpui_kit::test]
 fn refreshing_list_preserves_pending_detail(cx: &mut TestAppContext) {

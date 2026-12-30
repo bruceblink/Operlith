@@ -9,10 +9,10 @@ use crate::entities::{
     ContainerListQuery, ContainerLogQuery, ContainerLogWarnings, ContainerNetworkSort,
     ContainerPage, ContainerPageReport, ContainerRegistryCredential, ContainerResourceSort,
     ContainerScan, ContainerSortColumn, DockerConnectionInfo, DockerContainerDetail,
-    DockerContainerLogLine, DockerContainerLogs, DockerContainerStats, DockerContainerSummary,
-    DockerImageDetail, DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary,
-    DockerOverview, DockerVolumeDetail, DockerVolumeSummary, ImageSortColumn, NetworkSortColumn,
-    VolumeSortColumn,
+    DockerContainerLogLine, DockerContainerLogs, DockerContainerStats, DockerContainerStatsSample,
+    DockerContainerSummary, DockerImageDetail, DockerImageSummary, DockerNetworkDetail,
+    DockerNetworkSummary, DockerOverview, DockerVolumeDetail, DockerVolumeSummary, ImageSortColumn,
+    NetworkSortColumn, VolumeSortColumn,
 };
 use crate::error::Result;
 
@@ -151,6 +151,17 @@ pub trait ContainerDriver: Send + Sync {
         Err(crate::error::DomainError::NotImplemented(
             "container_stats".into(),
         ))
+    }
+
+    async fn container_stats_sample(
+        &self,
+        profile: &ContainerEndpointProfile,
+        container_id: &str,
+        cancellation: ContainerOperationCancellation,
+    ) -> Result<DockerContainerStatsSample> {
+        self.container_stats(profile, container_id, cancellation)
+            .await
+            .map(|stats| DockerContainerStatsSample { stats, cpu: None })
     }
 
     async fn container_logs(

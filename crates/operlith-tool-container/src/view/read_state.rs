@@ -74,6 +74,9 @@ impl ContainerView {
     pub(super) fn engine_read_failed(&mut self, error: &DomainError, scope: ReadScope) {
         match read_failure(error) {
             ReadFailure::Disconnected => {
+                if self.container_stats.is_some() {
+                    self.mark_stats_stale(Some("连接已中断".into()));
+                }
                 self.invalidate_requests();
                 self.connection = None;
                 self.connection_issue = Some(ConnectionIssue::Disconnected);

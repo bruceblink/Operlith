@@ -1,4 +1,7 @@
-use std::sync::{Arc, atomic::AtomicBool};
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, AtomicUsize, Ordering},
+};
 
 use async_trait::async_trait;
 use operlith_domain::entities::{ContainerEndpointProfile, DockerContainerStats};
@@ -8,6 +11,23 @@ use operlith_domain::traits::{ContainerDriver, ContainerOperationCancellation};
 use super::ContainerService;
 
 struct StatsDriver;
+
+struct CountingLegacyStatsDriver(Arc<AtomicUsize>);
+
+#[async_trait]
+impl ContainerDriver for CountingLegacyStatsDriver {
+    async fn container_stats(
+        &self,
+        profile: &ContainerEndpointProfile,
+        container_id: &str,
+        cancellation: ContainerOperationCancellation,
+    ) -> Result<DockerContainerStats> {
+        self.0.fetch_add(1, Ordering::AcqRel);
+        StatsDriver
+            .container_stats(profile, container_id, cancellation)
+            .await
+    }
+}
 
 #[async_trait]
 impl ContainerDriver for StatsDriver {
@@ -54,4 +74,30 @@ fn delegates_container_stats_and_rejects_cancelled_request() {
         Err(DomainError::Container(error))
             if error.category == ContainerErrorCategory::Cancelled
     ));
+}
+
+#[test]
+fn sample_uses_legacy_driver_once_and_rejects_cancelled_reads() {
+    let calls = Arc::new(AtomicUsize::new(0));
+    let service = ContainerService::new(Arc::new(CountingLegacyStatsDriver(calls.clone())));
+    let profile = ContainerEndpointProfile::new_docker("test", "unix:///var/run/docker.sock");
+    let sample = smol::block_on(service.container_stats_sample(
+        &profile,
+        "container-1",
+        Arc::new(AtomicBool::new(false)),
+    ))
+    .expect("兼容旧驱动");
+    assert_eq!(sample.stats.container_id, "container-1");
+    assert!(sample.cpu.is_none());
+    assert_eq!(calls.load(Ordering::Acquire), 1);
+    let cancelled = smol::block_on(service.container_stats_sample(
+        &profile,
+        "container-1",
+        Arc::new(AtomicBool::new(true)),
+    ));
+    assert!(matches!(
+        cancelled,
+        Err(DomainError::Container(error)) if error.category == ContainerErrorCategory::Cancelled
+    ));
+    assert_eq!(calls.load(Ordering::Acquire), 1);
 }

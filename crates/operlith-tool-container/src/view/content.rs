@@ -217,6 +217,11 @@ impl ContainerView {
         cx: &mut Context<Self>,
     ) -> Option<AnyElement> {
         let error = self.error.as_ref()?;
+        if self.error_scope == Some(read_state::ReadScope::Stats)
+            && self.stats_error.as_ref() == Some(error)
+        {
+            return None;
+        }
         let endpoint_is_windows_pipe = self.platform == ContainerPlatform::Docker
             && self
                 .docker_endpoint

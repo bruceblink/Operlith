@@ -159,6 +159,43 @@ pub struct DockerContainerStats {
     pub network_tx_bytes: Option<u64>,
 }
 
+/// 单次读取的临时 CPU 计数，不写入持久化指标。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DockerCpuCounters {
+    pub read_at: chrono::DateTime<chrono::Utc>,
+    pub total_usage: u64,
+    pub system_usage: u64,
+    pub online_cpus: u64,
+}
+
+impl DockerCpuCounters {
+    /// 只比较时间递增、核数一致且计数未倒退的样本。
+    pub fn percent_since(&self, previous: &Self) -> Option<f64> {
+        if self.read_at <= previous.read_at || self.online_cpus != previous.online_cpus {
+            return None;
+        }
+        Self::percent_for_deltas(
+            self.total_usage.checked_sub(previous.total_usage)?,
+            self.system_usage.checked_sub(previous.system_usage)?,
+            self.online_cpus,
+        )
+    }
+
+    pub fn percent_for_deltas(cpu: u64, system: u64, online_cpus: u64) -> Option<f64> {
+        if system == 0 || online_cpus == 0 {
+            return None;
+        }
+        Some(cpu as f64 / system as f64 * online_cpus as f64 * 100.0)
+    }
+}
+
+/// 单次指标及用于下次比较的当前计数。
+#[derive(Debug, Clone, PartialEq)]
+pub struct DockerContainerStatsSample {
+    pub stats: DockerContainerStats,
+    pub cpu: Option<DockerCpuCounters>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DockerImageSummary {
     pub id: String,

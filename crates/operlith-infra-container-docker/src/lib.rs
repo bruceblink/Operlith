@@ -31,12 +31,13 @@ use operlith_domain::{
         ContainerNetworkSort, ContainerPage, ContainerPageReport, ContainerRegistryCredential,
         ContainerResourceSort, ContainerScan, ContainerSortColumn, DockerConnectionInfo,
         DockerContainerDetail, DockerContainerLogLine, DockerContainerLogs, DockerContainerPort,
-        DockerContainerStats, DockerContainerSummary, DockerEngineVersion, DockerImageDetail,
-        DockerImageSummary, DockerLabel, DockerLogStream, DockerMountSummary,
-        DockerNetworkAttachment, DockerNetworkDetail, DockerNetworkSubnet, DockerNetworkSummary,
-        DockerOverview, DockerResourceCounts, DockerVolumeDetail, DockerVolumeSummary,
-        ImageSortColumn, MAX_CONTAINER_LABELS, MAX_CONTAINER_LOG_BYTES, MAX_CONTAINER_LOG_LINES,
-        MAX_CONTAINER_LOG_TAIL, MAX_CONTAINER_MOUNTS, MAX_CONTAINER_NETWORKS, MAX_CONTAINER_PORTS,
+        DockerContainerStats, DockerContainerStatsSample, DockerContainerSummary,
+        DockerCpuCounters, DockerEngineVersion, DockerImageDetail, DockerImageSummary, DockerLabel,
+        DockerLogStream, DockerMountSummary, DockerNetworkAttachment, DockerNetworkDetail,
+        DockerNetworkSubnet, DockerNetworkSummary, DockerOverview, DockerResourceCounts,
+        DockerVolumeDetail, DockerVolumeSummary, ImageSortColumn, MAX_CONTAINER_LABELS,
+        MAX_CONTAINER_LOG_BYTES, MAX_CONTAINER_LOG_LINES, MAX_CONTAINER_LOG_TAIL,
+        MAX_CONTAINER_MOUNTS, MAX_CONTAINER_NETWORKS, MAX_CONTAINER_PORTS,
         MAX_CONTAINER_REPOSITORY_REFERENCES, MAX_CONTAINER_RESOURCE_ID_BYTES,
         MAX_CONTAINER_RESOURCE_ITEMS, NetworkSortColumn, VolumeSortColumn,
     },
@@ -254,6 +255,17 @@ impl ContainerDriver for DockerDriver {
         id: &str,
         cancellation: ContainerOperationCancellation,
     ) -> Result<DockerContainerStats> {
+        self.container_stats_sample(profile, id, cancellation)
+            .await
+            .map(|sample| sample.stats)
+    }
+
+    async fn container_stats_sample(
+        &self,
+        profile: &ContainerEndpointProfile,
+        id: &str,
+        cancellation: ContainerOperationCancellation,
+    ) -> Result<DockerContainerStatsSample> {
         let id = validate_resource_id(id, "容器 ID")?;
         ensure_container_stats_active(&cancellation)?;
         self.connect_read(

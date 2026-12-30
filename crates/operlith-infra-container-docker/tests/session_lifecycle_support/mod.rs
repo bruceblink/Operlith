@@ -26,6 +26,7 @@ static NEXT_SOCKET: AtomicUsize = AtomicUsize::new(0);
 struct State {
     versions: usize,
     lists: usize,
+    stats: usize,
     blocked: Option<oneshot::Sender<()>>,
     disconnected: Option<bool>,
     released: bool,
@@ -111,6 +112,14 @@ impl Server {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .lists
+    }
+
+    pub(super) fn stats(&self) -> usize {
+        self.state
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .stats
     }
 
     pub(super) fn versions(&self) -> usize {
@@ -303,6 +312,16 @@ fn respond(mut stream: UnixStream, state: &Shared, gate: Gate) {
             Some(status) => reply_status(&mut stream, status, r#"{"message":"synthetic"}"#),
             None => reply(&mut stream, "[]"),
         }
+    } else if path.ends_with("/stats") {
+        state
+            .0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .stats += 1;
+        reply(
+            &mut stream,
+            r#"{"read":"2026-09-28T00:00:02Z","preread":"0001-01-01T00:00:00Z","cpu_stats":{"cpu_usage":{"total_usage":200},"system_cpu_usage":4000,"online_cpus":18},"precpu_stats":{"system_cpu_usage":null}}"#,
+        );
     } else if path.ends_with("/info") {
         reply(&mut stream, "{}");
     } else if path.ends_with("/logs") {

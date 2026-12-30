@@ -207,7 +207,7 @@ impl DockerDriver {
         docker: Docker,
         id: String,
         cancellation: ContainerOperationCancellation,
-    ) -> Result<DockerContainerStats> {
+    ) -> Result<DockerContainerStatsSample> {
         ensure_container_stats_active(&cancellation)?;
         let mut stream = docker.stats(
             &id,
@@ -229,7 +229,7 @@ impl DockerDriver {
             .map_err(|error| map_bollard_error("读取 Docker 容器指标", error))?;
         ensure_container_stats_active(&cancellation)?;
         let value = json_value(&response, "Docker 容器指标响应")?;
-        container_stats(&value, id)
+        container_stats_sample(&value, id)
     }
 
     pub(super) async fn list_images_async(

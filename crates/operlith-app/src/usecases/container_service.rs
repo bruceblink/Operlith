@@ -10,10 +10,10 @@ use operlith_domain::entities::{
     ContainerImageOperationResult, ContainerListQuery, ContainerLogQuery, ContainerNetworkSort,
     ContainerPage, ContainerPageReport, ContainerRegistryCredential, ContainerResourceSort,
     ContainerSortColumn, DockerConnectionInfo, DockerContainerDetail, DockerContainerLogs,
-    DockerContainerStats, DockerContainerSummary, DockerImageDetail, DockerImageSummary,
-    DockerNetworkDetail, DockerNetworkSummary, DockerOverview, DockerVolumeDetail,
-    DockerVolumeSummary, ImageSortColumn, MAX_CONTAINER_LOG_BYTES, MAX_CONTAINER_LOG_LINES,
-    NetworkSortColumn, VolumeSortColumn,
+    DockerContainerStats, DockerContainerStatsSample, DockerContainerSummary, DockerImageDetail,
+    DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary, DockerOverview,
+    DockerVolumeDetail, DockerVolumeSummary, ImageSortColumn, MAX_CONTAINER_LOG_BYTES,
+    MAX_CONTAINER_LOG_LINES, NetworkSortColumn, VolumeSortColumn,
 };
 use operlith_domain::error::{
     ContainerError, ContainerErrorCategory, DomainError, READ_ONLY_MESSAGE, Result,
@@ -159,6 +159,26 @@ impl ContainerService {
         cancellation: ContainerOperationCancellation,
     ) -> Result<DockerContainerStats> {
         Self::ensure_docker(profile)?;
+        Self::ensure_stats_active(&cancellation)?;
+        self.driver
+            .container_stats(profile, container_id, cancellation)
+            .await
+    }
+
+    pub async fn container_stats_sample(
+        &self,
+        profile: &ContainerEndpointProfile,
+        container_id: &str,
+        cancellation: ContainerOperationCancellation,
+    ) -> Result<DockerContainerStatsSample> {
+        Self::ensure_docker(profile)?;
+        Self::ensure_stats_active(&cancellation)?;
+        self.driver
+            .container_stats_sample(profile, container_id, cancellation)
+            .await
+    }
+
+    fn ensure_stats_active(cancellation: &ContainerOperationCancellation) -> Result<()> {
         if cancellation.load(Ordering::Relaxed) {
             return Err(DomainError::Container(ContainerError::new(
                 ContainerErrorCategory::Cancelled,
@@ -166,9 +186,7 @@ impl ContainerService {
                 "Docker 容器指标读取已取消",
             )));
         }
-        self.driver
-            .container_stats(profile, container_id, cancellation)
-            .await
+        Ok(())
     }
 
     pub async fn container_logs(

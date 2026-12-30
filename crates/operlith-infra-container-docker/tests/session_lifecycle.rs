@@ -24,6 +24,28 @@ use session_lifecycle_support::{Gate, Server, WAIT};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
+#[test]
+fn stats_sample_reads_once_and_legacy_stats_remains_available() -> TestResult {
+    let (server, _) = Server::start(false)?;
+    let profile = server.profile();
+    let driver = DockerDriver::new();
+    let cancellation = || Arc::new(AtomicBool::new(false));
+    let sample = bounded(driver.container_stats_sample(&profile, "container-1", cancellation()))
+        .ok_or("样本请求超时")??;
+    assert_eq!(server.stats(), 1);
+    assert_eq!(sample.stats.cpu_percent, None);
+    let cpu = sample.cpu.ok_or("缺少当前 CPU 计数")?;
+    assert_eq!(
+        (cpu.total_usage, cpu.system_usage, cpu.online_cpus),
+        (200, 4000, 18)
+    );
+    let legacy = bounded(driver.container_stats(&profile, "container-1", cancellation()))
+        .ok_or("旧请求超时")??;
+    assert_eq!(legacy, sample.stats);
+    assert_eq!(server.stats(), 2);
+    Ok(())
+}
+
 fn query() -> ContainerListQuery {
     ContainerListQuery {
         page: 1,

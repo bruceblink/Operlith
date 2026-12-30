@@ -2,6 +2,8 @@
 
 use std::time::Duration;
 
+use chrono::{DateTime, FixedOffset};
+
 use gpui_kit::TestAppContext;
 
 use super::{
@@ -92,4 +94,179 @@ fn real_one_shot_preserves_missing_counters(cx: &mut TestAppContext) {
         "退出后不应继续采样"
     );
     println!("单次指标请求=1，首样本 CPU 与网络未知，内存及时间有效");
+}
+
+struct Sample {
+    timestamp: String,
+    time: DateTime<FixedOffset>,
+    cpu: Option<f64>,
+}
+
+fn select_fixture(cx: &TestAppContext, view: &mut RecoveryView, proxy: &Proxy, id: &str) {
+    view.wait(
+        cx,
+        proxy,
+        "初始容器列表",
+        Duration::from_secs(15),
+        |view, _| state_is(view, "running"),
+    );
+    view.select_container(id);
+    view.wait(
+        cx,
+        proxy,
+        "选中容器详情",
+        Duration::from_secs(15),
+        |view, _| {
+            !view.detail_loading
+                && matches!(
+                    &view.selected_detail,
+                    Some(super::SelectedDetail::Container(detail)) if detail.summary.id == id
+                )
+        },
+    );
+}
+
+fn read_sample(
+    cx: &TestAppContext,
+    view: &mut RecoveryView,
+    proxy: &Proxy,
+    id: &str,
+    previous: Option<&Sample>,
+) -> Sample {
+    let before = proxy.stats().stats_requests;
+    view.click("container-detail-stats");
+    view.wait(
+        cx,
+        proxy,
+        "读取相邻指标",
+        Duration::from_secs(15),
+        |view, stats| {
+            !view.stats_loading
+                && stats.stats_requests > before
+                && view.container_stats.as_ref().is_some_and(|sample| {
+                    sample.container_id == id
+                        && sample
+                            .read_at
+                            .as_deref()
+                            .is_some_and(|time| previous.is_none_or(|old| old.timestamp != time))
+                })
+        },
+    );
+    assert_eq!(
+        proxy.stats().stats_requests,
+        before + 1,
+        "每次只能请求一个样本"
+    );
+    let sample = view.visual.update(|_, app| {
+        let sample = view
+            .view
+            .read(app)
+            .container_stats
+            .as_ref()
+            .expect("缺少样本");
+        let timestamp = sample.read_at.clone().expect("缺少采样时间");
+        Sample {
+            time: DateTime::parse_from_rfc3339(&timestamp).expect("采样时间无效"),
+            timestamp,
+            cpu: sample.cpu_percent,
+        }
+    });
+    if let Some(old) = previous {
+        assert!(sample.time > old.time, "采样时间未递增");
+    }
+    sample
+}
+
+#[ignore = "需要显式指定私有代理与已核对的 C0 合成容器"]
+#[gpui_kit::test]
+fn real_adjacent_samples_reset_after_disconnect(cx: &mut TestAppContext) {
+    let proxy = Proxy::from_env();
+    let fixture = Fixture::from_env();
+    let mut view = RecoveryView::open(cx, &proxy, &fixture.id);
+    select_fixture(cx, &mut view, &proxy, &fixture.id);
+    let initial_requests = proxy.stats().stats_requests;
+    let first = read_sample(cx, &mut view, &proxy, &fixture.id, None);
+    assert!(first.cpu.is_none(), "首样本 CPU 应未知");
+    view.observe_for(cx, Duration::from_millis(1100));
+    let second = read_sample(cx, &mut view, &proxy, &fixture.id, Some(&first));
+    assert!(
+        second
+            .cpu
+            .is_some_and(|value| value.is_finite() && value >= 0.0),
+        "相邻样本 CPU 应有效"
+    );
+
+    let before = proxy.stats();
+    proxy.set_mode("offline");
+    view.manual_refresh();
+    let offline = view.wait(
+        cx,
+        &proxy,
+        "断连后保留过期样本",
+        Duration::from_secs(15),
+        |view, stats| {
+            view.snapshot_stale
+                && stats.offline_requests > before.offline_requests
+                && view
+                    .container_stats
+                    .as_ref()
+                    .and_then(|sample| sample.read_at.as_deref())
+                    == Some(second.timestamp.as_str())
+        },
+    );
+    assert!(
+        view.visual
+            .debug_bounds("container-detail-stats-stale")
+            .is_some(),
+        "缺少过期提示"
+    );
+    proxy.set_mode("online");
+    view.manual_refresh();
+    view.wait(
+        cx,
+        &proxy,
+        "重连后重新读取列表",
+        Duration::from_secs(15),
+        |view, stats| {
+            state_is(view, "running")
+                && stats.lists > offline.lists
+                && !view.detail_loading
+                && matches!(&view.selected_detail, Some(super::SelectedDetail::Container(detail))
+                if detail.summary.id == fixture.id)
+        },
+    );
+    assert!(
+        view.visual
+            .debug_bounds("container-detail-stats-stale")
+            .is_some(),
+        "重连后旧样本仍应标记过期"
+    );
+    let third = read_sample(cx, &mut view, &proxy, &fixture.id, Some(&second));
+    assert!(third.cpu.is_none(), "重连后首样本不能使用旧 CPU 计数");
+    assert!(
+        view.visual
+            .debug_bounds("container-detail-stats-stale")
+            .is_none(),
+        "新样本应清除过期提示"
+    );
+    view.observe_for(cx, Duration::from_millis(1100));
+    let fourth = read_sample(cx, &mut view, &proxy, &fixture.id, Some(&third));
+    assert!(
+        fourth
+            .cpu
+            .is_some_and(|value| value.is_finite() && value >= 0.0),
+        "重连后相邻 CPU 应有效"
+    );
+    assert_eq!(
+        proxy.stats().stats_requests,
+        initial_requests + 4,
+        "应有四次指标请求"
+    );
+    view.close(cx, &proxy);
+    assert_eq!(
+        proxy.stats().stats_requests,
+        initial_requests + 4,
+        "关闭后不应追加指标请求"
+    );
+    println!("相邻采样与断连重置通过，指标请求=4");
 }

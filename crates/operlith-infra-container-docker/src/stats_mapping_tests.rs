@@ -117,3 +117,57 @@ fn read_time_requires_a_valid_nonzero_timestamp() {
     let read = "2026-09-28T00:00:02.123456789Z";
     assert_eq!(stats(json!({"read": read})).read_at.as_deref(), Some(read));
 }
+
+#[test]
+fn one_shot_sample_keeps_current_counters_without_a_previous_sample() {
+    let value = json!({
+        "read": "2026-09-28T00:00:02.123456789Z",
+        "preread": "0001-01-01T00:00:00Z",
+        "cpu_stats": {
+            "cpu_usage": {"total_usage": 200},
+            "system_cpu_usage": 4000,
+            "online_cpus": 18
+        },
+        "precpu_stats": {"system_cpu_usage": null}
+    });
+    let sample = container_stats_sample(&value, "container-1".into()).expect("解析单次样本");
+    assert_eq!(sample.stats.cpu_percent, None);
+    let cpu = sample.cpu.expect("当前计数");
+    assert_eq!(
+        (cpu.total_usage, cpu.system_usage, cpu.online_cpus),
+        (200, 4000, 18)
+    );
+    assert_eq!(cpu.read_at.timestamp_subsec_nanos(), 123456789);
+    assert_eq!(
+        sample.stats,
+        container_stats(&value, "container-1".into()).expect("旧接口")
+    );
+}
+
+#[test]
+fn incomplete_current_counters_or_time_do_not_form_a_sample() {
+    let mut value = cpu_response();
+    value["cpu_stats"]["online_cpus"] = json!(0);
+    assert!(
+        container_stats_sample(&value, "container-1".into())
+            .expect("解析")
+            .cpu
+            .is_none()
+    );
+    value["cpu_stats"]["online_cpus"] = json!(2);
+    value["read"] = json!("0001-01-01T00:00:00Z");
+    assert!(
+        container_stats_sample(&value, "container-1".into())
+            .expect("解析")
+            .cpu
+            .is_none()
+    );
+    value["read"] = json!("2026-09-28T00:00:02Z");
+    value["cpu_stats"]["system_cpu_usage"] = json!(null);
+    assert!(
+        container_stats_sample(&value, "container-1".into())
+            .expect("解析")
+            .cpu
+            .is_none()
+    );
+}

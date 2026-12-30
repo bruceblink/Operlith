@@ -1,6 +1,6 @@
 //! 用有界通道控制驱动返回顺序，测试仍经过真实服务和 GPUI 回调。
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -16,8 +16,8 @@ use operlith_domain::entities::{
     ContainerRegistryProfile, ContainerRegistryRepository, ContainerRegistryTag,
     ContainerResourceSort, ContainerScan, ContainerSortColumn, DockerConnectionInfo,
     DockerContainerDetail, DockerContainerLogLine, DockerContainerLogs, DockerContainerStats,
-    DockerContainerSummary, DockerEngineVersion, DockerImageDetail, DockerImageSummary,
-    DockerLogStream, DockerNetworkDetail, DockerNetworkSummary, DockerOverview,
+    DockerContainerStatsSample, DockerContainerSummary, DockerEngineVersion, DockerImageDetail,
+    DockerImageSummary, DockerLogStream, DockerNetworkDetail, DockerNetworkSummary, DockerOverview,
     DockerResourceCounts, DockerVolumeDetail, DockerVolumeSummary,
 };
 use operlith_domain::error::{ContainerError, ContainerErrorCategory, DomainError, Result};
@@ -63,6 +63,7 @@ pub(super) struct ControlledDriver {
     pub extra_container: Mutex<bool>,
     pub network_sorts: Mutex<Vec<ContainerNetworkSort>>,
     pub repositories: Mutex<Option<Vec<ContainerRegistryRepository>>>,
+    pub stats_samples: Mutex<VecDeque<DockerContainerStatsSample>>,
     pending: Mutex<HashMap<Operation, PendingResult>>,
 }
 
@@ -414,6 +415,21 @@ impl ContainerDriver for ControlledDriver {
             network_rx_bytes: None,
             network_tx_bytes: None,
         })
+    }
+
+    async fn container_stats_sample(
+        &self,
+        profile: &ContainerEndpointProfile,
+        id: &str,
+        cancellation: ContainerOperationCancellation,
+    ) -> Result<DockerContainerStatsSample> {
+        let stats = self.container_stats(profile, id, cancellation).await?;
+        Ok(self
+            .stats_samples
+            .lock()
+            .expect("指标样本锁")
+            .pop_front()
+            .unwrap_or(DockerContainerStatsSample { stats, cpu: None }))
     }
 }
 

@@ -110,6 +110,11 @@ impl ContainerView {
     }
 
     pub(super) fn stop_stats_request(&mut self) {
+        self.cancel_stats_request();
+        self.stats_cpu_baseline = None;
+    }
+
+    pub(super) fn cancel_stats_request(&mut self) {
         self.invalidate_request(RequestKind::Stats);
         self.stats_loading = false;
         if let Some(cancellation) = self.stats_cancellation.take() {
@@ -193,7 +198,12 @@ impl ContainerView {
 
     pub(super) fn clear_container_stats(&mut self) {
         self.stop_stats_request();
+        if self.stats_error.is_some() && self.error_scope == Some(read_state::ReadScope::Stats) {
+            self.clear_read_error(read_state::ReadScope::Stats);
+        }
         self.container_stats = None;
         self.container_stats_history.clear();
+        self.stats_stale = false;
+        self.stats_error = None;
     }
 }

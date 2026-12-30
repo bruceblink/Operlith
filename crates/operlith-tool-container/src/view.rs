@@ -30,9 +30,10 @@ use operlith_domain::{
         ContainerPlatform, ContainerRegistryProfile, ContainerRegistryRepository,
         ContainerRegistryTag, ContainerScan, DockerConnectionInfo, DockerContainerDetail,
         DockerContainerLogLine, DockerContainerLogs, DockerContainerPort, DockerContainerStats,
-        DockerContainerSummary, DockerImageDetail, DockerImageSummary, DockerNetworkDetail,
-        DockerNetworkSummary, DockerOverview, DockerVolumeDetail, DockerVolumeSummary,
-        MAX_CONTAINER_LOG_BYTES, MAX_CONTAINER_LOG_LINES, MAX_CONTAINER_QUERY_BYTES,
+        DockerContainerStatsSample, DockerContainerSummary, DockerCpuCounters, DockerImageDetail,
+        DockerImageSummary, DockerNetworkDetail, DockerNetworkSummary, DockerOverview,
+        DockerVolumeDetail, DockerVolumeSummary, MAX_CONTAINER_LOG_BYTES, MAX_CONTAINER_LOG_LINES,
+        MAX_CONTAINER_QUERY_BYTES,
     },
     error::Result,
     traits::ContainerLogWarningSink,
@@ -378,6 +379,9 @@ pub struct ContainerView {
     detail_refresh_error: Option<String>,
     container_stats: Option<DockerContainerStats>,
     container_stats_history: VecDeque<DockerContainerStats>,
+    stats_cpu_baseline: Option<DockerCpuCounters>,
+    stats_stale: bool,
+    stats_error: Option<String>,
     stats_loading: bool,
     stats_cancellation: Option<Arc<AtomicBool>>,
     loading: bool,
@@ -492,6 +496,8 @@ mod session;
 mod setup;
 #[path = "view/state.rs"]
 mod state;
+#[path = "view/stats.rs"]
+mod stats;
 #[path = "view/table_helpers.rs"]
 mod table_helpers;
 #[path = "view/table_view.rs"]

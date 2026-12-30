@@ -178,26 +178,48 @@ impl ContainerView {
                                 })),
                         )
                         .child(
-                            operlith_ui::clickable_button("container-detail-stats")
-                                .ghost()
-                                .small()
-                                .icon(IconName::MemoryStick)
-                                .label(if self.stats_loading {
-                                    "读取指标中..."
-                                } else {
-                                    "刷新指标"
+                            div()
+                                .flex_none()
+                                .when(self.stats_stale, |element| {
+                                    element.debug_selector(|| "container-detail-stats-stale".into())
                                 })
-                                .debug_selector(|| "container-detail-stats".into())
-                                .tooltip("读取一次容器 CPU、内存和网络指标")
-                                .disabled(
-                                    self.service.is_none()
-                                        || self.detail_loading
-                                        || self.stats_loading
-                                        || !self.can_use_selected_detail(),
-                                )
-                                .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                                    this.load_container_stats(container_id_for_stats.clone(), cx);
-                                })),
+                                .child(
+                                    operlith_ui::clickable_button("container-detail-stats")
+                                        .ghost()
+                                        .small()
+                                        .icon(if self.stats_stale {
+                                            IconName::Info
+                                        } else if self.stats_error.is_some() {
+                                            IconName::CircleX
+                                        } else {
+                                            IconName::MemoryStick
+                                        })
+                                        .label(if self.stats_loading {
+                                            "读取指标中..."
+                                        } else if self.stats_stale {
+                                            "指标过期 · 重试"
+                                        } else if self.stats_error.is_some() {
+                                            "指标失败 · 重试"
+                                        } else {
+                                            "刷新指标"
+                                        })
+                                        .debug_selector(|| "container-detail-stats".into())
+                                        .tooltip("读取一次容器 CPU、内存和网络指标")
+                                        .disabled(
+                                            self.service.is_none()
+                                                || self.detail_loading
+                                                || self.stats_loading
+                                                || !self.can_use_selected_detail(),
+                                        )
+                                        .on_click(cx.listener(
+                                            move |this, _: &ClickEvent, _, cx| {
+                                                this.load_container_stats(
+                                                    container_id_for_stats.clone(),
+                                                    cx,
+                                                );
+                                            },
+                                        )),
+                                ),
                         )
                         .child(
                             operlith_ui::clickable_button("container-open-logs")
@@ -238,6 +260,9 @@ impl ContainerView {
             .min_w_0()
             .gap(px(12.0))
             .child(detail_info_section("基本信息", detail, cx));
+        if let Some(notice) = self.render_stats_notice(cx) {
+            content = content.child(notice);
+        }
         if let Some(stats) = &self.container_stats {
             content = content.child(
                 div()
@@ -247,7 +272,13 @@ impl ContainerView {
                         "资源指标",
                         container_stats_text(stats),
                         cx,
-                    )),
+                    ))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(cx.theme().muted_foreground)
+                            .child(self.stats_explanation(stats)),
+                    ),
             );
         }
         if !self.container_stats_history.is_empty() {
