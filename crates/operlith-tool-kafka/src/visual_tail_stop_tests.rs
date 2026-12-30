@@ -113,6 +113,53 @@ fn record(offset: i64) -> KafkaMessageRecord {
 }
 
 #[gpui_kit::test]
+fn realtime_status_waits_for_driver_connection(cx: &mut TestAppContext) {
+    let (driver, release) = driver();
+    let setup = setup(cx, driver.clone());
+    assert!(setup.is_some(), "Kafka view");
+    let Some((view, visual)) = setup else { return };
+    click(visual, "kafka-tail-start");
+    visual.run_until_parked();
+    let before = view.read_with(visual, |view, _| view.message_tail_connected);
+    let waiting_before = visual.debug_bounds("kafka-live-waiting").is_some();
+    let connecting_before = visual.debug_bounds("kafka-live-connecting").is_some();
+    let active = driver
+        .active
+        .lock()
+        .unwrap_or_else(|p| p.into_inner())
+        .clone();
+    assert!(active.is_some(), "驱动已启动");
+    let Some((_, sink)) = active else { return };
+    assert!(matches!(
+        sink(KafkaMessageTailEvent::Connected { attempt: 0 }),
+        KafkaMessageTailSinkResult::Accepted
+    ));
+    visual.run_until_parked();
+    let after = view.read_with(visual, |view, _| view.message_tail_connected);
+    let waiting_after = visual.debug_bounds("kafka-live-waiting").is_some();
+    assert!(matches!(
+        sink(KafkaMessageTailEvent::Reconnecting { attempt: 1 }),
+        KafkaMessageTailSinkResult::Accepted
+    ));
+    visual.run_until_parked();
+    let reconnecting = visual.debug_bounds("kafka-live-reconnecting").is_some();
+    assert!(matches!(
+        sink(KafkaMessageTailEvent::Connected { attempt: 1 }),
+        KafkaMessageTailSinkResult::Accepted
+    ));
+    visual.run_until_parked();
+    click(visual, "kafka-tail-stop");
+    assert!(release.try_send(Ok(())).is_ok());
+    visual.run_until_parked();
+    assert!(after && waiting_after, "收到连接事件后应显示实时状态");
+    assert!(
+        !before && !waiting_before,
+        "收到连接事件前不应显示实时消费中"
+    );
+    assert!(connecting_before && reconnecting, "应区分首次连接和重连");
+}
+
+#[gpui_kit::test]
 fn stopping_waits_for_driver_exit_before_restart(cx: &mut TestAppContext) {
     let (driver, release) = driver();
     let setup = setup(cx, driver.clone());

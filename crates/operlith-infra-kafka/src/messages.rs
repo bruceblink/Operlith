@@ -4,9 +4,7 @@ use operlith_domain::entities::{
     KafkaMessageHeader, KafkaMessagePage, KafkaMessageQuery, KafkaMessageRecord,
     KafkaMessageSearchField, KafkaMessageSearchMode, KafkaMessageSearchQuery,
 };
-use operlith_domain::entities::{
-    KafkaMessageTailEvent, KafkaMessageTailRequest, KafkaMessageTailStart,
-};
+use operlith_domain::entities::{KafkaMessageTailEvent, KafkaMessageTailRequest};
 use operlith_domain::traits::{KafkaMessageTailSink, KafkaMessageTailSinkResult};
 use rdkafka::message::{Headers as _, Message};
 use rdkafka::topic_partition_list::{Offset, TopicPartitionList};
@@ -16,6 +14,8 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 use std::time::{Duration as StdDuration, Instant};
+
+mod tail_connection;
 
 const MAX_TAIL_RECONNECT_ATTEMPTS: u32 = 3;
 const TAIL_RECONNECT_DELAY: StdDuration = StdDuration::from_millis(500);
@@ -274,7 +274,15 @@ impl RdkafkaTransport {
     ) -> Result<()> {
         Self::ensure_build_features(config)?;
         let mut next_offsets = HashMap::with_capacity(request.partitions.len());
-        let mut consumer = self.create_tail_consumer(config, request, &mut next_offsets)?;
+        let mut consumer =
+            match self.create_tail_consumer(config, request, &mut next_offsets, &cancelled) {
+                Ok(consumer) => consumer,
+                Err(_) if cancelled.load(Ordering::Acquire) => return Ok(()),
+                Err(error) => return Err(error),
+            };
+        if cancelled.load(Ordering::Acquire) {
+            return Ok(());
+        }
         let mut reconnect_attempt = 0;
         let mut dropped = TailDropStats::default();
         if matches!(
@@ -337,33 +345,6 @@ impl RdkafkaTransport {
         Ok(())
     }
 
-    fn create_tail_consumer(
-        &self,
-        config: &KafkaClusterConfig,
-        request: &KafkaMessageTailRequest,
-        next_offsets: &mut HashMap<i32, i64>,
-    ) -> Result<BaseConsumer> {
-        let consumer = self.create_consumer(config)?;
-        let mut assignment = TopicPartitionList::new();
-        for &partition in &request.partitions {
-            let offset = if let Some(offset) = next_offsets.get(&partition).copied() {
-                offset
-            } else {
-                let offset =
-                    tail_start_offset(&consumer, request, partition, self.request_timeout)?;
-                next_offsets.insert(partition, offset);
-                offset
-            };
-            assignment
-                .add_partition_offset(&request.topic, partition, Offset::Offset(offset))
-                .map_err(|error| errors::map_kafka_error(error, "分配 Kafka 实时消息 Partition"))?;
-        }
-        consumer
-            .assign(&assignment)
-            .map_err(|error| errors::map_kafka_error(error, "分配 Kafka 实时消息 Partition"))?;
-        Ok(consumer)
-    }
-
     fn reconnect_tail_consumer(
         &self,
         config: &KafkaClusterConfig,
@@ -384,8 +365,11 @@ impl RdkafkaTransport {
             if wait_for_tail_reconnect(cancelled) {
                 return Ok(None);
             }
-            match self.create_tail_consumer(config, request, next_offsets) {
+            match self.create_tail_consumer(config, request, next_offsets, cancelled) {
                 Ok(consumer) => {
+                    if cancelled.load(Ordering::Acquire) {
+                        return Ok(None);
+                    }
                     if matches!(
                         sink(KafkaMessageTailEvent::Connected { attempt: *attempt }),
                         KafkaMessageTailSinkResult::Closed
@@ -394,6 +378,7 @@ impl RdkafkaTransport {
                     }
                     return Ok(Some(consumer));
                 }
+                Err(_) if cancelled.load(Ordering::Acquire) => return Ok(None),
                 Err(error) if is_retryable_tail_error(&error) => {}
                 Err(error) => return Err(error),
             }
@@ -406,27 +391,6 @@ impl RdkafkaTransport {
             )
             .retryable(true),
         ))
-    }
-}
-
-fn tail_start_offset(
-    consumer: &BaseConsumer,
-    request: &KafkaMessageTailRequest,
-    partition: i32,
-    timeout: StdDuration,
-) -> Result<i64> {
-    match request.start {
-        KafkaMessageTailStart::Offset(offset) => Ok(offset),
-        KafkaMessageTailStart::Earliest | KafkaMessageTailStart::Latest => {
-            let (low, high) = consumer
-                .fetch_watermarks(&request.topic, partition, timeout)
-                .map_err(|error| errors::map_kafka_error(error, "读取 Kafka 实时消息起始位置"))?;
-            Ok(match request.start {
-                KafkaMessageTailStart::Earliest => low.max(0),
-                KafkaMessageTailStart::Latest => high.max(low).max(0),
-                KafkaMessageTailStart::Offset(_) => unreachable!(),
-            })
-        }
     }
 }
 

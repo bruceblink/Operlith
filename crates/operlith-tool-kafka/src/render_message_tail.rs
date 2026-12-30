@@ -1,6 +1,9 @@
 use super::*;
 use operlith_ui::pulse_ui::{PulseStatus, pulse_status_badge_with_label};
 
+#[path = "render_message_tail_row.rs"]
+mod render_message_tail_row;
+
 impl KafkaView {
     /// 渲染持续消费的启动参数、运行状态和显式生命周期按钮；历史扫描控件保持独立。
     pub(super) fn render_message_tail_controls(
@@ -18,6 +21,8 @@ impl KafkaView {
             ("已暂停展示", PulseStatus::Warming)
         } else if self.message_tail_connected {
             ("实时消费中", PulseStatus::Current)
+        } else if self.message_tail_reconnect_attempt == 0 {
+            ("连接中", PulseStatus::Warming)
         } else {
             ("重连中", PulseStatus::Warming)
         };
@@ -301,6 +306,13 @@ impl KafkaView {
                     "暂停展示",
                     "消费任务仍在运行；暂停期间收到的消息不会进入窗口。",
                 )
+            } else if !self.message_tail_connected && self.message_tail_reconnect_attempt == 0 {
+                (
+                    "kafka-live-connecting",
+                    PulseStatus::Warming,
+                    "连接中",
+                    "正在等待 Kafka 返回连接信息。",
+                )
             } else if !self.message_tail_connected {
                 (
                     "kafka-live-reconnecting",
@@ -375,78 +387,6 @@ impl KafkaView {
                     .child(format!("{} 条", self.message_tail_records.len())),
             )
             .child(rows)
-    }
-
-    fn render_tail_message_row(
-        &self,
-        index: usize,
-        record: KafkaMessageRecord,
-        selected: bool,
-        cx: &mut Context<Self>,
-    ) -> impl IntoElement {
-        let theme = cx.theme().clone();
-        h_flex()
-            .id(SharedString::from(format!(
-                "kafka-message-tail-row-{index}"
-            )))
-            .debug_selector(move || format!("kafka-message-tail-row-{index}"))
-            .w_full()
-            .items_center()
-            .gap(px(10.0))
-            .px(px(12.0))
-            .py(px(7.0))
-            .border_b_1()
-            .border_color(theme.border)
-            .when(selected, |row| row.bg(theme.accent.opacity(0.1)))
-            .when(!selected, |row| {
-                row.hover(|row| row.bg(theme.muted.opacity(0.5)))
-            })
-            .cursor_pointer()
-            .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                this.selected_tail_message = Some(index);
-                cx.notify();
-            }))
-            .child(
-                div()
-                    .w(px(54.0))
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(format!("P{}", record.partition)),
-            )
-            .child(
-                div()
-                    .w(px(88.0))
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .child(record.offset.to_string()),
-            )
-            .child(
-                div()
-                    .w(px(148.0))
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .truncate()
-                    .child(format_timestamp(record.timestamp)),
-            )
-            .child(
-                div()
-                    .w(px(100.0))
-                    .text_xs()
-                    .text_color(theme.muted_foreground)
-                    .truncate()
-                    .child(
-                        record
-                            .key_preview(96)
-                            .map_or_else(|| "<null>".into(), |preview| preview.text),
-                    ),
-            )
-            .child(
-                div().flex_1().min_w_0().text_xs().truncate().child(
-                    record
-                        .value_preview(MESSAGE_PREVIEW_BYTES)
-                        .map_or_else(|| "<null>".into(), |preview| preview.text),
-                ),
-            )
     }
 
     /// 显示已加载消息的分页状态；翻页只切换内存中的有界结果，不会隐式扩大 Broker 扫描。

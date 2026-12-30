@@ -705,6 +705,44 @@ cargo +stable test --locked --offline -p operlith-tool-kafka --lib \
 
 Kafka 工具包常规测试 70 项通过、0 项失败、2 项忽略。真实服务测试单独运行。格式、尺寸和日志检查、全目标编译检查、严格 Clippy 与锁定工作区构建均通过。全仓 `cargo test-all` 共 126 组，3,487 项通过、0 项失败、76 项忽略。原生窗口、跨平台、重连退避以及任务 25 的其他验收范围仍待核对。
 
+## 25 Kafka 持续读取连接确认专项
+
+2026-12-30，父提交 `139c15c4`，最终候选源码树 `7225cac05545ba9aab1ab35b915afcc5a60cb92b`。使用 macOS ARM64、Rust stable 1.101.0 和本机 Docker Desktop。
+
+归档红例确认无 Kafka 协议响应时驱动提前报告已连接。GPUI 离屏红例确认界面在连接事件前显示实时消费中。起点为最早或最新时，驱动查询分区起止 Offset。显式指定 Offset 或从恢复位置继续时，驱动核对分区元数据。界面先显示连接中，收到连接事件后显示实时状态。重连保留读取位置。
+
+归档基线的真实 Broker 停启测试通过 1 项，恢复耗时 19.572 秒。第一版候选每次最多等待 200 毫秒，三次重连分别在 1,335、2,176、3,042 毫秒发生。任务在 4,017 毫秒以 Network 错误退出，早于 Broker 约 19.5 秒的恢复时间。
+
+最终候选按配置时限执行每次原生查询，在调用前后检查取消。原生查询不能立即中断，界面保持停止中直到调用实际返回。重连间隔仍为 500 毫秒，最多尝试 3 次。停止耗时取决于当前查询的剩余时限。无协议回环测试将请求时限设为 500 毫秒，核对取消后任务正常返回并完成线程回收，且没有连接事件。该测试通过 1 项。
+
+归档真实 Apache Kafka 4.0.0 停启联合测试通过 1 项，Rust 耗时 20.79 秒，Broker 恢复耗时 19.454 秒。同一视图收到 3 条消息，连接事件 1 次、重连事件 0 次。专属资源已清理。该结果不证明重连事件分支已执行。
+
+主工作区空 Topic 测试通过 1 项，耗时 1.26 秒，回环端口为 56424。测试确认连接后等待 500 毫秒，未收到消息，再取消并等待退出。主工作区停启联合测试通过 1 项，耗时 20.70 秒，回环端口为 56442。
+
+本轮停止至确认停止耗时 1.050 秒，启动至健康耗时 18.349 秒，停机请求至健康共 19.399 秒。健康至退出耗时 531 毫秒。点击停止后，驱动于 259 毫秒返回，界面于 271 毫秒完成。测试收到 3 条消息，连接事件 1 次、重连事件 0 次。真实重试分支的事件发出情况仍未观察到。专属容器、网络和 3 个卷均已清理。镜像 ID 见[持续读取专项](#25-kafka-持续读取专项)。
+
+### 复现条件与命令
+
+无协议测试自行创建回环监听。空 Topic 和停启测试须由隔离协调程序先核对本机镜像、独占资源及回环端口，创建本轮专属测试环境。使用 [持续读取专项](#25-kafka-持续读取专项) 中的阶段目录和集群身份变量。协调程序须核对精确测试通过 1 项，并清理本轮资源。不要连接业务 Broker。
+
+以下停启命令还须由协调程序处理 `ready_stop` 和 `restarted` 阶段标记。先核对专属容器停止，再核对同一容器恢复健康。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --locked --offline -p operlith-infra-kafka \
+  --features cmake-build --test tail_connection_proof \
+  no_protocol_response_does_not_report_connected -- --exact --test-threads=1
+cargo +stable test --locked --offline -p operlith-infra-kafka \
+  --features cmake-build --test kafka_tail_recovery \
+  empty_topic_confirms_connection_without_waiting_for_messages \
+  -- --ignored --exact --nocapture --test-threads=1
+cargo +stable test --locked --offline -p operlith-tool-kafka --lib \
+  tests::visual_live_tail_tests::kafka_view_keeps_same_tail_after_broker_restart \
+  -- --ignored --exact --nocapture --test-threads=1
+```
+
+Kafka 工具包常规测试 71 项通过、0 项失败、8 项忽略。格式、尺寸和日志检查、全目标检查、严格 Clippy 与锁定构建通过。全仓 `cargo test-all` 共 127 组，3,489 项通过、0 项失败、85 项忽略。两项真实服务测试单独执行，不计入常规通过数。空 Topic 和停启测试不验证消息交付保证、所有认证权限或原生窗口。此前停启恢复的真实证据见[视图实服专项](#25-kafka-视图实服专项)。
+
 ## 25 Kafka 历史分页专项
 
 父提交为 `3ca8c6c5`，候选源码树为 `648d24500496e669396a6112d1a7e336ba80aa4e`。使用 macOS ARM64、Rust stable 1.101.0 和专属 Apache Kafka 4.0.0。镜像 ID 为 `sha256:3f7b939115cd4872e9cee9369d80bd69712fde55f9902f46d793f64848dedc75`。

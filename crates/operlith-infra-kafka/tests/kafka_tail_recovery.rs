@@ -274,3 +274,27 @@ fn kafka_tail_recovers_after_broker_restart_and_stops() -> TestResult<()> {
     );
     Ok(())
 }
+
+#[test]
+#[ignore = "需要独占 Kafka Broker"]
+fn empty_topic_confirms_connection_without_waiting_for_messages() -> TestResult<()> {
+    let fixture = Fixture::from_env()?;
+    fixture.create_topic()?;
+    let mut tail = Tail::start(&fixture);
+    let connection = tail.events.recv_timeout(Duration::from_secs(15));
+    let no_message = matches!(
+        tail.events.recv_timeout(Duration::from_millis(500)),
+        Err(RecvTimeoutError::Timeout)
+    );
+    tail.stop()?;
+    assert!(
+        matches!(
+            connection,
+            Ok(KafkaMessageTailEvent::Connected { attempt: 0 })
+        ),
+        "空 Topic 应在收到 Broker 响应后报告连接"
+    );
+    assert!(no_message, "空 Topic 不应产生消息");
+    eprintln!("空 Topic 已确认连接且无消息，读取已退出");
+    Ok(())
+}

@@ -33,7 +33,7 @@ impl KafkaView {
         self.message_tail_window_messages = request.max_window_messages;
         self.message_tail_window_bytes = request.max_window_bytes;
         self.message_tail_running = true;
-        self.message_tail_connected = true;
+        self.message_tail_connected = false;
         self.message_tail_paused = false;
         self.message_tail_reconnect_attempt = 0;
         self.message_tail_request_id = self.message_tail_request_id.wrapping_add(1);
@@ -88,7 +88,7 @@ impl KafkaView {
             }
         })
         .detach();
-        self.notice = Some((format!("已开始持续读取 Topic「{topic}」"), false));
+        self.notice = Some((format!("已启动 Topic「{topic}」的持续读取任务"), false));
         cx.notify();
     }
 

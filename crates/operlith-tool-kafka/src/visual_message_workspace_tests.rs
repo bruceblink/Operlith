@@ -138,6 +138,7 @@ fn exercise_live_navigation(
         .expect("活动消费任务");
     view.update(cx, |view, cx| {
         view.message_tail_connected = false;
+        view.message_tail_reconnect_attempt = 1;
         view.message_tail_paused = false;
         cx.notify();
     });
