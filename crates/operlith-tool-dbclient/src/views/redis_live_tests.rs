@@ -16,6 +16,10 @@ use operlith_tool_redis::RedisSessionPanel;
 
 use super::query_tab::tests::NoopStorage;
 
+#[cfg(test)]
+#[path = "redis_acl_revocation_tests.rs"]
+mod acl_revocation_tests;
+
 struct TestKeys {
     driver: Arc<RedisDriver>,
     config: ConnectionConfig,

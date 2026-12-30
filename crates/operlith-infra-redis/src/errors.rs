@@ -24,6 +24,9 @@ pub fn map_redis_error(err: RedisError) -> DomainError {
             DomainError::QueryFailed(format!("MULTI/EXEC 事务被中止：{raw}"))
         }
         ErrorKind::ResponseError | ErrorKind::ExtensionError => {
+            if code == "NOPERM" {
+                return DomainError::Forbidden("Redis 拒绝了当前用户的操作权限".into());
+            }
             DomainError::QueryFailed(redis_response_friendly(code, detail, &raw))
         }
 
@@ -81,6 +84,15 @@ fn redis_response_friendly(code: &str, detail: &str, raw: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn permission_denial_has_a_safe_structured_error() {
+        let error = redis::make_extension_error("NOPERM".into(), Some("private detail".into()));
+        assert!(matches!(
+            map_redis_error(error),
+            DomainError::Forbidden(message) if !message.contains("private detail")
+        ));
+    }
 
     #[test]
     fn friendly_known_codes() {

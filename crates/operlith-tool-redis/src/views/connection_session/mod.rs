@@ -77,261 +77,18 @@ impl RedisSessionPanel {
             p.focus_panel(window, cx);
         });
 
-        // 树事件：选中 → detail.load_key + 聚焦详情；新建 → 弹 dialog；DB 切换 → 同步
+        // 先订阅树，再订阅详情，保持事件处理顺序。
         let mut subs = Vec::new();
-        subs.push(cx.subscribe_in(
-            &tree,
-            window,
-            move |this: &mut Self, _, e: &KeyTreeEvent, window, cx| match e {
-                KeyTreeEvent::Selected(key) => {
-                    let key_clone = key.clone();
-                    this.detail.update(cx, |p, cx_inner| {
-                        p.load_key(key_clone, cx_inner);
-                        p.focus_panel(window, cx_inner);
-                    });
-                    cx.notify();
-                }
-                KeyTreeEvent::RequestCreate => {
-                    this.open_create_dialog(window, cx);
-                }
-                KeyTreeEvent::RequestOpenConsole => {
-                    this.open_console(window, cx);
-                }
-                KeyTreeEvent::DbSelected(db) => {
-                    this.handle_db_change(*db, cx);
-                }
-                KeyTreeEvent::KeysDeleted(scope) => {
-                    let current = this.detail.read(cx).current_key().map(str::to_string);
-                    let invalidated = match (scope, current.as_deref()) {
-                        (_, None) => false,
-                        (DeletedScope::Key(k), Some(c)) => k == c,
-                        (DeletedScope::Prefix(p), Some(c)) => c.starts_with(&format!("{p}:")),
-                        (DeletedScope::Db, Some(_)) => true,
-                    };
-                    if invalidated {
-                        this.detail.update(cx, |p, cx| p.clear_key(cx));
-                    }
-                }
-            },
-        ));
-
-        subs.push(cx.subscribe_in(
-            &detail,
-            window,
-            move |this: &mut Self, _, e: &KeyDetailEvent, window, cx| match e {
-                KeyDetailEvent::Deleted(_) => {
-                    this.tree.update(cx, |t, cx| t.refresh(cx));
-                }
-                KeyDetailEvent::TypeResolved(key, key_type) => {
-                    this.tree
-                        .update(cx, |tree, cx| tree.resolve_key_type(key, *key_type, cx));
-                }
-                KeyDetailEvent::RequestEditTtl(key, ttl_ms) => {
-                    this.open_ttl_dialog(key.clone(), *ttl_ms, window, cx);
-                }
-                KeyDetailEvent::RequestEditValue(key, value) => {
-                    this.open_value_dialog(key.clone(), value.clone(), window, cx);
-                }
-                KeyDetailEvent::RequestAddHashField(key) => {
-                    this.open_hash_field_dialog(
-                        key.clone(),
-                        HashFieldFormMode::Add,
-                        String::new(),
-                        window,
-                        cx,
-                    );
-                }
-                KeyDetailEvent::RequestEditHashField(key, field, current_value) => {
-                    this.open_hash_field_dialog(
-                        key.clone(),
-                        HashFieldFormMode::Edit {
-                            field: field.clone(),
-                        },
-                        current_value.clone(),
-                        window,
-                        cx,
-                    );
-                }
-                KeyDetailEvent::RequestAddListElement(key) => {
-                    this.open_list_element_dialog(key.clone(), window, cx);
-                }
-                KeyDetailEvent::RequestAddSetElement(key) => {
-                    this.open_set_element_dialog(key.clone(), window, cx);
-                }
-                KeyDetailEvent::RequestAddZSetElement(key) => {
-                    this.open_zset_element_dialog(
-                        key.clone(),
-                        ZSetElementFormMode::Add,
-                        String::new(),
-                        window,
-                        cx,
-                    );
-                }
-                KeyDetailEvent::RequestEditZSetScore(key, member, score) => {
-                    this.open_zset_element_dialog(
-                        key.clone(),
-                        ZSetElementFormMode::EditScore {
-                            member: member.clone(),
-                        },
-                        score.clone(),
-                        window,
-                        cx,
-                    );
-                }
-                KeyDetailEvent::RequestAddStreamEntry(key) => {
-                    this.open_stream_entry_dialog(key.clone(), window, cx);
-                }
-                KeyDetailEvent::RequestDeleteKey(key) => {
-                    let panel_for_run = this.detail.clone();
-                    let target_key = key.clone();
-                    this.confirm_delete_op(
-                        "删除 Key？".into(),
-                        format!(
-                            "将永久删除 key「{}」，此操作不可撤销。",
-                            truncate_for_dialog(key, 80)
-                        ),
-                        Rc::new(move |window, app| {
-                            if !confirmed_target_is_current(
-                                &panel_for_run,
-                                &target_key,
-                                window,
-                                app,
-                            ) {
-                                return;
-                            }
-                            panel_for_run.update(app, |p, cx| p.delete_key_now(cx));
-                        }),
-                        window,
-                        cx,
-                    );
-                }
-                KeyDetailEvent::RequestDeleteHashField(key, field) => {
-                    let panel_for_run = this.detail.clone();
-                    let target_key = key.clone();
-                    let field = field.clone();
-                    let field_label = truncate_for_dialog(&field, 80);
-                    this.confirm_delete_op(
-                        "删除 Hash 字段？".into(),
-                        format!("将删除字段「{field_label}」，此操作不可撤销。"),
-                        Rc::new(move |window, app| {
-                            if !confirmed_target_is_current(
-                                &panel_for_run,
-                                &target_key,
-                                window,
-                                app,
-                            ) {
-                                return;
-                            }
-                            let field = field.clone();
-                            panel_for_run.update(app, |p, cx| p.delete_hash_field(field, cx));
-                        }),
-                        window,
-                        cx,
-                    );
-                }
-                KeyDetailEvent::RequestDeleteListElement(key, value, idx) => {
-                    let panel_for_run = this.detail.clone();
-                    let target_key = key.clone();
-                    let value = value.clone();
-                    let idx_v = *idx;
-                    let value_label = truncate_for_dialog(&value, 80);
-                    this.confirm_delete_op(
-                        "删除 List 元素？".into(),
-                        format!(
-                            "将精确删除序号 {idx_v} 的元素「{value_label}」。\
-                             若列表已变化则自动取消；此操作不可撤销。"
-                        ),
-                        Rc::new(move |window, app| {
-                            if !confirmed_target_is_current(
-                                &panel_for_run,
-                                &target_key,
-                                window,
-                                app,
-                            ) {
-                                return;
-                            }
-                            let value = value.clone();
-                            panel_for_run
-                                .update(app, |p, cx| p.delete_list_element(value, idx_v, cx));
-                        }),
-                        window,
-                        cx,
-                    );
-                }
-                KeyDetailEvent::RequestDeleteSetElement(key, member) => {
-                    let panel_for_run = this.detail.clone();
-                    let target_key = key.clone();
-                    let member = member.clone();
-                    let member_label = truncate_for_dialog(&member, 80);
-                    this.confirm_delete_op(
-                        "删除 Set 成员？".into(),
-                        format!("将删除成员「{member_label}」，此操作不可撤销。"),
-                        Rc::new(move |window, app| {
-                            if !confirmed_target_is_current(
-                                &panel_for_run,
-                                &target_key,
-                                window,
-                                app,
-                            ) {
-                                return;
-                            }
-                            let member = member.clone();
-                            panel_for_run.update(app, |p, cx| p.delete_set_element(member, cx));
-                        }),
-                        window,
-                        cx,
-                    );
-                }
-                KeyDetailEvent::RequestDeleteZSetMember(key, member) => {
-                    let panel_for_run = this.detail.clone();
-                    let target_key = key.clone();
-                    let member = member.clone();
-                    let member_label = truncate_for_dialog(&member, 80);
-                    this.confirm_delete_op(
-                        "删除 ZSet 成员？".into(),
-                        format!("将删除成员「{member_label}」，此操作不可撤销。"),
-                        Rc::new(move |window, app| {
-                            if !confirmed_target_is_current(
-                                &panel_for_run,
-                                &target_key,
-                                window,
-                                app,
-                            ) {
-                                return;
-                            }
-                            let member = member.clone();
-                            panel_for_run.update(app, |p, cx| p.delete_zset_member(member, cx));
-                        }),
-                        window,
-                        cx,
-                    );
-                }
-                KeyDetailEvent::RequestDeleteStreamEntry(key, entry_id) => {
-                    let panel_for_run = this.detail.clone();
-                    let target_key = key.clone();
-                    let entry_id = entry_id.clone();
-                    let id_label = truncate_for_dialog(&entry_id, 80);
-                    this.confirm_delete_op(
-                        "删除 Stream 条目？".into(),
-                        format!("将删除条目「{id_label}」，此操作不可撤销。"),
-                        Rc::new(move |window, app| {
-                            if !confirmed_target_is_current(
-                                &panel_for_run,
-                                &target_key,
-                                window,
-                                app,
-                            ) {
-                                return;
-                            }
-                            let entry_id = entry_id.clone();
-                            panel_for_run.update(app, |p, cx| p.delete_stream_entry(entry_id, cx));
-                        }),
-                        window,
-                        cx,
-                    );
-                }
-            },
-        ));
+        subs.push(
+            cx.subscribe_in(&tree, window, |this, _, event, window, cx| {
+                this.handle_tree_event(event, window, cx);
+            }),
+        );
+        subs.push(
+            cx.subscribe_in(&detail, window, |this, _, event, window, cx| {
+                this.handle_detail_event(event, window, cx);
+            }),
+        );
 
         // 命令行控制台：单实例，内容常驻；显隐由会话控制（cmd-e / 图标 / 点击外部）
         let console =
@@ -350,6 +107,272 @@ impl RedisSessionPanel {
             resize_state,
             _subscriptions: subs,
             dialog_subscription: None,
+        }
+    }
+
+    /// 处理 Key 树选择、权限拒绝、切库和操作请求。
+    fn handle_tree_event(
+        &mut self,
+        event: &KeyTreeEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            KeyTreeEvent::Selected(key) => {
+                let key_clone = key.clone();
+                self.detail.update(cx, |p, cx_inner| {
+                    p.load_key(key_clone, cx_inner);
+                    p.focus_panel(window, cx_inner);
+                });
+                cx.notify();
+            }
+            KeyTreeEvent::ReadAccessDenied => {
+                self.detail.update(cx, |panel, cx| panel.clear_key(cx));
+            }
+            KeyTreeEvent::RequestCreate => {
+                self.open_create_dialog(window, cx);
+            }
+            KeyTreeEvent::RequestOpenConsole => {
+                self.open_console(window, cx);
+            }
+            KeyTreeEvent::DbSelected(db) => {
+                self.handle_db_change(*db, cx);
+            }
+            KeyTreeEvent::KeysDeleted(scope) => {
+                let current = self.detail.read(cx).current_key().map(str::to_string);
+                let invalidated = match (scope, current.as_deref()) {
+                    (_, None) => false,
+                    (DeletedScope::Key(k), Some(c)) => k == c,
+                    (DeletedScope::Prefix(p), Some(c)) => c.starts_with(&format!("{p}:")),
+                    (DeletedScope::Db, Some(_)) => true,
+                };
+                if invalidated {
+                    self.detail.update(cx, |p, cx| p.clear_key(cx));
+                }
+            }
+        }
+    }
+
+    /// 处理详情读取结果和编辑请求。
+    fn handle_detail_event(
+        &mut self,
+        event: &KeyDetailEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            KeyDetailEvent::Deleted(_) => {
+                self.tree.update(cx, |t, cx| t.refresh(cx));
+            }
+            KeyDetailEvent::TypeResolved(key, key_type) => {
+                self.tree
+                    .update(cx, |tree, cx| tree.resolve_key_type(key, *key_type, cx));
+            }
+            KeyDetailEvent::RequestEditTtl(key, ttl_ms) => {
+                self.open_ttl_dialog(key.clone(), *ttl_ms, window, cx);
+            }
+            KeyDetailEvent::RequestEditValue(key, value) => {
+                self.open_value_dialog(key.clone(), value.clone(), window, cx);
+            }
+            KeyDetailEvent::RequestAddHashField(key) => {
+                self.open_hash_field_dialog(
+                    key.clone(),
+                    HashFieldFormMode::Add,
+                    String::new(),
+                    window,
+                    cx,
+                );
+            }
+            KeyDetailEvent::RequestEditHashField(key, field, current_value) => {
+                self.open_hash_field_dialog(
+                    key.clone(),
+                    HashFieldFormMode::Edit {
+                        field: field.clone(),
+                    },
+                    current_value.clone(),
+                    window,
+                    cx,
+                );
+            }
+            KeyDetailEvent::RequestAddListElement(key) => {
+                self.open_list_element_dialog(key.clone(), window, cx);
+            }
+            KeyDetailEvent::RequestAddSetElement(key) => {
+                self.open_set_element_dialog(key.clone(), window, cx);
+            }
+            KeyDetailEvent::RequestAddZSetElement(key) => {
+                self.open_zset_element_dialog(
+                    key.clone(),
+                    ZSetElementFormMode::Add,
+                    String::new(),
+                    window,
+                    cx,
+                );
+            }
+            KeyDetailEvent::RequestEditZSetScore(key, member, score) => {
+                self.open_zset_element_dialog(
+                    key.clone(),
+                    ZSetElementFormMode::EditScore {
+                        member: member.clone(),
+                    },
+                    score.clone(),
+                    window,
+                    cx,
+                );
+            }
+            KeyDetailEvent::RequestAddStreamEntry(key) => {
+                self.open_stream_entry_dialog(key.clone(), window, cx);
+            }
+            KeyDetailEvent::RequestDeleteKey(..)
+            | KeyDetailEvent::RequestDeleteHashField(..)
+            | KeyDetailEvent::RequestDeleteListElement(..)
+            | KeyDetailEvent::RequestDeleteSetElement(..)
+            | KeyDetailEvent::RequestDeleteZSetMember(..)
+            | KeyDetailEvent::RequestDeleteStreamEntry(..) => {
+                self.confirm_detail_deletion(event, window, cx);
+            }
+        }
+    }
+
+    /// 确认删除 Key、Hash 字段或 List 元素。
+    fn confirm_detail_deletion(
+        &mut self,
+        event: &KeyDetailEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            KeyDetailEvent::RequestDeleteKey(key) => {
+                let panel_for_run = self.detail.clone();
+                let target_key = key.clone();
+                self.confirm_delete_op(
+                    "删除 Key？".into(),
+                    format!(
+                        "将永久删除 key「{}」，此操作不可撤销。",
+                        truncate_for_dialog(key, 80)
+                    ),
+                    Rc::new(move |window, app| {
+                        if !confirmed_target_is_current(&panel_for_run, &target_key, window, app) {
+                            return;
+                        }
+                        panel_for_run.update(app, |p, cx| p.delete_key_now(cx));
+                    }),
+                    window,
+                    cx,
+                );
+            }
+            KeyDetailEvent::RequestDeleteHashField(key, field) => {
+                let panel_for_run = self.detail.clone();
+                let target_key = key.clone();
+                let field = field.clone();
+                let field_label = truncate_for_dialog(&field, 80);
+                self.confirm_delete_op(
+                    "删除 Hash 字段？".into(),
+                    format!("将删除字段「{field_label}」，此操作不可撤销。"),
+                    Rc::new(move |window, app| {
+                        if !confirmed_target_is_current(&panel_for_run, &target_key, window, app) {
+                            return;
+                        }
+                        let field = field.clone();
+                        panel_for_run.update(app, |p, cx| p.delete_hash_field(field, cx));
+                    }),
+                    window,
+                    cx,
+                );
+            }
+            KeyDetailEvent::RequestDeleteListElement(key, value, idx) => {
+                let panel_for_run = self.detail.clone();
+                let target_key = key.clone();
+                let value = value.clone();
+                let idx_v = *idx;
+                let value_label = truncate_for_dialog(&value, 80);
+                self.confirm_delete_op(
+                    "删除 List 元素？".into(),
+                    format!(
+                        "将精确删除序号 {idx_v} 的元素「{value_label}」。\
+                         若列表已变化则自动取消；此操作不可撤销。"
+                    ),
+                    Rc::new(move |window, app| {
+                        if !confirmed_target_is_current(&panel_for_run, &target_key, window, app) {
+                            return;
+                        }
+                        let value = value.clone();
+                        panel_for_run.update(app, |p, cx| p.delete_list_element(value, idx_v, cx));
+                    }),
+                    window,
+                    cx,
+                );
+            }
+            _ => self.confirm_collection_deletion(event, window, cx),
+        }
+    }
+
+    /// 确认删除 Set、ZSet 或 Stream 成员。
+    fn confirm_collection_deletion(
+        &mut self,
+        event: &KeyDetailEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            KeyDetailEvent::RequestDeleteSetElement(key, member) => {
+                let panel_for_run = self.detail.clone();
+                let target_key = key.clone();
+                let member = member.clone();
+                let member_label = truncate_for_dialog(&member, 80);
+                self.confirm_delete_op(
+                    "删除 Set 成员？".into(),
+                    format!("将删除成员「{member_label}」，此操作不可撤销。"),
+                    Rc::new(move |window, app| {
+                        if !confirmed_target_is_current(&panel_for_run, &target_key, window, app) {
+                            return;
+                        }
+                        let member = member.clone();
+                        panel_for_run.update(app, |p, cx| p.delete_set_element(member, cx));
+                    }),
+                    window,
+                    cx,
+                );
+            }
+            KeyDetailEvent::RequestDeleteZSetMember(key, member) => {
+                let panel_for_run = self.detail.clone();
+                let target_key = key.clone();
+                let member = member.clone();
+                let member_label = truncate_for_dialog(&member, 80);
+                self.confirm_delete_op(
+                    "删除 ZSet 成员？".into(),
+                    format!("将删除成员「{member_label}」，此操作不可撤销。"),
+                    Rc::new(move |window, app| {
+                        if !confirmed_target_is_current(&panel_for_run, &target_key, window, app) {
+                            return;
+                        }
+                        let member = member.clone();
+                        panel_for_run.update(app, |p, cx| p.delete_zset_member(member, cx));
+                    }),
+                    window,
+                    cx,
+                );
+            }
+            KeyDetailEvent::RequestDeleteStreamEntry(key, entry_id) => {
+                let panel_for_run = self.detail.clone();
+                let target_key = key.clone();
+                let entry_id = entry_id.clone();
+                let id_label = truncate_for_dialog(&entry_id, 80);
+                self.confirm_delete_op(
+                    "删除 Stream 条目？".into(),
+                    format!("将删除条目「{id_label}」，此操作不可撤销。"),
+                    Rc::new(move |window, app| {
+                        if !confirmed_target_is_current(&panel_for_run, &target_key, window, app) {
+                            return;
+                        }
+                        let entry_id = entry_id.clone();
+                        panel_for_run.update(app, |p, cx| p.delete_stream_entry(entry_id, cx));
+                    }),
+                    window,
+                    cx,
+                );
+            }
+            _ => {}
         }
     }
 

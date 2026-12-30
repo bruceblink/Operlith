@@ -20,7 +20,9 @@
 
 任务 21 的 Git 1k、10k、100k 固定负载暂存与撤回功能已通过本机专项验证。独立 Git 回读确认索引、工作区和其他条目保持预期。驱动层 Release 基线与候选各五批复测已完成，九项均未触发复查。100k 批间波动较大。原生窗口、可见反馈时延和跨平台仍待核对。见[Git 固定负载专项](testing/2026-12-29-workbench/02-domain-verification.md#21-git-固定负载暂存与撤回专项)。
 
-任务 22 已取得 MySQL、PostgreSQL 的对象和只读会话离屏证据，以及 Redis 扫描、MongoDB 数据库与集合的真实驱动证据。主仓复跑了 PostgreSQL 元数据、MySQL 受限账号和 MongoDB 集合导航。Redis 的真实键树离屏测试已核对 DB 15 与 DB 14 切换和详情区块。MongoDB 对象树的真实服务离屏测试已在主仓通过。原生窗口、权限与断线重试及完整矩阵仍待验收。见[对象树专项记录](testing/2026-12-29-workbench/02-domain-verification.md#22-对象树与虚拟视图专项)、[Redis 键树复验](testing/2026-12-29-workbench/02-domain-verification.md#22-redis-真实键树复验)和 [MongoDB 对象树复验](testing/2026-12-29-workbench/02-domain-verification.md#22-mongodb-真实对象树复验)。
+任务 22 已取得 MySQL、PostgreSQL 的对象和只读会话离屏证据，以及 Redis 扫描、MongoDB 数据库与集合的真实驱动证据。主仓复跑了 PostgreSQL 元数据、MySQL 受限账号和 MongoDB 集合导航。Redis 的真实键树离屏测试已核对 DB 15 与 DB 14 切换和详情区块。MongoDB 对象树的真实服务离屏测试已在主仓通过。该候选的原生窗口、权限与断线重试及完整矩阵仍待验收。见[对象树专项记录](testing/2026-12-29-workbench/02-domain-verification.md#22-对象树与虚拟视图专项)、[Redis 键树复验](testing/2026-12-29-workbench/02-domain-verification.md#22-redis-真实键树复验)和 [MongoDB 对象树复验](testing/2026-12-29-workbench/02-domain-verification.md#22-mongodb-真实对象树复验)。
+
+任务 22 的 Redis ACL 撤销与重试已通过真实服务和 GPUI 离屏专项。SCAN 明确拒绝后，旧键树和选中详情清除。恢复权限后可重新读取。其他拒绝路径、断线、原生窗口和跨平台仍待验收。任务 34 合流时需复验。见[Redis ACL 撤销专项](testing/2026-12-29-workbench/02-domain-verification.md#22-redis-acl-撤销与重试专项)。
 
 任务 23 已验证 SQLite 分页结果的可见行列导出和旧选择拒绝。SQLite 比较工具栏的 GPUI 离屏测试已核对保存基准、打开比较、复制报告和清除基准。10k/100k 驱动负载已有任务 13 的定向证据。此前可见过滤、原生窗口、宽表内存完整矩阵和跨平台仍待验收。见[结果导出专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果导出专项)、[结果比较专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果比较专项)和[SQLite 比较工具栏专项](testing/2026-12-29-workbench/02-domain-verification.md#23-sqlite-比较工具栏专项)。
 

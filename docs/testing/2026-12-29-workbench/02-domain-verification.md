@@ -455,6 +455,30 @@ cargo +stable test --locked --offline -p operlith-tool-redis --lib -- --test-thr
 
 本项仅验证 Redis 的离屏键树和详情区块。MongoDB 真实 UI、原生窗口、权限与重试及完整矩阵仍待验收。
 
+## 22 Redis ACL 撤销与重试专项
+
+主仓父提交为 `725e1e67`，源码树为 `989b244d28bfb4bed7267d97e705d09df8ca57bf`。使用 macOS 27.2.1 ARM64、Rust stable 1.101.0 和 Redis 7.4.12。Linux ARM64 缓存镜像 ID 为 `sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe`。
+
+归档红例在回环端口 53625 运行，精确测试未通过。普通测试账号先读取唯一合成键。独立协调程序撤销 SCAN、TYPE、GET、GETRANGE、STRLEN 和 PTTL 权限。普通连接核对各命令均返回 `NOPERM`。界面刷新后，旧键树和旧详情仍可见。恢复权限后，刷新和重新选择成功。
+
+修复将结构化 `NOPERM` 映射为不含服务端详情的 `Forbidden`。仅当 SCAN 明确返回权限拒绝时，清除键缓存和选中详情。会话事件处理按职责拆分，保留现有确认校验。
+
+主仓精确测试 1/1 通过，Rust 耗时 0.14 秒，回环端口为 55238。恢复权限后，独立读取和界面详情区块均可用。测试核对详情区块，未逐字核对界面值。专属容器、网络和卷清理后均为 0。
+
+主仓常规测试中，infra-redis 为 47/0/0，tool-redis 为 116/0/0，dbclient 为 468/0/9。数字依次表示通过、失败和忽略。格式、尺寸和日志检查、全目标检查、工作区严格 Clippy、锁定构建及三个受影响包的全目标严格 Clippy 均通过。脚本语法和帮助检查通过。全仓 `cargo test-all` 共 131 套件，3,494 项通过、0 项失败、97 项忽略。真实测试单独计数。构建仍有 Apple ld `__eh_frame` 和 block v0.1.6 的既有提示。
+
+### 复现条件与命令
+
+使用本机 Docker Desktop 的 `desktop-linux` 和上述缓存镜像。协调程序创建专属回环服务与普通测试账号，核对撤销及恢复后的命令结果。脚本生成合成凭据，不输出凭据。结束后核对并清理本轮资源。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B scripts/redis-test/run_acl_revocation.py \
+  --target-dir "$(pwd -P)/target/redis-acl-build"
+```
+
+本项仅验证同一 Redis 服务上的合成权限变化和 GPUI 离屏重试。其他拒绝路径、断线、原生窗口和跨平台仍待验收。任务 34 需在合流候选上复验。
+
 ## 22 MongoDB 真实对象树复验
 
 2026-12-30，父提交为 `3dbecceb`，候选源码树为 `f2903e2f4f6f911018e1cbe18dc54d7a099f748b`。macOS ARM64 使用 Rust stable 1.101.0。

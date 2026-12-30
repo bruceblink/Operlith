@@ -70,6 +70,8 @@ pub(super) const INDENT_PX: f32 = 14.0;
 #[derive(Debug, Clone)]
 pub enum KeyTreeEvent {
     Selected(String),
+    /// SCAN 明确拒绝访问，已加载的 Key 和详情必须清除。
+    ReadAccessDenied,
     RequestCreate,
     RequestOpenConsole,
     DbSelected(u8),

@@ -192,127 +192,174 @@ impl KeyTreePanel {
                     return;
                 }
                 match result {
-                    Ok(r) => {
-                        let done = r.cursor == 0;
-                        let next_cursor = r.cursor;
-                        let refreshing = this.scan_buffer.is_some();
-                        if !refreshing {
-                            this.has_loaded = true;
-                        }
-                        // SCAN 可能重复返回同一 key，按名称去重。
-                        let mut resource_capped = false;
-                        if let Some(buffer) = this.scan_buffer.as_mut() {
-                            for meta in r.keys {
-                                if !insert_key_with_budget(
-                                    &mut buffer.keys,
-                                    &mut buffer.seen_keys,
-                                    &mut buffer.key_bytes,
-                                    meta,
-                                ) {
-                                    resource_capped = true;
-                                    break;
-                                }
-                            }
-                            resource_capped |= !done
-                                && (buffer.keys.len() >= MAX_LOADED_KEYS
-                                    || buffer.key_bytes >= MAX_LOADED_KEY_BYTES);
-                        } else {
-                            for meta in r.keys {
-                                if !insert_key_with_budget(
-                                    &mut this.keys,
-                                    &mut this.seen_keys,
-                                    &mut this.key_bytes,
-                                    meta,
-                                ) {
-                                    resource_capped = true;
-                                    break;
-                                }
-                            }
-                            resource_capped |= !done
-                                && (this.keys.len() >= MAX_LOADED_KEYS
-                                    || this.key_bytes >= MAX_LOADED_KEY_BYTES);
-                        }
-                        this.resume_cursor = (!done && !resource_capped).then_some(next_cursor);
-                        if resource_capped {
-                            // 到达资源上限后不再继续扫描。
-                            this.loading = false;
-                            this.truncated = false;
-                            this.resource_limited = true;
-                            if refreshing {
-                                this.commit_scan_buffer();
-                            }
-                            this.has_loaded = true;
-                            this.rebuild_tree();
-                            info!(
-                                operation = "redis_key_scan",
-                                connection_id = %config.id,
-                                count = this.keys.len(),
-                                key_bytes = this.key_bytes,
-                                db,
-                                "key scan stopped at resource limit"
-                            );
-                        } else if done {
-                            this.loading = false;
-                            this.truncated = false;
-                            if refreshing {
-                                this.commit_scan_buffer();
-                            }
-                            this.has_loaded = true;
-                            this.rebuild_tree();
-                            info!(
-                                operation = "redis_key_scan",
-                                connection_id = %config.id,
-                                count = this.keys.len(),
-                                db,
-                                "key scan completed"
-                            );
-                        } else {
-                            // 首批立即展示，后续按阈值重建。
-                            if !refreshing
-                                && (this.last_rebuilt_count == 0
-                                    || this.keys.len() - this.last_rebuilt_count >= REBUILD_STEP)
-                            {
-                                this.rebuild_tree();
-                            }
-                            this.scan_next_batch(config, next_cursor, generation, cx);
-                        }
-                    }
-                    Err(e) => {
-                        error!(
-                            operation = "redis_key_scan",
-                            connection_id = %config.id,
-                            db,
-                            cursor,
-                            error = %e,
-                            "key scan failed"
-                        );
-                        this.loading = false;
-                        if this.scan_buffer.take().is_some() {
-                            this.error = Some(format!("刷新失败：{e}"));
-                            this.resume_cursor = None;
-                            this.truncated = false;
-                            this.resource_limited = false;
-                        } else if this.keys.is_empty() {
-                            this.error = Some(format!("加载失败：{e}"));
-                            this.seen_keys.clear();
-                            this.clear_tree();
-                            this.resume_cursor = None;
-                        } else {
-                            // 保留已加载数据，并从失败批次重试。
-                            this.error = Some(format!(
-                                "扫描中断：{e}（已保留 {} 个 key，可继续重试）",
-                                this.keys.len()
-                            ));
-                            this.resume_cursor = Some(cursor);
-                            this.truncated = true;
-                            this.rebuild_tree();
-                        }
-                    }
+                    Ok(batch) => this.apply_scan_batch(batch, config, db, generation, cx),
+                    Err(error) => this.apply_scan_error(error, &config, db, cursor, cx),
                 }
                 cx.notify();
             });
         })
         .detach();
+    }
+
+    /// 将成功批次合入当前快照，必要时继续扫描。
+    fn apply_scan_batch(
+        &mut self,
+        r: operlith_domain::entities::ScanResult,
+        config: ConnectionConfig,
+        db: u8,
+        generation: u64,
+        cx: &mut Context<Self>,
+    ) {
+        let done = r.cursor == 0;
+        let next_cursor = r.cursor;
+        let refreshing = self.scan_buffer.is_some();
+        if !refreshing {
+            self.has_loaded = true;
+        }
+        // SCAN 可能重复返回同一 key，按名称去重。
+        let mut resource_capped = false;
+        if let Some(buffer) = self.scan_buffer.as_mut() {
+            for meta in r.keys {
+                if !insert_key_with_budget(
+                    &mut buffer.keys,
+                    &mut buffer.seen_keys,
+                    &mut buffer.key_bytes,
+                    meta,
+                ) {
+                    resource_capped = true;
+                    break;
+                }
+            }
+            resource_capped |= !done
+                && (buffer.keys.len() >= MAX_LOADED_KEYS
+                    || buffer.key_bytes >= MAX_LOADED_KEY_BYTES);
+        } else {
+            for meta in r.keys {
+                if !insert_key_with_budget(
+                    &mut self.keys,
+                    &mut self.seen_keys,
+                    &mut self.key_bytes,
+                    meta,
+                ) {
+                    resource_capped = true;
+                    break;
+                }
+            }
+            resource_capped |= !done
+                && (self.keys.len() >= MAX_LOADED_KEYS || self.key_bytes >= MAX_LOADED_KEY_BYTES);
+        }
+        self.resume_cursor = (!done && !resource_capped).then_some(next_cursor);
+        if resource_capped {
+            // 到达资源上限后不再继续扫描。
+            self.loading = false;
+            self.truncated = false;
+            self.resource_limited = true;
+            if refreshing {
+                self.commit_scan_buffer();
+            }
+            self.has_loaded = true;
+            self.rebuild_tree();
+            info!(
+                operation = "redis_key_scan",
+                connection_id = %config.id,
+                count = self.keys.len(),
+                key_bytes = self.key_bytes,
+                db,
+                "key scan stopped at resource limit"
+            );
+        } else if done {
+            self.loading = false;
+            self.truncated = false;
+            if refreshing {
+                self.commit_scan_buffer();
+            }
+            self.has_loaded = true;
+            self.rebuild_tree();
+            info!(
+                operation = "redis_key_scan",
+                connection_id = %config.id,
+                count = self.keys.len(),
+                db,
+                "key scan completed"
+            );
+        } else {
+            // 首批立即展示，后续按阈值重建。
+            if !refreshing
+                && (self.last_rebuilt_count == 0
+                    || self.keys.len() - self.last_rebuilt_count >= REBUILD_STEP)
+            {
+                self.rebuild_tree();
+            }
+            self.scan_next_batch(config, next_cursor, generation, cx);
+        }
+    }
+
+    /// 明确的扫描权限拒绝清除旧数据，其他失败保留原有恢复行为。
+    fn apply_scan_error(
+        &mut self,
+        e: DomainError,
+        config: &ConnectionConfig,
+        db: u8,
+        cursor: u64,
+        cx: &mut Context<Self>,
+    ) {
+        if matches!(e, DomainError::Forbidden(_)) {
+            warn!(
+                operation = "redis_key_scan",
+                connection_id = %config.id,
+                db,
+                cursor,
+                reason = "permission_denied",
+                "key scan access denied; clearing loaded keys"
+            );
+            self.loading = false;
+            self.error = Some(format!("刷新失败：{e}"));
+            self.scan_buffer = None;
+            self.keys.clear();
+            self.seen_keys.clear();
+            self.key_bytes = 0;
+            self.last_rebuilt_count = 0;
+            self.clear_tree();
+            self.expanded.clear();
+            self.search_collapsed.clear();
+            self.expanded_revision = self.expanded_revision.wrapping_add(1);
+            self.selected = None;
+            self.has_loaded = false;
+            self.resume_cursor = None;
+            self.truncated = false;
+            self.resource_limited = false;
+            cx.emit(super::KeyTreeEvent::ReadAccessDenied);
+            return;
+        }
+        error!(
+            operation = "redis_key_scan",
+            connection_id = %config.id,
+            db,
+            cursor,
+            error = %e,
+            "key scan failed"
+        );
+        self.loading = false;
+        if self.scan_buffer.take().is_some() {
+            self.error = Some(format!("刷新失败：{e}"));
+            self.resume_cursor = None;
+            self.truncated = false;
+            self.resource_limited = false;
+        } else if self.keys.is_empty() {
+            self.error = Some(format!("加载失败：{e}"));
+            self.seen_keys.clear();
+            self.clear_tree();
+            self.resume_cursor = None;
+        } else {
+            // 保留已加载数据，并从失败批次重试。
+            self.error = Some(format!(
+                "扫描中断：{e}（已保留 {} 个 key，可继续重试）",
+                self.keys.len()
+            ));
+            self.resume_cursor = Some(cursor);
+            self.truncated = true;
+            self.rebuild_tree();
+        }
     }
 
     fn commit_scan_buffer(&mut self) {
