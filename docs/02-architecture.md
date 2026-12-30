@@ -22,6 +22,10 @@ Operlith 在本机提供独立运行的 GPUI 工作台。产品设计、UI 与�
 - [系统摘要源](../crates/operlith-infra-system/src/summary.rs)和[Linux 受控调用](../crates/operlith-infra-system/src/summary/invocation.rs)提供有限采样和执行测试。完整生产身份、持续保管、取消与后代回收仍须按[安全规范](09-local-capability-security.md)验证。
 - 外部调用与数据出站默认关闭。授权绑定调用者、具体资源、版本、期限、预算和副作用。无法确定写入结果时保留未知状态，核对后由用户决定是否重试。取消意图不能替代资源回收证据。
 
+### 产品收敛与独立性（设计提案）
+
+Operlith 的主要消费者是使用 GPUI 原生界面的个人开发者。保留单一组合根、现有领域用例与驱动、redb owner、会话、权限和回读；不将领域模型改造成通用查询引擎或 Agent 运行时，不建设通用 MCP Gateway、多 Agent、Memory、时序库或分布式控制面。继续原技术路线，不发起 Rune/其他 GUI 迁移。保留现有 AI 授权契约与安全实验，关闭未验收入口，只有实际有限资源访问需求经独立评审才恢复对应专项。Personal Agent Platform 为独立产品，不需要安装它，也不共享用户存储、凭据、版本、协议、发布或验收。见 [产品收敛与长期维护规划](13-product-maintenance-roadmap.md)。
+
 ### 能力接口的技术边界
 
 本机 CLI、IPC 和 MCP 接入须复用已验证的领域语义。能力元数据包含版本、输入输出、资源、权限、限额和取消能力。执行前重新核验资源与授权，记录脱敏结果和回收状态。正常用户存储不得由第二进程独立写入。尚未验证的入口保持关闭，具体阶段见[本地能力与安全](01-development-plan.md#本地能力与安全)。

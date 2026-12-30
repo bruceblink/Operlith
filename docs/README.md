@@ -17,6 +17,8 @@
 | [容器工作台设计](11-container-workbench-design.md) | 容器架构、风险、设计范围、验收条件和回退 |
 | [容器交互规格](12-container-interactions.md) | 布局、状态、操作和交互验收 |
 
+[产品收敛与长期维护规划](13-product-maintenance-roadmap.md)说明 O1–O4 战略、固定源码证据、产品边界、保留与延期范围及阶段验收；实施队列仍由 00–37 主计划维护。
+
 ## 测试记录
 
 [工作台历史验收证据](testing/2026-12-29-workbench/01-workbench-evidence.md)保存原 P0 至 P5 的候选、环境和历史结果。专项设计说明功能与边界，验收记录保存候选和实际证据。后续排期在主计划更新。
