@@ -4,6 +4,23 @@
         };
 
         #[test]
+        fn role_payload_clears_optional_text_only_on_update() {
+            let role = MosquittoRole {
+                role_name: "test-role".into(),
+                text_name: None,
+                text_description: None,
+                allow_wildcards_subscriptions: false,
+                acls: Vec::new(),
+            };
+            let create = role_command(&role, false);
+            let update = role_command(&role, true);
+            for field in ["textname", "textdescription"] {
+                assert!(create.get(field).is_none());
+                assert_eq!(update[field].as_str(), Some(""));
+            }
+        }
+
+        #[test]
         fn management_suback_requires_matching_id_and_single_grant() {
             use rumqttc::mqttbytes::v4::SubscribeReasonCode as V311;
             use rumqttc::v5::mqttbytes::v5::SubscribeReasonCode as V5;

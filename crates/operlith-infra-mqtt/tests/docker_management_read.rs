@@ -2,6 +2,8 @@
 
 #![cfg(feature = "native")]
 
+#[path = "management_roles/mod.rs"]
+mod role_tests;
 #[path = "management_suback/mod.rs"]
 mod suback_tests;
 

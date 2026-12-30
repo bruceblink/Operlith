@@ -92,7 +92,7 @@ def prepare(root, project, case):
     (root / "compose.yaml").write_text(json.dumps(document), encoding="utf8")
 
 
-def verify(engine, env, root, project, complete=False):
+def verify(engine, env, root, project, complete=False, *, role_state=None):
     found = resources(engine, env, project)
     if found["volume"] or len(found["container"]) > 1 or len(found["network"]) > 1:
         raise RuntimeError("专属资源数量异常")
@@ -109,6 +109,11 @@ def verify(engine, env, root, project, complete=False):
         labels = item["Config"]["Labels"]
         mounts = item["Mounts"]
         binds = [mount for mount in mounts if mount["Type"] == "bind"]
+        expected_binds = {"/mosquitto/config": (root / "config", False)}
+        if role_state is not None:
+            if role_state != root / "state":
+                raise RuntimeError("Role 状态目录无效")
+            expected_binds["/mosquitto/state"] = (role_state, True)
         temporary = [mount for mount in mounts if mount["Type"] == "tmpfs"]
         expected_tmpfs = {"/mosquitto/data", "/mosquitto/log"}
         ports = item["NetworkSettings"]["Ports"].get("1883/tcp") or []
@@ -118,10 +123,12 @@ def verify(engine, env, root, project, complete=False):
                 or item["HostConfig"]["Privileged"] or not item["HostConfig"]["ReadonlyRootfs"]
                 or set(item["NetworkSettings"]["Networks"]) != {project + "_default"}
                 or set(item["HostConfig"].get("Tmpfs") or {}) != expected_tmpfs
-                or len(binds) != 1 or len(mounts) != len(binds) + len(temporary)
+                or len(binds) != len(expected_binds) or len(mounts) != len(binds) + len(temporary)
                 or any(mount["Destination"] not in expected_tmpfs for mount in temporary)
-                or binds[0]["Source"] != str(root / "config")
-                or binds[0]["Destination"] != "/mosquitto/config" or binds[0]["RW"]
+                or any(mount["Destination"] not in expected_binds
+                       or mount["Source"] != str(expected_binds[mount["Destination"]][0])
+                       or mount["RW"] != expected_binds[mount["Destination"]][1] for mount in binds)
+                or {mount["Destination"] for mount in binds} != set(expected_binds)
                 or len(ports) != 1 or ports[0]["HostIp"] != "127.0.0.1"):
             raise RuntimeError("专属 Broker 配置或归属不匹配")
         port = int(ports[0]["HostPort"])

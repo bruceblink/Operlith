@@ -101,11 +101,18 @@
             serde_json::Value::String(if existing { "modifyRole" } else { "createRole" }.into()),
         );
         object.insert("rolename".into(), role.role_name.clone().into());
-        if let Some(text_name) = &role.text_name {
-            object.insert("textname".into(), text_name.clone().into());
+        // 修改时用空字符串清除旧值；省略字段会让 Broker 保留原值。
+        if existing || role.text_name.is_some() {
+            object.insert(
+                "textname".into(),
+                role.text_name.as_deref().unwrap_or_default().into(),
+            );
         }
-        if let Some(text_description) = &role.text_description {
-            object.insert("textdescription".into(), text_description.clone().into());
+        if existing || role.text_description.is_some() {
+            object.insert(
+                "textdescription".into(),
+                role.text_description.as_deref().unwrap_or_default().into(),
+            );
         }
         object.insert(
             "allowwildcardsubs".into(),

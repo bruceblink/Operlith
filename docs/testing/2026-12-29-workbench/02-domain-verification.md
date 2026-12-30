@@ -1265,7 +1265,36 @@ python3 -B scripts/mqtt-test/run_management_read.py --target-dir "$PWD/target"
 python3 -B scripts/mqtt-test/run_acl.py --case publish-rejection --target-dir "$PWD/target"
 ```
 
-管理写入、其他错误场景、原生窗口和跨平台仍待验收。任务 35 需在汇合候选上复验。
+该候选未覆盖管理写入、其他错误场景、原生窗口和跨平台。后续 Role 写入见[专项](#26-mqtt-role-写入与清空字段专项)。任务 35 需在汇合候选上复验。
+
+## 26 MQTT Role 写入与清空字段专项
+
+主仓基线为 `59b08b78`，冻结代码树为 `baaeb7f9c3cfdd4c424cc03a5dc71fa1af3e50c8`。使用 macOS ARM64、Rust stable 1.101.0、Docker Desktop Engine 29.10.1 Linux ARM64 和 Mosquitto 2.0.20。缓存镜像 ID 与[订阅权限专项](#26-mqtt-订阅权限专项)一致。
+
+两个独占 Compose 项目使用随机回环端口。容器根目录和配置只读，仅私有合成状态目录可写。准备初试发现配置序列化改变了 ACL 顺序和空数组的表示。测试保留完整 ACL 语义及数量核对。
+
+归档红例在端口 64472 和 64474 运行，0 项通过、1 项失败，耗时 0.20 秒。旧代码修改 Role 时，`text_name=None` 未清除旧名称。拒绝删除测试通过 1/1，Broker 控制发布为 0/0。
+
+修复在修改已有 Role 时，对需清空的 `textname` 和 `textdescription` 发送空字符串。创建时的字段语义由单元测试核对。Mosquitto 2.0.20 的 `modifyRole` 只修改收到的字符串字段。见 [Mosquitto 2.0.20 源码](https://github.com/eclipse-mosquitto/mosquitto/blob/v2.0.20/plugins/dynamic-security/roles.c#L792)。
+
+两种协议分别创建 Role、修改并清空名称、更新描述、替换一条 ACL、保留另一条，再删除 Role。每步独立读取 Broker 落盘状态，并核对其他角色、组和客户端未变。拒绝删除时，MQTT 5 返回 `PermissionDenied`，3.1.1 返回 `Protocol`。两者均不可重试。
+
+归档最终测试在端口 64675 和 64678 运行。正例通过 1/1，耗时 0.46 秒。拒绝用例通过 1/1，耗时 0.01 秒。主仓在端口 64974 和 64991 运行。Role 写入通过 1/1，耗时 0.44 秒。拒绝删除通过 1/1，Rust 显示 0.00 秒。Broker 允许控制发布为 5/5，拒绝为 0/0。拒绝后目标及对照状态保持不变。
+
+主仓默认订阅权限测试在端口 65118 通过 1/1，耗时 0.75 秒。管理响应订阅拒绝在端口 65128 和 65130 通过 1/1，耗时 0.29 秒，允许发布为 3/3，拒绝为 0/0。各轮专属容器、网络和卷均已清理。
+
+Mosquitto 2.0.20 的本轮落盘配置未出现 `allowwildcardsubs` 字段。通配订阅开关的行为、重启恢复、其他管理写入、原生窗口和跨平台仍待验收。任务 35 需在汇合候选上复验。
+
+MQTT 包启用 `native` 后，8 组测试共 22 项通过、0 项失败、9 项忽略。其中库测试 20/0/1，普通集成测试 2/0/0。4 个真实用例另行运行并通过。Python 语法和帮助检查、格式、尺寸和日志检查、全目标检查、锁定构建、全仓及 MQTT native 全目标严格 Clippy 均通过。全仓 `cargo test-all` 共 131 组，3,497 项通过、0 项失败、104 项默认忽略。构建仍有 Apple `__eh_frame` 和 block v0.1.6 的既有提示。
+
+### 复现条件与命令
+
+使用本机 Docker Desktop 的 ARM64 引擎和上述缓存镜像。脚本核对项目、容器及挂载身份，使用合成状态并清理本轮资源。
+
+```sh
+rustup run stable rustc -Vv
+python3 -B scripts/mqtt-test/run_role_write.py --target-dir "$PWD/target"
+```
 
 ## 27 S3 挂载前缀专项
 
@@ -1340,4 +1369,4 @@ cargo +stable clippy --offline --locked -p operlith-tool-object-storage --all-ta
 
 ## 汇合边界
 
-任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组、Schema Registry 版本与端点移除及 Broker JMX 指标检查、任务 26 的 MQTT 断线状态、手动重订、订阅权限、发布拒绝、持续背压取消、管理读取发布拒绝和管理响应订阅拒绝检查，以及任务 27 的 S3 挂载前缀、只读浏览和覆盖确认目标检查。当前记录不表示整阶段、所有平台或 CI 已通过。
+任务 10 至 13、22、23 和 24 的专项证据分别保留。任务 34 需要在实际合流候选上核对权限、取消、未知结果和独立回读。任务 35 需在汇合候选上纳入任务 24 的取消结果与旧回调检查、任务 25 的 Kafka 视图持续读取、历史分页、活跃消费组、Schema Registry 版本与端点移除及 Broker JMX 指标检查、任务 26 的 MQTT 断线状态、手动重订、订阅权限、发布拒绝、持续背压取消、管理读取发布拒绝、管理响应订阅拒绝及 Role 写入检查，以及任务 27 的 S3 挂载前缀、只读浏览和覆盖确认目标检查。当前记录不表示整阶段、所有平台或 CI 已通过。
