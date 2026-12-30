@@ -10,7 +10,7 @@
 
 任务 13 的 PostgreSQL、MySQL 事务和迁移回读已通过本机专项验证。SQLite 事务、迁移与固定负载定向测试通过。运行中的手动事务查询或分页统计无法取消，需等待结果后再提交或回滚。该提示尚未在原生实窗验证。完整冲突与迁移交互及跨平台仍待验收。
 
-任务 22 已取得 MySQL、PostgreSQL 的对象和只读会话离屏证据，以及 Redis 扫描、MongoDB 数据库与集合的真实驱动证据。主仓复跑了 PostgreSQL 元数据、MySQL 受限账号和 MongoDB 集合导航。Redis 的真实键树离屏测试已核对 DB 15 与 DB 14 切换和详情区块。MongoDB 真实 UI、原生窗口、权限与重试及完整矩阵仍待验收。见[对象树专项记录](testing/2026-12-29-workbench/02-domain-verification.md#22-对象树与虚拟视图专项)和 [Redis 键树复验](testing/2026-12-29-workbench/02-domain-verification.md#22-redis-真实键树复验)。
+任务 22 已取得 MySQL、PostgreSQL 的对象和只读会话离屏证据，以及 Redis 扫描、MongoDB 数据库与集合的真实驱动证据。主仓复跑了 PostgreSQL 元数据、MySQL 受限账号和 MongoDB 集合导航。Redis 的真实键树离屏测试已核对 DB 15 与 DB 14 切换和详情区块。MongoDB 对象树的真实服务离屏测试已在主仓通过。原生窗口、权限与断线重试及完整矩阵仍待验收。见[对象树专项记录](testing/2026-12-29-workbench/02-domain-verification.md#22-对象树与虚拟视图专项)、[Redis 键树复验](testing/2026-12-29-workbench/02-domain-verification.md#22-redis-真实键树复验)和 [MongoDB 对象树复验](testing/2026-12-29-workbench/02-domain-verification.md#22-mongodb-真实对象树复验)。
 
 任务 23 已验证 SQLite 分页结果的可见行列导出和旧选择拒绝。比较专项的 SQLite 离屏测试已在主仓通过定向复验。10k/100k 驱动负载已有任务 13 的定向证据。原生窗口、其他平台及结构化结果完整矩阵仍待验收。见[结果导出专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果导出专项)和[结果比较专项](testing/2026-12-29-workbench/02-domain-verification.md#23-结果比较专项)。
 

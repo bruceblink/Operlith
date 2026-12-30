@@ -179,6 +179,45 @@ cargo +stable test --locked --offline -p operlith-tool-redis --lib -- --test-thr
 
 本项仅验证 Redis 的离屏键树和详情区块。MongoDB 真实 UI、原生窗口、权限与重试及完整矩阵仍待验收。
 
+## 22 MongoDB 真实对象树复验
+
+2026-12-30，父提交为 `3dbecceb`，候选源码树为 `f2903e2f4f6f911018e1cbe18dc54d7a099f748b`。macOS ARM64 使用 Rust stable 1.101.0。
+
+专属 Compose 服务运行 MongoDB 8.2.12，绑定回环端口 59900。GPUI 离屏测试通过真实 MongoService 和驱动加载数据库列表。展开前集合缓存为空。点击数据库后显示真实集合，点击集合后核对选中状态。输入和清除筛选后，测试创建第三个专属集合，再点击刷新并选中新集合。正常刷新不证明断线重试。
+
+测试开始和结束时专属数据库均为零集合。测试只删除本轮成功创建的集合，专属容器、网络和卷已清理。归档精确测试 1 项通过，耗时 0.224 秒。测试不固定 MongoDB 补丁版本，实际版本由服务运行记录确认。
+
+验收脚本曾尝试通过动态 ElementId 查找控件，等待 45 秒后失败。刷新按钮的 ElementId 与调试选择器不同。恢复已验证的调试选择器定位后，真实测试通过。
+
+### 复现命令
+
+仅对专属回环服务设置 `OPERLITH_TEST_MONGO_HOST`、`OPERLITH_TEST_MONGO_PORT`、`OPERLITH_TEST_MONGO_USER`、`OPERLITH_TEST_MONGO_PASSWORD` 和 `OPERLITH_TEST_MONGO_DB`。数据库须为 `operlith_objects`，开始时不得有集合。不要输出凭据。
+
+```sh
+rustup run stable rustc -Vv
+cargo +stable test --locked --offline -p operlith-tool-mongodb --lib \
+  views::collection_tree::live_tree_tests::database_and_collection_tree_on_live_service -- --ignored --exact --test-threads=1
+```
+
+### 主工作区实服复验
+
+主仓候选 `f2903e2f` 使用上述精确命令复跑。MongoDB 8.2.12 在回环端口 60507 运行，1 项通过，耗时 0.281 秒。结束时专属数据库为零集合，独占容器、网络和卷均已清理。
+
+MongoDB 工具包 108 项通过、1 项忽略。对象树筛选 7 项通过、1 项忽略。常规测试忽略真实服务用例，真实用例已单独运行。主仓格式、尺寸和日志检查、全目标编译检查、严格 Clippy 与锁定工作区构建均通过。全仓测试共 122 组，3,483 项通过、0 项失败、65 项忽略。构建仍有既有 block 0.1.6 的 Rust 未来兼容提示和 Apple 链接器的 `__eh_frame` 大小提示。
+
+```sh
+cargo +stable test --locked --offline -p operlith-tool-mongodb --lib -- --test-threads=1
+cargo +stable test --locked --offline -p operlith-tool-mongodb --lib collection_tree -- --test-threads=1
+cargo fmt-check
+make size-check log-check
+cargo check-all
+cargo clippy-all
+cargo build --workspace --locked
+cargo test-all
+```
+
+原生窗口、权限拒绝和断线重试及完整矩阵仍待验收。
+
 ## 23 结果导出专项
 
 2026-12-30，父提交为 `c1aad403`，候选测试源码树为 `01322d8b721f7d78f47037ee28e2086a94db544e`。macOS ARM64 使用 Rust stable 1.101.0。
