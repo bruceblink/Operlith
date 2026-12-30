@@ -26,7 +26,7 @@ pub use clipboard_driver::ClipboardDriver;
 pub use container_driver::{
     ContainerDriver, ContainerEventHint, ContainerEventResource, ContainerEventSink,
     ContainerLogSink, ContainerLogSinkResult, ContainerLogWarningSink,
-    ContainerOperationCancellation,
+    ContainerOperationCancellation, LocalContainerDiscovery, LocalContainerEnvironment,
 };
 pub use container_registry_driver::ContainerRegistryDriver;
 pub use doc_driver::DocDriver;

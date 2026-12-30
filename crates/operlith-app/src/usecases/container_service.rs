@@ -20,6 +20,7 @@ use operlith_domain::error::{
 };
 use operlith_domain::traits::{
     ContainerDriver, ContainerLogWarningSink, ContainerOperationCancellation,
+    LocalContainerDiscovery,
 };
 
 mod container_event_follow;
@@ -107,6 +108,17 @@ impl ContainerService {
     ) -> Result<ContainerPageReport<DockerVolumeSummary>> {
         Self::ensure_page_query(profile, query)?;
         self.driver.list_volumes_page(profile, query, sort).await
+    }
+
+    pub fn supports_local_discovery(&self) -> bool {
+        self.driver.supports_local_discovery()
+    }
+
+    pub async fn discover_local_environments(
+        &self,
+        cancellation: ContainerOperationCancellation,
+    ) -> Result<LocalContainerDiscovery> {
+        self.driver.discover_local_environments(cancellation).await
     }
 
     pub async fn test_connection(

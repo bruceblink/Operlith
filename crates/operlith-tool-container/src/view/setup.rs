@@ -27,7 +27,7 @@ impl ContainerView {
         view.attach_logs_search_input(_window, cx);
         view.attach_docker_endpoint_input(_window, cx);
         view.attach_resource_search_input(_window, cx);
-        view.refresh(cx);
+        view.start_initial_connection(cx);
         view
     }
 
@@ -56,7 +56,7 @@ impl ContainerView {
             }
         }));
         view.registry_endpoint_input = Some(endpoint);
-        view.refresh(cx);
+        view.start_initial_connection(cx);
         view
     }
 
@@ -66,6 +66,7 @@ impl ContainerView {
             service: None,
             service_root: None,
             event_watch: None,
+            local_discovery: local_discovery::LocalDiscoveryState::default(),
             _quit_subscription: None,
             registry_service: None,
             registry_service_root: None,

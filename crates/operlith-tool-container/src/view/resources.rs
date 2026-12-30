@@ -31,6 +31,9 @@ impl ContainerView {
             self.refresh_registry(cx);
             return;
         }
+        if self.local_discovery.waiting_for_selection() {
+            return;
+        }
         if self.section == ContainerSection::Logs {
             self.read_container_logs(cx);
             return;
@@ -256,6 +259,7 @@ impl ContainerView {
         if self.platform == platform {
             return;
         }
+        self.cancel_local_discovery();
         self.stop_event_watch();
         self.invalidate_requests();
         self.invalidate_registry_requests();
@@ -268,7 +272,11 @@ impl ContainerView {
         self.error = None;
         cx.notify();
         if platform == ContainerPlatform::Docker {
-            self.refresh(cx);
+            if self.local_discovery.waiting_for_selection() {
+                self.detect_local_environments(cx);
+            } else {
+                self.refresh(cx);
+            }
         }
     }
 

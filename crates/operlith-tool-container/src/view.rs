@@ -310,6 +310,7 @@ pub struct ContainerView {
     service: Option<Arc<ContainerService>>,
     service_root: Option<Arc<ContainerService>>,
     event_watch: Option<event_refresh::EventWatch>,
+    local_discovery: local_discovery::LocalDiscoveryState,
     _quit_subscription: Option<Subscription>,
     registry_service: Option<Arc<ContainerRegistryService>>,
     registry_service_root: Option<Arc<ContainerRegistryService>>,
@@ -449,6 +450,8 @@ mod header;
 #[cfg(all(test, unix))]
 #[path = "view_live_connection_tests.rs"]
 mod live_connection_tests;
+#[path = "view/local_discovery.rs"]
+mod local_discovery;
 #[path = "view/log_follow.rs"]
 mod log_follow;
 #[cfg(all(test, target_os = "macos"))]

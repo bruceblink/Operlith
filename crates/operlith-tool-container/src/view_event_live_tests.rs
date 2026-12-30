@@ -134,3 +134,47 @@ fn event_refresh_real_engine_volume_reconciliation(cx: &mut TestAppContext) {
         std::thread::sleep(Duration::from_millis(10));
     }
 }
+
+#[ignore = "需要本机 Docker Desktop；仅实际只读发现与离屏首屏"]
+#[gpui_kit::test]
+fn local_discovery_real_docker_desktop_without_shell_host(cx: &mut TestAppContext) {
+    assert!(std::env::var_os("DOCKER_HOST").is_none());
+    assert!(std::env::var_os("DOCKER_CONTEXT").is_none());
+    assert_eq!(
+        std::env::var("OPERLITH_TEST_LOCAL_DISCOVERY").as_deref(),
+        Ok("1")
+    );
+    cx.update(gpui_kit::component::init);
+    cx.executor().allow_parking();
+    let mut h = Harness::new(cx, 1160.0, 768.0, 0.0);
+    h.wait("自动发现并真实读取概览", |view| {
+        view.connection.is_some() && view.overview.is_some() && !view.loading
+    });
+    h.inspect(|view| {
+        assert_eq!(view.profile.name, "Docker Desktop");
+        assert!(view.profile.read_only);
+        assert!(!view.engine_config_open);
+        assert!(
+            view.connection
+                .as_ref()
+                .is_some_and(|info| info.server_version.is_some())
+        );
+    });
+    assert!(
+        h.visual
+            .debug_bounds("container-local-discovery-status")
+            .is_some()
+    );
+    assert!(
+        h.visual
+            .debug_bounds("container-local-environment-0")
+            .is_none(),
+        "同一真实引擎的 socket 别名不可生成多个选择项"
+    );
+    assert!(h.visual.debug_bounds("container-engine-test").is_none());
+    assert!(
+        h.visual
+            .debug_bounds("container-engine-config-toggle")
+            .is_some()
+    );
+}

@@ -3,6 +3,10 @@ use super::*;
 impl Render for ContainerView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         self.ensure_search_inputs(window, cx);
+        if self.engine_config_open && self.docker_endpoint_input.is_none() && self.service.is_some()
+        {
+            self.attach_docker_endpoint_input(window, cx);
+        }
         let theme = cx.theme().clone();
         let palette = operlith_ui::pulse_ui::pulse_palette(cx);
         let compact = f32::from(window.viewport_size().width) < 720.0;
