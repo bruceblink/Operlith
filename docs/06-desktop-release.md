@@ -213,11 +213,13 @@ Desktop Release 从同一仓库查找 `main` 上目标提交的成功 CI。只�
 Actions → Desktop CI → Run workflow → main
 ```
 
-推送 `main` 只执行日常质量门禁；默认手动运行额外执行完整专项验收，但不创建安装包。需要安装包时，在当前 `main` 提交上手动勾选 `build_packages` 后运行。一次成功的打包运行包含以下三份产物：
+推送 `main` 只执行日常质量门禁；默认手动运行额外执行完整专项验收，但不创建安装包。需要安装包时，在当前 `main` 提交上手动勾选 `build_packages` 后运行。默认打包运行包含以下三份产物。
 
 - Windows Artifact：安装器、平台 SHA-256。
 - macOS Artifact：ARM64 DMG、平台 SHA-256。
 - Linux Artifact：deb、AppImage、平台 SHA-256。
+
+使用本机 Apple Silicon Mac 打包时，同时勾选 `local_macos`。该运行生成 Windows 和 Linux 产物。macOS 成品按下文在本机验收。
 
 首次启用工作流、修改构建脚本或升级 GPUI/Xcode/Windows SDK 后，都应先手动运行。
 
@@ -259,6 +261,26 @@ bash scripts/find-desktop-ci-artifacts.sh --pre-tag v0.12.0 "$commit" \
 git tag -a v0.12.0 "$commit" -m "Operlith 0.12.0"
 git push origin refs/tags/v0.12.0
 ```
+
+#### 使用本机 macOS ARM64 安装包
+
+需要使用本机 macOS 时，先固定远端 `main` 的完整提交。在同一提交上运行 Desktop CI，启用 `build_packages` 和 `local_macos`。等待 Windows 和 Linux 作业成功，核对同一次运行的两个产物及平台 SHA-256。
+
+在 Apple Silicon Mac 的干净源码目录检出该提交。执行 `make mac-package`，核对 DMG、应用架构、版本和签名。用本机隔离数据目录完成首次启动与退出验收。记录系统版本、提交 SHA、安装包 SHA-256、签名状态和实际结果。当前正式构建不读取 Debug 的 `OPERLITH_UI_TEST_DATA_DIR`，验收前须确认运行环境不会使用现有用户数据和凭据。
+
+运行预标签检查时使用本机模式。将输出文件换为尚不存在的路径。
+
+```bash
+commit="$(git rev-parse origin/main)"
+bash scripts/find-desktop-ci-artifacts.sh --local-macos --pre-tag v0.12.0 "$commit" \
+  bruceblink/Operlith release-ci-local-macos.txt
+```
+
+创建附注标签时，在正文单独一行写入 `macOS-package-source: local`。推送后，自动发布步骤会跳过。创建同标签的 Release 草稿，仅上传已核验的 macOS DMG。保留本机计算的 SHA-256。
+
+在 `main` 上手动运行 Desktop Release，填写 `release_tag` 和 `macos_sha256`。工作流核对草稿、标签和 DMG 字节，收集同一提交的 Windows 与 Linux 产物，生成清单并核验全部资产。工作流保留已核验的 Mac DMG 和同一草稿。失败时检查草稿资产与日志后使用原标签重试。
+
+发布后独立下载全部资产，复算 `SHA256SUMS.txt`，核对 `update-manifest.json`、标签和签名状态。完整原生交互仍按各平台实际验收记录说明。
 
 若版本要求加密签名 Tag，使用受控签名密钥创建 `git tag -s` 并执行 `git verify-tag`；附注 Tag 本身不等于签名 Tag。不得先推 Tag 再补 CI，不得移动或覆盖已推送的 Tag。
 
