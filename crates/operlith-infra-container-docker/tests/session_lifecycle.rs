@@ -46,6 +46,27 @@ fn stats_sample_reads_once_and_legacy_stats_remains_available() -> TestResult {
     Ok(())
 }
 
+#[test]
+fn stats_reject_another_containers_sample_before_assigning_the_requested_id() -> TestResult {
+    let (server, _) = Server::start(false)?;
+    let profile = server.profile();
+    let driver = DockerDriver::new();
+    let cancel = || Arc::new(AtomicBool::new(false));
+    let a = "a".repeat(64);
+    let b = "b".repeat(64);
+    let sample =
+        bounded(driver.container_stats_sample(&profile, &a, cancel())).ok_or("首次采样超时")??;
+    assert_eq!(sample.stats.container_id, a);
+    assert_eq!(sample.stats.memory_usage_bytes, Some(123));
+    let result =
+        bounded(driver.container_stats_sample(&profile, &b, cancel())).ok_or("换选后采样超时")?;
+    assert!(matches!(result, Err(DomainError::Container(ref error))
+        if error.category == ContainerErrorCategory::Protocol
+            && !error.safe_message.contains(&a) && !error.safe_message.contains(&b)));
+    assert_eq!(server.stats(), 2);
+    Ok(())
+}
+
 fn query() -> ContainerListQuery {
     ContainerListQuery {
         page: 1,

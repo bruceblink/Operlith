@@ -318,6 +318,14 @@ fn respond(mut stream: UnixStream, state: &Shared, gate: Gate) {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .stats += 1;
+        // 两次完整 ID 查询均返回同一个容器，模拟旧响应被错误复用。
+        if path.ends_with(&format!("/containers/{}/stats", "a".repeat(64)))
+            || path.ends_with(&format!("/containers/{}/stats", "b".repeat(64)))
+        {
+            let body = serde_json::json!({"id": "a".repeat(64), "memory_stats": {"usage": 123}});
+            reply(&mut stream, &body.to_string());
+            return;
+        }
         reply(
             &mut stream,
             r#"{"read":"2026-09-28T00:00:02Z","preread":"0001-01-01T00:00:00Z","cpu_stats":{"cpu_usage":{"total_usage":200},"system_cpu_usage":4000,"online_cpus":18},"precpu_stats":{"system_cpu_usage":null}}"#,
