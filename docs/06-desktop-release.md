@@ -284,6 +284,25 @@ bash scripts/find-desktop-ci-artifacts.sh --local-macos --pre-tag v0.12.0 "$comm
 
 若版本要求加密签名 Tag，使用受控签名密钥创建 `git tag -s` 并执行 `git verify-tag`；附注 Tag 本身不等于签名 Tag。不得先推 Tag 再补 CI，不得移动或覆盖已推送的 Tag。
 
+#### v0.12.0 发布验收记录
+
+[v0.12.0](https://github.com/bruceblink/Operlith/releases/tag/v0.12.0) 于 2026-12-31 00:29 UTC 公开发布。Release ID 为 `504699257`，为最新稳定版，资产和标签已锁定。附注标签对象 `7ce5461bbbebc2f2257dbb3e7f62da6611348f0b` 指向 `4dca0919f60108831c26a9e0ef6fd9ab5124b58d`。容器列表修复 [#147](https://github.com/bruceblink/Operlith/pull/147) 合并于 `21839b87`。测试服务与变更记录通过 [#148](https://github.com/bruceblink/Operlith/pull/148) 合入发布提交。
+
+- 本机 Rust 1.101.0 工作区测试通过 3518 项，失败 0 项，默认忽略 113 项。真实 Docker 只读发现和隔离钥匙串测试另行通过。界面离屏测试核对后台刷新时表格与筛选位置、分页和迟到响应。
+- [打包运行 52862989138](https://github.com/bruceblink/Operlith/actions/runs/52862989138) 使用上述发布提交。Windows 作业 `163649320692` 通过静默安装、启动存活 5 秒和卸载。Linux 作业 `163649320572` 通过 deb 安装、启动、卸载及 AppImage 解包启动。Linux 两种包均确认存储初始化和主窗口打开。
+- 本机 macOS 27.2.1 ARM64 生成 DMG，核对版本、架构、只读挂载与 adhoc 签名。本机隔离的 macOS 26.6.2 ARM64 Aqua 会话在全新数据和钥匙串状态下，从 DMG 暂存并首次启动应用，确认 `storage_open` 和 `application_window_opened`。退出后测试进程、数据和凭据均已清理。
+- 本版获准使用上述签名方式。macOS 应用仅有 adhoc 签名，未公证。本机 `spctl --assess` 判定应用为 `rejected`，DMG 无公证票据。Windows 和 Linux 安装包无代码签名。完整原生交互、其他系统版本及旧 Ramag 数据迁移不在本次验收范围。
+- [首次发布运行](https://github.com/bruceblink/Operlith/actions/runs/52869539939) 在四包 SHA-256 校验通过后，因发布步骤中的 `macos` 变量未定义而失败。[#149](https://github.com/bruceblink/Operlith/pull/149) 修复工作流后，[重试运行](https://github.com/bruceblink/Operlith/actions/runs/52870566938) 使用原标签、草稿和安装包完成发布。工作流修复提交 `e418f4bc` 位于发布标签之后。
+
+公开后独立下载四个安装包和两个清单。`SHA256SUMS.txt`、`update-manifest.json` 与文件大小和摘要一致。GitHub Release 证明验证通过，真实 updater 检查通过。旧版资产使用 Ramag 文件名，本版未生成跨名称差分包。
+
+| 安装包 | SHA-256 |
+| --- | --- |
+| `Operlith-0.12.0-windows-x64-setup.exe` | `c3d7b8966e5234edfe5168e0a86959055f8711e225f8d440a5650b962fcea704` |
+| `Operlith-0.12.0-macos-arm64.dmg` | `f0e6f0c0d4c519bfe56eb7e09b29d0503ce857297be6691bcb0b3e342c3848a3` |
+| `Operlith-0.12.0-linux-amd64.deb` | `6bd80b838fdd1aec7756dad626c9c56c1d4cb36bd34cc94a1bdad9f12ecd1d7e` |
+| `Operlith-0.12.0-linux-x86_64.AppImage` | `f97838e759767a6fe10c4fd092bbab1e07fdcc45feb7de51cece1b36102ae8d2` |
+
 #### 阶段 R3：发布与独立验收
 
 Desktop Release 复用同一 CI 的安装包，读取标签提交中的 CHANGELOG 版本条目生成变更说明，生成 SHA-256 和更新清单。上传到草稿后核验所有资产的名称、大小和 GitHub SHA-256 摘要，验证成功才公开；公开后再次核验元数据。发布验收还须独立下载四个完整安装包、可用差分包和两个清单，执行 `sha256sum --check SHA256SUMS.txt`（macOS 可用 `shasum -a 256 -c SHA256SUMS.txt`），核对更新清单版本、标签、资产名称、大小、摘要及差分来源，核验签名与目标平台安装/启动证据。仅 API 摘要存在不代表独立下载复算或签名通过。
