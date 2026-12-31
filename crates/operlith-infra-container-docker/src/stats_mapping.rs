@@ -19,6 +19,16 @@ pub(super) fn container_stats_sample(
     value: &Value,
     container_id: String,
 ) -> Result<DockerContainerStatsSample> {
+    // 工作台按完整 ID 读取。旧引擎可省略 id；名称和短 ID 查询仍由引擎解析。
+    if container_id.len() == 64
+        && container_id.bytes().all(|byte| byte.is_ascii_hexdigit())
+        && let Some(id) = value.get("id")
+        && id.as_str() != Some(container_id.as_str())
+    {
+        return Err(super::protocol_error(
+            "容器指标响应与所选容器不一致，请重新读取",
+        ));
+    }
     let read_at = string(value, &["read", "Read"]);
     let read_time = read_at.as_deref().and_then(timestamp);
     let counts = cpu_counts(value);

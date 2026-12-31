@@ -171,3 +171,22 @@ fn incomplete_current_counters_or_time_do_not_form_a_sample() {
             .is_none()
     );
 }
+
+#[test]
+fn full_id_checks_explicit_identity_without_requiring_it_from_older_engines() {
+    let id = "a".repeat(64);
+    let legacy = container_stats_sample(&json!({}), id.clone()).expect("兼容省略 ID 的响应");
+    assert_eq!(legacy.stats.container_id, id);
+    for wrong in ["", "aaaa", "other"] {
+        assert!(matches!(
+            container_stats_sample(&json!({"id":wrong}), id.clone()),
+            Err(DomainError::Container(error))
+                if error.category == ContainerErrorCategory::Protocol && !error.retryable
+        ));
+    }
+    for alias in ["aaaa", "short-name"] {
+        let sample =
+            container_stats_sample(&json!({"id":id}), alias.into()).expect("保留名称和短 ID 读取");
+        assert_eq!(sample.stats.container_id, alias);
+    }
+}
