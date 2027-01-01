@@ -517,3 +517,84 @@ fn real_resource_details_reconcile_after_disconnect(cx: &mut TestAppContext) {
     }
     view.close(cx, &proxy);
 }
+
+#[ignore = "需要专属 C0 容器与列表错误注入代理"]
+#[gpui_kit::test]
+fn real_list_unknown_response_recovers_with_live_subscription(cx: &mut TestAppContext) {
+    let proxy = Proxy::from_env();
+    let mut fixture = Fixture::from_env();
+    let id = fixture.id.clone();
+    let mut view = RecoveryView::open(cx, &proxy, &id);
+    view.wait(cx, &proxy, "初始订阅", QUICK, |v, s| {
+        state_is(v, "running") && s.active == 1
+    });
+    view.select_container(&id);
+    let mut baseline = view.wait(cx, &proxy, "初始详情", QUICK, |v, _| {
+        selected_is(v, &id, "running")
+    });
+    for (manual, old, expected) in [(false, "running", "paused"), (true, "paused", "running")] {
+        let prior = view.visual.update(|_, app| view.view.read(app).request_id);
+        let errors = inflight_tests::proxy_count(&proxy, "list_errors");
+        let fault = Instant::now();
+        proxy.set_mode("list-error");
+        fixture.set_paused(!manual);
+        let failed = view.wait(
+            cx,
+            &proxy,
+            "事件后列表返回未知状态",
+            QUICK,
+            |v, s| {
+                s.forwarded > baseline.forwarded
+                    && s.lists > baseline.lists
+                    && v.snapshot_stale
+                    && !v.loading
+            },
+        );
+        assert!(inflight_tests::proxy_count(&proxy, "list_errors") > errors);
+        let failed_id = view.visual.update(|_, app| {
+            let v = view.view.read(app);
+            assert!(!v.can_read_snapshot_detail() && v.connection_issue.is_none());
+            assert!(
+                v.error
+                    .as_deref()
+                    .is_some_and(|e| e.contains("Docker Engine 返回错误响应"))
+            );
+            let items = &v.containers.as_ref().expect("旧列表应保留").items;
+            assert_eq!(items.len(), 1);
+            assert_eq!(items[0].id, id);
+            assert_eq!(items[0].state.as_deref(), Some(old));
+            v.request_id
+        });
+        assert!(failed_id > prior);
+        let retry = Instant::now();
+        proxy.set_mode("online");
+        if manual {
+            view.manual_refresh();
+            assert!(view.visual.update(|_, app| view.view.read(app).request_id) > failed_id);
+        }
+        baseline = view.wait(cx, &proxy, "恢复列表及详情", QUICK, |v, s| {
+            s.lists > failed.lists
+                && s.details > failed.details
+                && state_is(v, expected)
+                && selected_is(v, &id, expected)
+                && v.error.is_none()
+                && v.can_read_snapshot_detail()
+        });
+        let recovered_id = view.visual.update(|_, app| {
+            let v = view.view.read(app);
+            assert_eq!(v.containers.as_ref().unwrap().items[0].id, id);
+            v.request_id
+        });
+        assert!(recovered_id > failed_id);
+        assert_eq!(fixture.verified_paused(), Some(!manual));
+        assert_eq!(baseline.active, 1);
+        assert_eq!(baseline.subscriptions, 1);
+        assert_read_only(&baseline);
+        println!(
+            "手动={manual} 请求序号={prior}/{failed_id}/{recovered_id} 故障至解除={:?} 恢复耗时={:?}",
+            retry.duration_since(fault),
+            retry.elapsed()
+        );
+    }
+    view.close(cx, &proxy);
+}

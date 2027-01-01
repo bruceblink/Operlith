@@ -141,7 +141,7 @@ impl Proxy {
     pub(super) fn set_mode(&self, mode: &str) {
         assert!(matches!(
             mode,
-            "online" | "offline" | "denied" | "mute" | "hold" | "detail-denied"
+            "online" | "offline" | "denied" | "mute" | "hold" | "detail-denied" | "list-error"
         ));
         self.write_control("mode", mode).expect("切换测试代理状态");
     }
@@ -240,7 +240,7 @@ impl Fixture {
             .ok()
     }
 
-    fn verified_paused(&self) -> Option<bool> {
+    pub(super) fn verified_paused(&self) -> Option<bool> {
         let format = "{{.Id}}|{{.Name}}|{{index .Config.Labels \"com.docker.compose.project\"}}|{{index .Config.Labels \"com.docker.compose.service\"}}|{{index .Config.Labels \"operlith.c0.fixture\"}}|{{.State.Running}}|{{.State.Paused}}";
         let output = self.docker(&["inspect", "--format", format, &self.id])?;
         if !output.status.success() {
