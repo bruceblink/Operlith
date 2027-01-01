@@ -28,7 +28,7 @@ LABELS = {
     "com.docker.compose.service": "stream",
     "operlith.c0.fixture": "stream-5372d56d",
 }
-MODES = {"online", "offline", "denied", "mute", "disconnect"}
+MODES = {"online", "offline", "denied", "mute", "disconnect", "list-error"}
 MAX_RESPONSE = 4 * 1024 * 1024
 MAX_EVENT = 64 * 1024
 
@@ -182,7 +182,7 @@ class State:
             "mode": "online", "event_subscriptions": 0, "event_active": 0,
             "forwarded": 0, "dropped": 0, "list_requests": 0,
             "detail_requests": 0, "stats_requests": 0, "denied": 0, "offline_requests": 0,
-            "offline_streams": 0,
+            "offline_streams": 0, "list_errors": 0,
             "network_forwarded": 0,
         }
         self.refresh()
@@ -396,6 +396,10 @@ class Handler(BaseHTTPRequestHandler):
             if mode == "offline":
                 state.increment(offline_requests=1)
                 self.disconnect()
+                return
+            if mode == "list-error" and path == "/containers/json":
+                state.increment(list_errors=1)
+                self.respond(599, b'{"message":"C2 synthetic unclassified response"}')
                 return
             if path == "/events":
                 if mode == "denied":
