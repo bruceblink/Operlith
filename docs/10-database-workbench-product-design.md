@@ -1,4 +1,4 @@
-# Operlith 数据库工作台产品设计与开发路线
+# Operlith 数据库工作台产品设计与验收范围
 
 2026 年 12 月 28 日的 SQLly 对照研究及数据库工作台设计。源码基线和许可范围见下文。当前进度见[主线计划](01-development-plan.md#当前进度)，开发顺序见[开发顺序](01-development-plan.md#开发顺序)，数据库范围见[数据库工作区](01-development-plan.md#数据库工作区)。历史验收见[工作台历史证据](testing/2026-12-29-workbench/01-workbench-evidence.md#p4)。
 
