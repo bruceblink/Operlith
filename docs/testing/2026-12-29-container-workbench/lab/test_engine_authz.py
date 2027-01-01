@@ -1,6 +1,7 @@
 """验证真实插件处理授权请求和控制文件的范围。"""
 
 import http.client
+import io
 import json
 from pathlib import Path
 import socket
@@ -59,6 +60,22 @@ class AuthorizationTests(unittest.TestCase):
             "RequestMethod": method,
             "RequestUri": uri or f"/v1.51/containers/{self.identifier}/json?size=0",
         })
+
+    def test_activation_consumes_exact_body_before_reply(self):
+        # 请求头与正文可以分开到达。回复前必须读完本次正文，不能读取下一段。
+        handler = object.__new__(plugin.PluginHandler)
+        handler.path = "/Plugin.Activate"
+        handler.headers = {"Content-Length": "2"}
+        handler.rfile = io.BytesIO(b"{}next")
+        handler.wfile = io.BytesIO()
+        handler.send_response = lambda status: self.assertEqual(
+            (status, handler.rfile.tell()), (200, 2)
+        )
+        handler.send_header = lambda *_: None
+        handler.end_headers = lambda: None
+        handler.do_POST()
+        self.assertEqual(handler.rfile.read(), b"next")
+        self.assertEqual(json.loads(handler.wfile.getvalue()), {"Implements": ["authz"]})
 
     def test_policy_applies_only_to_bound_detail_request(self):
         self.assertEqual(self.post("/Plugin.Activate", {}), {"Implements": ["authz"]})
