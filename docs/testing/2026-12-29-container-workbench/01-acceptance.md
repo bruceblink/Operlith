@@ -885,7 +885,8 @@ python3 -B "$lab/run-event-replay.py" --target-dir "$PWD/target"
 
 | 场景 | 已验证范围 | 未覆盖范围 |
 | --- | --- | --- |
-| [容器列表返回 HTTP 599](https://github.com/bruceblink/Operlith/pull/155) | 事件订阅仍在运行。自动恢复和手动重试分别核对容器标识与独立查询的暂停状态。 | 其他资源的未知错误、事件流本身报错。 |
+| [容器列表返回 HTTP 599](https://github.com/bruceblink/Operlith/pull/155) | 事件订阅仍在运行。自动恢复和手动重试分别核对容器标识与独立查询的暂停状态。 | 事件流本身报错。 |
+| 镜像、网络和卷列表分别返回 HTTP 599 | Docker Engine 29.10.1 专属 C0 资源。单一订阅保留，旧行仍在，过期详情不可读取。解除故障后自动恢复分别为 719、747、770 毫秒；另一次手动重试分别为 65、82、70 毫秒。独立核对专属容器关联资源。 | 单次等待值不是性能基准，不是同一故障下的四类全量核对。 |
 | [切换端点后返回同一标识的旧详情](https://github.com/bruceblink/Operlith/pull/157) | 合成的迟到成功不能覆盖新详情，迟到错误不能清除新详情。 | 真实双端点的同标识回调交错。 |
 | 断线后恢复镜像、网络和卷 | 分别验证[自动恢复](https://github.com/bruceblink/Operlith/pull/158)和[手动重试](https://github.com/bruceblink/Operlith/pull/159)。列表和详情恢复后，独立查询专属容器，核对其关联资源。 | 未逐项比对引擎内全部对象及状态。 |
 

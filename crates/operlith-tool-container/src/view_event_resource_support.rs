@@ -45,6 +45,14 @@ impl Resource {
         if view.section != self.section() || view.loading || view.snapshot_stale {
             return None;
         }
+        self.retained_id(view)
+    }
+
+    // 只核对底层保留的行。正常读取仍须先通过 list_id 的时效检查。
+    pub(super) fn retained_id(self, view: &ContainerView) -> Option<&str> {
+        if view.section != self.section() {
+            return None;
+        }
         match self {
             Self::Image => {
                 let [item] = view.images.as_ref()?.items.as_slice() else {
