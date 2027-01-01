@@ -75,6 +75,9 @@ class ReplayState(endpoint_proxy.HoldingState):
                 self.frames.append(bytes(line))
                 self.increment(replay_captured=1)
 
+    def batch_frames(self, pause, unpause, pairs):
+        return (unpause + pause) * pairs, {"replayed": pairs * 2}
+
     def claim(self):
         with self.lock:
             if (self.refresh()[0] != "hold" or self.values["held"] != 1
@@ -123,11 +126,10 @@ def replay(writer, state, stopped, connection):
         if not frames:
             raise ValueError("缺少已核对的暂停与恢复事件")
         pause, unpause = frames
-        pair = unpause + pause
-        batch_pairs = min(256, MAX_BATCH_BYTES // len(pair))
+        # 溢出模式可能只送出两条较长的暂停帧。
+        batch_pairs = min(256, MAX_BATCH_BYTES // (2 * max(len(pause), len(unpause))))
         if batch_pairs < 1:
             raise ValueError("事件超过批次上限")
-        batch = pair * batch_pairs
         deadline = time.monotonic() + 18
         remaining = FRAMES
         while remaining:
@@ -135,8 +137,9 @@ def replay(writer, state, stopped, connection):
                     or state.refresh()[0] != "hold" or event_proxy.downstream_closed(connection)):
                 raise OSError("重放已停止")
             pairs = min(batch_pairs, remaining // 2)
-            writer.batch(batch if pairs == batch_pairs else pair * pairs)
-            state.increment(replayed=pairs * 2)
+            batch, counts = state.batch_frames(pause, unpause, pairs)
+            writer.batch(batch)
+            state.increment(**counts)
             remaining -= pairs * 2
         state.increment(replay_done=1)
     except (OSError, ValueError, UnicodeError):
@@ -160,10 +163,14 @@ class ReplayHandler(endpoint_proxy.HoldingHandler):
             self.wfile = original
 
 
-if __name__ == "__main__":
+def main(state_class=ReplayState):
     event_proxy.MODES.add("hold")
     # 仅重放入口延长列表等待，旧代理仍使用原来的 12 秒。
     endpoint_proxy.wait_for_release = partial(endpoint_hold.wait_for_release, timeout=20)
-    event_proxy.State = ReplayState
+    event_proxy.State = state_class
     event_proxy.Handler = ReplayHandler
     event_proxy.main()
+
+
+if __name__ == "__main__":
+    main()

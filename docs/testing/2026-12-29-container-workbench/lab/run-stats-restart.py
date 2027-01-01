@@ -157,6 +157,9 @@ def execute(source, target, *, test_name=TEST, proxy_script="event_proxy.py",
                     and counts["replay_failed"] == 0 and counts["captured_unpause"] == 1
                     and counts["replay_captured"] == 2 and counts["event_active"] == 0,
                     "重放计数或活动流异常")
+            if proxy_script == "overflow_proxy.py":
+                require(counts["overflow_dropped"] == 20000 and counts["overflow_sent"] == 20000,
+                        "单帧队列丢弃或发送数量异常")
         if second:
             counts = json.loads((root / "stats.json").read_text(encoding="utf8"))
             require(counts["held"] == 1 and counts["hold_attempts"] == 1
