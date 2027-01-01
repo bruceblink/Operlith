@@ -1,6 +1,6 @@
 # Operlith 容器工作台演进设计
 
-**设计范围**　容器工作台覆盖可靠读取、事件与日志、受控操作、Compose、多端点及工具协同。历史实测支持断联状态、网络映射和跨帧日志问题的定位。修复状态与后续顺序见[分阶段验收](testing/2026-12-29-container-workbench/01-acceptance.md)和[主线计划](01-development-plan.md#当前进度)。
+**设计范围**　容器工作台覆盖可靠读取、事件与日志、受控操作、Compose、多端点。工具协同仅保留为可选设计，不影响发布。历史实测支持断联状态、网络映射和跨帧日志问题的定位。修复状态与后续顺序见[分阶段验收](testing/2026-12-29-container-workbench/01-acceptance.md)和[主线计划](01-development-plan.md#当前进度)。
 
 源码审计基线为 [5372d56d8f552ba408733d845183303e6cdfbc54](https://github.com/bruceblink/Operlith/commit/5372d56d8f552ba408733d845183303e6cdfbc54)。设计参数按实际验收结果调整。交互规格见[容器交互规格](12-container-interactions.md)，证据和验证边界见[C0 证据记录](testing/2026-12-29-container-c0/03-evidence.md)，局部原生实测见[实窗记录](testing/2026-12-29-container-c0/04-native-review.md)。开发顺序和当前进度见[主线计划](01-development-plan.md)。
 

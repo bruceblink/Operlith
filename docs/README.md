@@ -1,6 +1,6 @@
 # Operlith 文档索引
 
-[主线设计与开发计划](01-development-plan.md)维护唯一任务表、状态、产品设计、UI 与性能验收要求。[开发任务依赖总图](diagrams/01-development-plan.svg)展示任务的直接前置和汇合关系。任务编号、顺序与状态以主计划为准。
+[主线设计与开发计划](01-development-plan.md)按[单工具打磨计划](01-development-plan.md#单工具打磨计划)明确个人场景与验收顺序，维护唯一任务表、状态、产品设计、UI 与性能验收要求。[开发任务依赖总图](diagrams/01-development-plan.svg)展示任务的直接前置和汇合关系。任务编号、顺序与状态以主计划为准。
 
 ## 技术文档
 
