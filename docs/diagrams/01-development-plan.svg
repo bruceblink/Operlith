@@ -297,7 +297,7 @@
   <g id="T31" data-deps="05">
     <rect class="box container" x="468" y="650" width="104" height="42" rx="6"/>
     <text class="num" x="476" y="666">31</text>
-    <text class="small-name" x="476" y="684">工具协同草稿</text>
+    <text class="small-name" x="476" y="684">本机目标核对</text>
   </g>
   <g id="T32" data-deps="09 16 17 30 31">
     <rect class="box container" x="348" y="758" width="104" height="42" rx="6"/>
