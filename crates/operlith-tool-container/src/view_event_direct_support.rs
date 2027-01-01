@@ -31,3 +31,50 @@ impl RecoveryView {
         self.close_when(cx, || true);
     }
 }
+
+#[test]
+fn independent_resource_match_rejects_wrong_identity_or_writable_mount() {
+    for (kind, expected, actual) in [
+        ("image", "one", "two|alpine:3.20"),
+        ("network", "old", "new|1"),
+        ("volume", "vol", "vol|volume|true|/operlith-c0-empty|1"),
+    ] {
+        assert!(!matches_resource(kind, expected, actual));
+    }
+}
+
+fn matches_resource(kind: &str, id: &str, observed: &str) -> bool {
+    let suffix = match kind {
+        "image" => "|alpine:3.20",
+        "network" => "|1",
+        "volume" => "|volume|false|/operlith-c0-empty|1",
+        _ => return false,
+    };
+    !id.is_empty() && observed.strip_suffix(suffix) == Some(id)
+}
+
+impl Fixture {
+    /// 使用专属容器的真实关联核对恢复后的视图，不经事件代理，不读取宿主挂载路径。
+    pub(in super::super) fn check_resource(&self, kind: &str, id: &str) {
+        assert_eq!(self.verified_paused(), Some(false));
+        let template = match kind {
+            "image" => "{{.Image}}|{{.Config.Image}}",
+            "network" => {
+                r#"{{(index .NetworkSettings.Networks "operlith-c0-stream-5372d56d_resources-net").NetworkID}}|{{len .NetworkSettings.Networks}}"#
+            }
+            "volume" => {
+                "{{with index .Mounts 0}}{{.Name}}|{{.Type}}|{{.RW}}|{{.Destination}}{{end}}|{{len .Mounts}}"
+            }
+            _ => panic!("非实验资源类型"),
+        };
+        let output = self
+            .docker(&["inspect", "--format", template, &self.id])
+            .expect("独立读取专属容器");
+        assert!(output.status.success(), "独立读取失败：{kind}");
+        let observed = std::str::from_utf8(&output.stdout).expect("读取资源标识");
+        assert!(
+            matches_resource(kind, id, observed.trim_end()),
+            "资源关联不一致：{kind}"
+        );
+    }
+}
