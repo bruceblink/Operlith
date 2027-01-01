@@ -285,6 +285,12 @@ fn assert_read_only(stats: &Stats) {
     assert_eq!(stats.stats_requests, 0, "资源详情不应读取指标");
 }
 
+#[derive(Clone, Copy)]
+enum ListFault {
+    Disconnect,
+    Unknown,
+}
+
 fn resource_recovery(
     cx: &TestAppContext,
     view: &mut RecoveryView,
@@ -292,6 +298,7 @@ fn resource_recovery(
     fixture: &Fixture,
     resource: Resource,
     manual: bool,
+    fault_kind: ListFault,
 ) {
     println!("开始核对{}详情", resource.label());
     let before = proxy.stats();
@@ -312,16 +319,40 @@ fn resource_recovery(
     });
     assert_read_only(&selected);
     let prior = view.visual.update(|_, app| view.view.read(app).request_id);
+    let errors = inflight_tests::proxy_count(proxy, "list_errors");
     let fault = Instant::now();
-    proxy.set_mode("offline");
-    view.manual_refresh();
-    let offline = view.wait(cx, proxy, "资源断连", QUICK, |view, stats| {
-        view.snapshot_stale
-            && view.connection_issue == Some(ConnectionIssue::Disconnected)
-            && stats.offline_requests > selected.offline_requests
-            && stats.offline_streams > selected.offline_streams
-            && stats.active == 0
+    proxy.set_mode(match fault_kind {
+        ListFault::Disconnect => "offline",
+        ListFault::Unknown => "list-error",
     });
+    view.manual_refresh();
+    let offline = view.wait(cx, proxy, "资源列表故障", QUICK, |view, stats| {
+        view.snapshot_stale
+            && match fault_kind {
+                ListFault::Disconnect => {
+                    view.connection_issue == Some(ConnectionIssue::Disconnected)
+                        && stats.offline_requests > selected.offline_requests
+                        && stats.offline_streams > selected.offline_streams
+                        && stats.active == 0
+                }
+                ListFault::Unknown => {
+                    !view.loading
+                        && stats.lists > selected.lists
+                        && stats.active == 1
+                        && view.connection_issue.is_none()
+                        && view
+                            .error
+                            .as_deref()
+                            .is_some_and(|e| e.contains("Docker Engine 返回错误响应"))
+                }
+            }
+    });
+    if matches!(fault_kind, ListFault::Unknown) {
+        assert!(inflight_tests::proxy_count(proxy, "list_errors") > errors);
+        view.visual.update(|_, app| {
+            assert_eq!(resource.retained_id(view.view.read(app)), Some(id.as_str()));
+        });
+    }
     assert_read_only(&offline);
     view.view.update(&mut view.visual, |view, cx| {
         assert!(!view.can_read_snapshot_detail());
@@ -360,7 +391,11 @@ fn resource_recovery(
     assert_read_only(&recovered);
     fixture.check_resource(resource.key(), &id);
     let subscribed = view.wait(cx, proxy, "事件流恢复", QUICK, |_, stats| {
-        stats.active == 1 && stats.subscriptions > selected.subscriptions
+        stats.active == 1
+            && match fault_kind {
+                ListFault::Disconnect => stats.subscriptions > selected.subscriptions,
+                ListFault::Unknown => stats.subscriptions == selected.subscriptions,
+            }
     });
     println!(
         "{}事件流恢复耗时={}ms",
@@ -368,9 +403,20 @@ fn resource_recovery(
         recovery_start.elapsed().as_millis()
     );
     assert_read_only(&subscribed);
+    check_closed_resource(cx, view, proxy, resource, &id, recovered.details);
+}
+
+fn check_closed_resource(
+    cx: &TestAppContext,
+    view: &mut RecoveryView,
+    proxy: &Proxy,
+    resource: Resource,
+    id: &str,
+    detail_count: u64,
+) {
     view.click("container-detail-close");
     let closed = proxy.stats();
-    assert!(closed.details >= recovered.details);
+    assert!(closed.details >= detail_count);
     view.manual_refresh();
     view.wait(
         cx,
@@ -378,7 +424,7 @@ fn resource_recovery(
         "关闭后仅刷新列表",
         QUICK,
         |view, stats| {
-            resource.list_id(view) == Some(id.as_str())
+            resource.list_id(view) == Some(id)
                 && view.selected_detail.is_none()
                 && !view.detail_loading
                 && stats.lists > closed.lists
@@ -393,21 +439,35 @@ fn resource_recovery(
 #[ignore = "需要显式指定含专属镜像、内部网络和只读空卷的 C0 代理"]
 #[gpui_kit::test]
 fn real_resource_details_reconcile_after_disconnect(cx: &mut TestAppContext) {
-    exercise_resources(cx, false);
+    exercise_resources(cx, false, ListFault::Disconnect);
 }
 
 #[ignore = "需要专属 C0 代理及合成资源，手动点击重试"]
 #[gpui_kit::test]
 fn real_resource_details_manual_retry(cx: &mut TestAppContext) {
-    exercise_resources(cx, true);
+    exercise_resources(cx, true, ListFault::Disconnect);
 }
 
-fn exercise_resources(cx: &mut TestAppContext, manual: bool) {
+#[ignore = "需要专属 C0 代理及合成资源，列表返回 HTTP 599"]
+#[gpui_kit::test]
+fn real_resource_list_unknown_response(cx: &mut TestAppContext) {
+    exercise_resources(cx, false, ListFault::Unknown);
+}
+
+#[ignore = "需要专属 C0 代理及合成资源，列表返回 HTTP 599 后手动重试"]
+#[gpui_kit::test]
+fn real_resource_list_unknown_manual(cx: &mut TestAppContext) {
+    exercise_resources(cx, true, ListFault::Unknown);
+}
+
+fn exercise_resources(cx: &mut TestAppContext, manual: bool, fault_kind: ListFault) {
     let proxy = Proxy::from_env();
     let fixture = Fixture::from_env();
     let mut view = RecoveryView::open(cx, &proxy, &fixture.id);
     for resource in [Resource::Image, Resource::Network, Resource::Volume] {
-        resource_recovery(cx, &mut view, &proxy, &fixture, resource, manual);
+        resource_recovery(
+            cx, &mut view, &proxy, &fixture, resource, manual, fault_kind,
+        );
     }
     view.close(cx, &proxy);
 }
