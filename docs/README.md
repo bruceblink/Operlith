@@ -13,18 +13,20 @@
 | [桌面端构建与发布](06-desktop-release.md) | 版本准备、打包、签名、发布与验收 |
 | [Kafka 工作台说明](07-kafka-workbench.md) | 工作台、传输、指标与测试 |
 | [本地能力安全规范](09-local-capability-security.md) | 资源授权、进程管理、回收与安全验收 |
-| [数据库工作台产品设计与开发路线](10-database-workbench-product-design.md) | SQLly 对照、工作流、功能取舍、界面设计及验收范围 |
+| [数据库工作台产品设计与验收范围](10-database-workbench-product-design.md) | SQLly 对照、工作流、功能取舍、界面设计及验收范围 |
 | [容器工作台设计](11-container-workbench-design.md) | 容器架构、风险、设计范围、验收条件和回退 |
 | [容器交互规格](12-container-interactions.md) | 布局、状态、操作和交互验收 |
 | [Git 多仓库工作区设计](14-git-multi-repo-workspace.md) | 任务 37 之后的仓库发现、总览、跨仓检索与单仓操作 |
 
-[产品收敛与长期维护规划](13-product-maintenance-roadmap.md)说明 O1–O4 战略、固定源码证据、产品边界、保留与延期范围及阶段验收。00–37 主计划继续维护实施队列。
+专项设计只说明功能边界和验收方法。[产品维护范围](01-development-plan.md#产品维护范围)和任务节点表共同约束开发，不另设排期。
 
 ## 测试记录
 
 [工作台历史验收证据](testing/2026-12-29-workbench/01-workbench-evidence.md)保存原 P0 至 P5 的候选、环境和历史结果。专项设计说明功能与边界，验收记录保存候选和实际证据。后续排期在主计划更新。
 
-[数据路径增量验收](testing/2026-12-29-workbench/02-domain-verification.md)记录任务 10、11 的本地证据和正式入口未验收范围。
+[数据路径增量验收](testing/2026-12-29-workbench/02-domain-verification.md)记录任务 10–13、20–27 的专项证据与未验收范围。
+
+[本机容器环境发现](testing/2026-12-30-local-container-discovery/01-acceptance.md)记录只读检测、环境选择和高级设置的验收范围。
 
 [UI 集成测试报告](testing/2026-10-06-ui-integration-test-report.md)保留测试与数据恢复记录。
 
