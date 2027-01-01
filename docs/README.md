@@ -16,6 +16,7 @@
 | [数据库工作台产品设计与开发路线](10-database-workbench-product-design.md) | SQLly 对照、工作流、功能取舍、界面设计及验收范围 |
 | [容器工作台设计](11-container-workbench-design.md) | 容器架构、风险、设计范围、验收条件和回退 |
 | [容器交互规格](12-container-interactions.md) | 布局、状态、操作和交互验收 |
+| [Git 多仓库工作区设计](14-git-multi-repo-workspace.md) | 任务 37 之后的仓库发现、总览、跨仓检索与单仓操作 |
 
 [产品收敛与长期维护规划](13-product-maintenance-roadmap.md)说明 O1–O4 战略、固定源码证据、产品边界、保留与延期范围及阶段验收。00–37 主计划继续维护实施队列。
 
