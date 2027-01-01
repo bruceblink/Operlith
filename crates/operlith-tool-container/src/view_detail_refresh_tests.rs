@@ -336,3 +336,62 @@ fn background_authentication_failure_clears_endpoint_data(cx: &mut TestAppContex
         assert!(view.connection.is_none());
     });
 }
+
+#[gpui_kit::test]
+fn old_resource_reply_cannot_replace_or_clear_same_id_on_new_endpoint(cx: &mut TestAppContext) {
+    let mut h = setup(cx);
+    for (index, (selector, id)) in [
+        ("container-resource-images", "context-image"),
+        ("container-resource-networks", "context-network"),
+        ("container-resource-volumes", "context-volume"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        click(h.visual, selector);
+        for failed in [true, false] {
+            *h.driver.resource_revision.lock().expect("资源版本锁") = 1;
+            h.view
+                .update(h.visual, |view, cx| view.load_detail(id.into(), cx));
+            h.visual.run_until_parked();
+            h.visual
+                .update(|_, app| assert_eq!(detail_revision(h.view.read(app)), Some(1)));
+            let release = if failed {
+                h.driver.delay_error(
+                    Operation::Detail,
+                    operlith_domain::error::ContainerErrorCategory::Authentication,
+                )
+            } else {
+                h.driver.delay(Operation::Detail, false)
+            };
+            let calls = detail_calls(&h);
+            click(h.visual, "container-refresh");
+            h.visual.run_until_parked();
+            assert_eq!(detail_calls(&h), calls + 1);
+            let old = h.generation();
+
+            // 新端点使用相同标识。旧成功不能覆盖新值，旧认证错误也不能清空新端点。
+            *h.driver.resource_revision.lock().expect("资源版本锁") = 2;
+            h.view.update(h.visual, |view, cx| {
+                assert!(view.apply_docker_endpoint_change(format!(
+                    "unix:///tmp/detail-{index}-{failed}.sock"
+                )));
+                view.refresh(cx);
+            });
+            h.visual.run_until_parked();
+            click(h.visual, selector);
+            h.view
+                .update(h.visual, |view, cx| view.load_detail(id.into(), cx));
+            h.visual.run_until_parked();
+            h.visual
+                .update(|_, app| assert_eq!(detail_revision(h.view.read(app)), Some(2)));
+            h.release_and_wait(release, old);
+            h.visual.update(|_, app| {
+                let view = h.view.read(app);
+                assert_eq!(detail_revision(view), Some(2));
+                assert!(!view.snapshot_stale && !view.detail_loading);
+                assert!(view.detail_refresh_error.is_none() && view.error.is_none());
+            });
+        }
+    }
+}
