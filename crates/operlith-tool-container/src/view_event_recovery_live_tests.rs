@@ -275,134 +275,9 @@ fn real_selected_detail_reconciles_after_disconnect(cx: &mut TestAppContext) {
     view.close(cx, &proxy);
 }
 
-#[derive(Clone, Copy)]
-enum Resource {
-    Image,
-    Network,
-    Volume,
-}
-
-impl Resource {
-    fn navigation(self) -> &'static str {
-        match self {
-            Self::Image => "container-resource-images",
-            Self::Network => "container-resource-networks",
-            Self::Volume => "container-resource-volumes",
-        }
-    }
-
-    fn key(self) -> &'static str {
-        match self {
-            Self::Image => "image",
-            Self::Network => "network",
-            Self::Volume => "volume",
-        }
-    }
-
-    fn label(self) -> &'static str {
-        match self {
-            Self::Image => "镜像",
-            Self::Network => "网络",
-            Self::Volume => "数据卷",
-        }
-    }
-
-    fn section(self) -> ContainerSection {
-        match self {
-            Self::Image => ContainerSection::Images,
-            Self::Network => ContainerSection::Networks,
-            Self::Volume => ContainerSection::Volumes,
-        }
-    }
-
-    fn list_id(self, view: &ContainerView) -> Option<&str> {
-        if view.section != self.section() || view.loading || view.snapshot_stale {
-            return None;
-        }
-        match self {
-            Self::Image => {
-                let [item] = view.images.as_ref()?.items.as_slice() else {
-                    return None;
-                };
-                assert!(item.repository_tags.iter().any(|tag| tag == "alpine:3.20"));
-                assert!(full_hex_id(
-                    item.id.strip_prefix("sha256:").unwrap_or_default()
-                ));
-                Some(&item.id)
-            }
-            Self::Network => {
-                let [item] = view.networks.as_ref()?.items.as_slice() else {
-                    return None;
-                };
-                assert_eq!(
-                    item.name.as_deref(),
-                    Some("operlith-c0-stream-5372d56d_resources-net")
-                );
-                assert_eq!(item.internal, Some(true));
-                assert!(full_hex_id(&item.id));
-                Some(&item.id)
-            }
-            Self::Volume => {
-                let [item] = view.volumes.as_ref()?.items.as_slice() else {
-                    return None;
-                };
-                assert_eq!(item.name, "operlith-c0-stream-5372d56d_resources-vol");
-                assert_eq!(item.driver.as_deref(), Some("local"));
-                Some(&item.name)
-            }
-        }
-    }
-
-    fn detail_matches(self, view: &ContainerView, id: &str) -> bool {
-        if view.section != self.section()
-            || view.detail_loading
-            || view.detail_refresh_error.is_some()
-            || view.selected_resource_id(self.key()) != Some(id)
-        {
-            return false;
-        }
-        match (&view.selected_detail, self) {
-            (Some(SelectedDetail::Image(detail)), Self::Image) => {
-                detail
-                    .summary
-                    .repository_tags
-                    .iter()
-                    .any(|tag| tag == "alpine:3.20")
-                    && detail.summary.size_bytes.is_some_and(|size| size > 0)
-            }
-            (Some(SelectedDetail::Network(detail)), Self::Network) => {
-                detail.summary.name.as_deref() == Some("operlith-c0-stream-5372d56d_resources-net")
-                    && detail.summary.internal == Some(true)
-                    && detail.summary.driver.as_deref() == Some("bridge")
-                    && detail.summary.scope.as_deref() == Some("local")
-            }
-            (Some(SelectedDetail::Volume(detail)), Self::Volume) => {
-                detail.summary.name == "operlith-c0-stream-5372d56d_resources-vol"
-                    && detail.summary.driver.as_deref() == Some("local")
-                    && detail.summary.mountpoint.as_deref() == Some("")
-                    && detail.options.is_empty()
-            }
-            _ => false,
-        }
-    }
-
-    fn click_row(self, view: &mut RecoveryView, id: &str) {
-        let column = match self {
-            Self::Image => "reference",
-            Self::Network | Self::Volume => "name",
-        };
-        let selector = format!("container-resource-{}-{id}-cell-{column}", self.key());
-        let bounds = view.visual.update(|window, _| {
-            window
-                .try_find(selector)
-                .map(|item| item.bounds())
-                .expect("资源行不可见")
-        });
-        view.visual
-            .simulate_click(bounds.center(), gpui_kit::Modifiers::default());
-        view.visual.run_until_parked();
-    }
-}
+#[path = "view_event_resource_support.rs"]
+mod resource_support;
+use resource_support::Resource;
 
 fn assert_read_only(stats: &Stats) {
     // 代理拒绝所有写请求，并将其计入 denied。
@@ -416,6 +291,7 @@ fn resource_recovery(
     proxy: &Proxy,
     fixture: &Fixture,
     resource: Resource,
+    manual: bool,
 ) {
     println!("开始核对{}详情", resource.label());
     let before = proxy.stats();
@@ -435,6 +311,8 @@ fn resource_recovery(
         stats.details > before.details && stats.active == 1 && resource.detail_matches(view, &id)
     });
     assert_read_only(&selected);
+    let prior = view.visual.update(|_, app| view.view.read(app).request_id);
+    let fault = Instant::now();
     proxy.set_mode("offline");
     view.manual_refresh();
     let offline = view.wait(cx, proxy, "资源断连", QUICK, |view, stats| {
@@ -456,8 +334,14 @@ fn resource_recovery(
         offline.details,
         "过期资源不能读取详情"
     );
+    let failed = view.visual.update(|_, app| view.view.read(app).request_id);
+    assert!(failed > prior);
     let recovery_start = Instant::now();
     proxy.set_mode("online");
+    if manual {
+        view.manual_refresh();
+        assert!(view.visual.update(|_, app| view.view.read(app).request_id) > failed);
+    }
     let recovered = view.wait(cx, proxy, "资源详情恢复", QUICK, |view, stats| {
         !view.snapshot_stale
             && view.connection_issue.is_none()
@@ -467,8 +351,10 @@ fn resource_recovery(
             && stats.details > offline.details
     });
     println!(
-        "{}列表与详情恢复耗时={}ms",
+        "{}手动={manual} 请求序号={prior}/{failed}/{} 故障至解除={:?} 列表与详情恢复耗时={}ms",
         resource.label(),
+        view.visual.update(|_, app| view.view.read(app).request_id),
+        recovery_start.duration_since(fault),
         recovery_start.elapsed().as_millis()
     );
     assert_read_only(&recovered);
@@ -507,11 +393,21 @@ fn resource_recovery(
 #[ignore = "需要显式指定含专属镜像、内部网络和只读空卷的 C0 代理"]
 #[gpui_kit::test]
 fn real_resource_details_reconcile_after_disconnect(cx: &mut TestAppContext) {
+    exercise_resources(cx, false);
+}
+
+#[ignore = "需要专属 C0 代理及合成资源，手动点击重试"]
+#[gpui_kit::test]
+fn real_resource_details_manual_retry(cx: &mut TestAppContext) {
+    exercise_resources(cx, true);
+}
+
+fn exercise_resources(cx: &mut TestAppContext, manual: bool) {
     let proxy = Proxy::from_env();
     let fixture = Fixture::from_env();
     let mut view = RecoveryView::open(cx, &proxy, &fixture.id);
     for resource in [Resource::Image, Resource::Network, Resource::Volume] {
-        resource_recovery(cx, &mut view, &proxy, &fixture, resource);
+        resource_recovery(cx, &mut view, &proxy, &fixture, resource, manual);
     }
     view.close(cx, &proxy);
 }
