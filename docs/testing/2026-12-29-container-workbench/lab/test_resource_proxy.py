@@ -217,6 +217,36 @@ class ResourceTests(unittest.TestCase):
             with self.subTest(path=path), self.assertRaises(ValueError):
                 scoped.project(scoped.route(path, ""), value)
 
+    def test_list_error_only_intercepts_allowed_lists(self):
+        handler = proxy.Handler.__new__(proxy.Handler)
+        handler.server = Mock(container_id=CONTAINER, resources=access())
+        handler.server.state.refresh.return_value = ("list-error", 0)
+        handler.reject = Mock()
+        handler.respond = Mock()
+        handler.read_extra_resource = Mock()
+        handler.read_resource = Mock()
+        for path in ("/images/json", "/networks", "/volumes", "/containers/json"):
+            with self.subTest(path=path):
+                handler.path = path
+                handler.respond.reset_mock()
+                handler.server.state.increment.reset_mock()
+                handler.do_GET()
+                handler.respond.assert_called_once()
+                self.assertEqual(handler.respond.call_args.args[0], 599)
+                handler.server.state.increment.assert_any_call(list_requests=1)
+                handler.server.state.increment.assert_any_call(list_errors=1)
+        handler.read_extra_resource.assert_not_called()
+        handler.read_resource.assert_not_called()
+        handler.reject.assert_not_called()
+        handler.respond.reset_mock()
+        handler.path = f"/volumes/{VOLUME_NAME}"
+        handler.do_GET()
+        handler.read_extra_resource.assert_called_once()
+        handler.path = "/volumes/other"
+        handler.do_GET()
+        handler.reject.assert_called_once()
+        handler.respond.assert_not_called()
+
     def test_handler_counts_and_uses_fixed_upstream(self):
         handler = proxy.Handler.__new__(proxy.Handler)
         scoped = access()

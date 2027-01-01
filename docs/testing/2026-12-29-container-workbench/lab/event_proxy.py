@@ -383,21 +383,19 @@ class Handler(BaseHTTPRequestHandler):
             if path == stats and not stats_query_allowed(url.query):
                 self.reject()
                 return
-            if path == "/containers/json":
+            listing = path == "/containers/json" or network_route == "list" or (route is not None and route.listing)
+            if listing:
                 state.increment(list_requests=1)
-            elif path == detail:
+            elif path == detail or network_route or route:
                 state.increment(detail_requests=1)
             elif path == stats:
                 state.increment(stats_requests=1)
-            elif network_route or route:
-                listing = network_route == "list" if network_route else route.listing
-                state.increment(**{"list_requests" if listing else "detail_requests": 1})
             mode, epoch = state.refresh()
             if mode == "offline":
                 state.increment(offline_requests=1)
                 self.disconnect()
                 return
-            if mode == "list-error" and path == "/containers/json":
+            if mode == "list-error" and listing:
                 state.increment(list_errors=1)
                 self.respond(599, b'{"message":"C2 synthetic unclassified response"}')
                 return
