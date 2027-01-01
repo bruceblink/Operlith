@@ -558,3 +558,7 @@ pub(super) fn state_is(view: &ContainerView, state: &str) -> bool {
             page.items.len() == 1 && page.items[0].state.as_deref() == Some(state)
         })
 }
+
+pub(super) fn full_hex_id(id: &str) -> bool {
+    id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
+}

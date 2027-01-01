@@ -6,7 +6,7 @@ use gpui_kit::{TestAppContext, test::TestWindowExt as _};
 
 use super::{
     ConnectionIssue, ContainerSection, ContainerView, SelectedDetail,
-    event_recovery_support::{Fixture, Proxy, RecoveryView, Stats, state_is},
+    event_recovery_support::{Fixture, Proxy, RecoveryView, Stats, full_hex_id, state_is},
 };
 
 #[path = "view_engine_restart_live_tests.rs"]
@@ -404,10 +404,6 @@ impl Resource {
     }
 }
 
-fn full_hex_id(id: &str) -> bool {
-    id.len() == 64 && id.bytes().all(|byte| byte.is_ascii_hexdigit())
-}
-
 fn assert_read_only(stats: &Stats) {
     // 代理拒绝所有写请求，并将其计入 denied。
     assert_eq!(stats.denied, 0, "代理不应收到被拒绝的请求");
@@ -418,6 +414,7 @@ fn resource_recovery(
     cx: &TestAppContext,
     view: &mut RecoveryView,
     proxy: &Proxy,
+    fixture: &Fixture,
     resource: Resource,
 ) {
     println!("开始核对{}详情", resource.label());
@@ -475,6 +472,7 @@ fn resource_recovery(
         recovery_start.elapsed().as_millis()
     );
     assert_read_only(&recovered);
+    fixture.check_resource(resource.key(), &id);
     let subscribed = view.wait(cx, proxy, "事件流恢复", QUICK, |_, stats| {
         stats.active == 1 && stats.subscriptions > selected.subscriptions
     });
@@ -513,7 +511,7 @@ fn real_resource_details_reconcile_after_disconnect(cx: &mut TestAppContext) {
     let fixture = Fixture::from_env();
     let mut view = RecoveryView::open(cx, &proxy, &fixture.id);
     for resource in [Resource::Image, Resource::Network, Resource::Volume] {
-        resource_recovery(cx, &mut view, &proxy, resource);
+        resource_recovery(cx, &mut view, &proxy, &fixture, resource);
     }
     view.close(cx, &proxy);
 }
