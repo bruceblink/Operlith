@@ -56,15 +56,27 @@ class PluginHandler(BaseHTTPRequestHandler):
     def log_message(self, _format, *_args):
         pass
 
+    def read_body(self):
+        length = int(self.headers.get("Content-Length", "0"))
+        if not 0 <= length <= 1024 * 1024:
+            raise ValueError("请求长度无效")
+        body = self.rfile.read(length)
+        if len(body) != length:
+            raise ValueError("请求正文不完整")
+        return body
+
     def do_POST(self):
         if self.path == "/Plugin.Activate":
+            # 激活请求可能带空对象。先读取正文，避免客户端仍在发送时关闭套接字。
+            try:
+                self.read_body()
+            except (ValueError, OSError):
+                self.send_error(400)
+                return
             response = {"Implements": ["authz"]}
         elif self.path in ("/AuthZPlugin.AuthZReq", "/AuthZPlugin.AuthZRes"):
             try:
-                length = int(self.headers.get("Content-Length", "0"))
-                if not 0 <= length <= 1024 * 1024:
-                    raise ValueError("请求长度无效")
-                request = json.loads(self.rfile.read(length))
+                request = json.loads(self.read_body())
                 denied = authorize(request) if self.path.endswith("AuthZReq") else None
                 if denied is not None:
                     counters = ROOT / "counts.json"
