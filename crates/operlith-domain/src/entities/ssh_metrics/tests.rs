@@ -199,3 +199,111 @@ fn reject_invalid_timing_without_confusing_it_with_zero_activity() {
         Ok(Rates::gap(Gap::FirstSample))
     );
 }
+
+#[test]
+fn late_frames_cannot_replace_the_active_baseline() {
+    let period = Duration::from_secs(5);
+    let frame = |counters, seconds| TimedCounters {
+        counters,
+        started: Duration::from_secs(seconds),
+    };
+    for generation in 1..=100 {
+        let mut stream = MetricStream::new(1, generation);
+        let current = Counters {
+            generation,
+            ..baseline()
+        };
+        let now = Duration::from_secs(12);
+        assert_eq!(
+            stream.accept(frame(current, 10), now, period),
+            Ok(Rates::gap(Gap::FirstSample))
+        );
+        let newer = Counters {
+            generation,
+            ..next()
+        };
+        for foreign in [
+            Counters { source: 2, ..newer },
+            Counters {
+                generation: generation - 1,
+                ..newer
+            },
+        ] {
+            assert_eq!(
+                stream.accept(frame(foreign, 11), now, period),
+                Err(RejectedSample::WrongOwner)
+            );
+        }
+        for stale in [
+            frame(
+                Counters {
+                    sequence: 2,
+                    ..newer
+                },
+                11,
+            ),
+            frame(
+                Counters {
+                    sequence: 3,
+                    ..newer
+                },
+                11,
+            ),
+            frame(
+                Counters {
+                    sequence: 6,
+                    ..current
+                },
+                11,
+            ),
+            frame(newer, 10),
+        ] {
+            assert_eq!(
+                stream.accept(stale, now, period),
+                Err(RejectedSample::OutOfOrder)
+            );
+        }
+        let next = newer;
+        assert_eq!(
+            stream.accept(frame(next, 12), now, period),
+            Ok(next.since(Some(&current)))
+        );
+    }
+}
+
+#[test]
+fn expired_baseline_restarts_without_bridging_the_gap() {
+    let mut stream = MetricStream::new(1, 1);
+    let p = Duration::from_secs(5);
+    let first = TimedCounters {
+        counters: baseline(),
+        started: Duration::ZERO,
+    };
+    let second = TimedCounters {
+        counters: next(),
+        started: p * 2,
+    };
+    assert_eq!(
+        stream.accept(first, p * 2, p),
+        Err(RejectedSample::InvalidTime(Freshness::Expired))
+    );
+    assert_eq!(stream.accept(first, p, p), Ok(Rates::gap(Gap::FirstSample)));
+    assert_eq!(
+        stream.accept(second, p * 2, p),
+        Ok(Rates::gap(Gap::FirstSample))
+    );
+    let third = TimedCounters {
+        counters: Counters {
+            sequence: 5,
+            uptime: Duration::from_secs(18),
+            ..next()
+        },
+        started: p * 3,
+    };
+    assert_eq!(
+        stream
+            .accept(third, p * 3, p)
+            .map(|rates| rates.bytes_per_second),
+        Ok(Ok([0.0; 2]))
+    );
+}

@@ -133,5 +133,60 @@ impl TimedCounters {
     }
 }
 
+/// 每次切换目标或重连时由调用方创建新实例，代次不得复用。
+/// 关闭时丢弃实例，收到回复不能自行切换来源。
+pub struct MetricStream {
+    source: u64,
+    generation: u64,
+    previous: Option<TimedCounters>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RejectedSample {
+    WrongOwner,
+    OutOfOrder,
+    InvalidTime(Freshness),
+}
+
+impl MetricStream {
+    pub fn new(source: u64, generation: u64) -> Self {
+        Self {
+            source,
+            generation,
+            previous: None,
+        }
+    }
+
+    /// 拒绝的样本不改变基线。旧基线过期时只保留新起点，不跨空档计算。
+    pub fn accept(
+        &mut self,
+        sample: TimedCounters,
+        now: Duration,
+        period: Duration,
+    ) -> Result<Rates, RejectedSample> {
+        let c = sample.counters;
+        if (c.source, c.generation) != (self.source, self.generation) {
+            return Err(RejectedSample::WrongOwner);
+        }
+        sample
+            .check_age(now, period)
+            .map_err(RejectedSample::InvalidTime)?;
+        if self.previous.is_some_and(|prev| {
+            c.sequence <= prev.counters.sequence
+                || sample.started <= prev.started
+                || c.uptime <= prev.counters.uptime
+        }) {
+            return Err(RejectedSample::OutOfOrder);
+        }
+        let rates = match sample.live_rates(self.previous.as_ref(), now, period) {
+            Ok(rates) => rates,
+            Err(Freshness::Expired) => Rates::gap(Gap::FirstSample),
+            Err(error) => return Err(RejectedSample::InvalidTime(error)),
+        };
+        self.previous = Some(sample);
+        Ok(rates)
+    }
+}
+
 #[cfg(test)]
 mod tests;
