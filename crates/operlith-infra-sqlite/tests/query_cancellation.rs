@@ -22,15 +22,45 @@ async fn cancel_interrupts_running_query_without_affecting_next_query()
     driver
         .execute(
             &config,
-            &Query::new("CREATE TEMP TABLE connection_probe (id INTEGER)"),
+            &Query::new("CREATE TEMP TABLE connection_probe (id INTEGER, origin TEXT)"),
         )
         .await?;
     driver
         .execute(
             &config,
-            &Query::new("INSERT INTO connection_probe VALUES (42)"),
+            &Query::new("INSERT INTO connection_probe VALUES (42, 'temp')"),
         )
         .await?;
+    // 同名主表也返回 42，因此仅检查结果值无法证明重查使用了原临时表。
+    for sql in [
+        "CREATE TABLE main.connection_probe (id INTEGER, origin TEXT)",
+        "INSERT INTO main.connection_probe VALUES (42, 'main')",
+        "CREATE INDEX temp.temp_probe_idx ON connection_probe(id)",
+    ] {
+        driver.execute(&config, &Query::new(sql)).await?;
+    }
+    let sql = "SELECT id, origin FROM connection_probe WHERE id = 42";
+    let plan = Query::new(format!("EXPLAIN QUERY PLAN {sql}"));
+    let control = driver
+        .execute(
+            &config,
+            &Query::new(
+                "EXPLAIN QUERY PLAN SELECT id, origin FROM main.connection_probe WHERE id = 42",
+            ),
+        )
+        .await?;
+    assert!(!control.rows.is_empty());
+    assert!(
+        control.rows.iter().all(
+            |r| matches!(r.values.last(), Some(Value::Text(t)) if !t.contains("temp_probe_idx"))
+        )
+    );
+    let before = driver.execute(&config, &plan).await?;
+    assert!(
+        before.rows.iter().any(
+            |r| matches!(r.values.last(),Some(Value::Text(t)) if t.contains("temp_probe_idx"))
+        )
+    );
     let handle = Arc::new(AtomicU64::new(0));
     let query_task = {
         let driver = driver.clone();
@@ -77,10 +107,21 @@ async fn cancel_interrupts_running_query_without_affecting_next_query()
 
     let next = tokio::time::timeout(
         Duration::from_secs(3),
-        driver.execute(&config, &Query::new("SELECT id FROM connection_probe")),
+        driver.execute(&config, &Query::new(sql)),
     )
     .await??;
     assert!(matches!(next.rows[0].values[0], Value::Int(42)));
+    assert_eq!(next.rows.len(), 1);
+    assert!(matches!(&next.rows[0].values[1],Value::Text(origin) if origin=="temp"));
+    let after =
+        tokio::time::timeout(Duration::from_secs(3), driver.execute(&config, &plan)).await??;
+    assert_eq!(before.rows.len(), after.rows.len());
+    for (a, b) in before.rows.iter().zip(&after.rows) {
+        assert!(
+            matches!((a.values.last(),b.values.last()),(Some(Value::Text(x)),Some(Value::Text(y))) if x==y),
+            "重查计划来源发生变化"
+        );
+    }
     assert!(
         driver.cancel_query(&config, backend_id).await.is_err(),
         "已完成的查询不能取消后续查询"
