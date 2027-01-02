@@ -26,6 +26,7 @@ pub mod resource_limits;
 pub mod schema;
 pub mod ssh;
 pub mod ssh_diagnostic;
+pub mod ssh_metrics;
 pub mod ssh_remote_path;
 pub mod transaction;
 pub mod transfer;
