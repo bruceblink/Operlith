@@ -84,6 +84,22 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(self.state.values["replay_failed"], 0)
         self.assertIsNone(self.state.claim())
 
+    def test_incomplete_pause_cannot_seed_replay_after_disconnect(self):
+        output = io.BytesIO()
+        writer = EventWriter(output, self.state, ID)
+        for result in (None, 0, 32):
+            with self.subTest(result=result), patch.object(output, "write", return_value=result):
+                with self.assertRaises(OSError):
+                    writer.write(event("pause"))
+                saved = json.loads((self.root / "stats.json").read_bytes())
+                self.assertEqual(saved["replay_captured"], 0)
+                self.assertEqual(saved["forwarded"], 0)
+                self.assertEqual(self.state.frames, [])
+        self.capture()
+        saved = json.loads((self.root / "stats.json").read_bytes())
+        self.assertEqual(saved["replay_captured"], 2)
+        self.assertEqual(saved["forwarded"], 1)
+
     def test_partial_socket_write_never_counts_a_complete_batch(self):
         self.capture()
         self.state.increment(held=1)

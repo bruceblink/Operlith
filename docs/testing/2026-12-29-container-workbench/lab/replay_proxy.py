@@ -103,16 +103,20 @@ class EventWriter:
             if data.startswith(b"{") and self.state.withhold(data, self.identifier):
                 # 基类在本次写入后计数，线程标记使暂存帧不计为真实转发。
                 return len(data)
-            result = self.writer.write(data)
+            result = self._write_complete(data)
             if data.startswith(b"{"):
                 self.state.capture_pause(data, self.identifier)
             return result
 
+    def _write_complete(self, data):
+        # 短写可能已发出半帧，不能整批重发、留作重放或计为成功。
+        if self.writer.write(data) != len(data):
+            raise OSError("事件数据未完整写入")
+        return len(data)
+
     def batch(self, data):
         with self.lock:
-            # 短写可能已发出半帧，不能整批重发或计为成功。
-            if self.writer.write(data) != len(data):
-                raise OSError("事件重放批次未完整写入")
+            self._write_complete(data)
             self.writer.flush()
 
 
