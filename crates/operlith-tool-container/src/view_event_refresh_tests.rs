@@ -204,6 +204,15 @@ fn event_refresh_failure_keeps_stale_snapshot_and_retries_with_quiet_stream(
 
 #[gpui_kit::test]
 fn event_refresh_old_endpoint_cannot_write_or_schedule_new_endpoint(cx: &mut TestAppContext) {
+    check_late_event_refresh(cx, true);
+}
+
+#[gpui_kit::test]
+fn event_refresh_old_endpoint_success_cannot_replace_new_snapshot(cx: &mut TestAppContext) {
+    check_late_event_refresh(cx, false);
+}
+
+fn check_late_event_refresh(cx: &mut TestAppContext, fail: bool) {
     use operlith_domain::traits::ContainerEventHint;
     use std::time::{Duration, Instant};
     let mut h = setup(cx);
@@ -211,7 +220,7 @@ fn event_refresh_old_endpoint_cannot_write_or_schedule_new_endpoint(cx: &mut Tes
     let old = h.view.update(h.visual, |view, _| {
         view.event_inbox_for_test().expect("旧端点事件集合")
     });
-    let failure = h.driver.delay(Operation::List, true);
+    let delayed = h.driver.delay(Operation::List, fail);
     old.record(ContainerEventHint::ReconcileAll);
     h.view.update(h.visual, |view, cx| {
         assert!(view.event_refresh_tick(&old, Instant::now() + Duration::from_secs(1), cx));
@@ -224,7 +233,8 @@ fn event_refresh_old_endpoint_cannot_write_or_schedule_new_endpoint(cx: &mut Tes
     });
     h.visual.run_until_parked();
     let new_request = h.generation();
-    h.release_and_wait(failure, old_request);
+    assert_ne!(old_request, new_request);
+    h.release_and_wait(delayed, old_request);
     old.record(ContainerEventHint::ReconcileAll);
     h.view.update(h.visual, |view, cx| {
         assert!(!view.event_refresh_tick(&old, Instant::now() + Duration::from_secs(60), cx));
