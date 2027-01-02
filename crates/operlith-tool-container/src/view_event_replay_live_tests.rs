@@ -13,6 +13,16 @@ use super::{
 #[ignore = "需要专属 C0 容器与支持有界事件重放的私有代理"]
 #[gpui_kit::test]
 fn real_replayed_events_reconcile_one_held_list(cx: &mut TestAppContext) {
+    replay(cx, false);
+}
+
+#[ignore = "需要专属容器、镜像、网络、卷和溢出代理"]
+#[gpui_kit::test]
+fn overflow_resource_readback(cx: &mut TestAppContext) {
+    replay(cx, true);
+}
+
+fn replay(cx: &mut TestAppContext, resources: bool) {
     let proxy = Proxy::from_env();
     let mut fixture = Fixture::from_env();
     let mut view = RecoveryView::open(cx, &proxy, &fixture.id);
@@ -26,8 +36,15 @@ fn real_replayed_events_reconcile_one_held_list(cx: &mut TestAppContext) {
         |v, s| state_is(v, "running") && s.forwarded > paused.forwarded && s.lists > paused.lists,
     );
     view.observe_for(cx, Duration::from_millis(750));
+    if resources {
+        view.select_container(&fixture.id);
+        view.wait(cx, &proxy, "运行详情", super::QUICK, |v, _| {
+            super::selected_is(v, &fixture.id, "running")
+        });
+    }
+    let prior = view.visual.update(|_, app| view.view.read(app).request_id);
     let baseline = proxy.stats();
-    let started_at = fixture.started_at();
+    let started_at = fixture.scoped_started_at(resources);
     assert_eq!(baseline.subscriptions, 1);
     assert_eq!(baseline.active, 1);
     assert_eq!(proxy_count(&proxy, "replayed"), 0);
@@ -60,7 +77,11 @@ fn real_replayed_events_reconcile_one_held_list(cx: &mut TestAppContext) {
                 && proxy_count(&proxy, "captured_unpause") == 1
         },
     );
-    assert_eq!(fixture.started_at(), started_at, "暂停和恢复不改变启动时间");
+    assert_eq!(
+        fixture.scoped_started_at(resources),
+        started_at,
+        "暂停和恢复不改变启动时间"
+    );
     view.observe_for(cx, Duration::from_millis(500));
     assert!(view.visual.update(|_, app| view.view.read(app).loading));
     assert_eq!(proxy.stats().lists, held.lists, "暂存期间不得并发读取");
@@ -98,7 +119,11 @@ fn real_replayed_events_reconcile_one_held_list(cx: &mut TestAppContext) {
         assert_eq!(page.items.len(), 1);
         assert_eq!(page.items[0].id, fixture.id);
     });
-    assert_eq!(fixture.started_at(), started_at, "真实容器仍在运行");
+    assert_eq!(
+        fixture.scoped_started_at(resources),
+        started_at,
+        "真实容器仍在运行"
+    );
     view.observe_for(cx, Duration::from_millis(1000));
     let quiet = proxy.stats();
     assert_eq!(quiet.lists, recovered.lists, "重放后不得继续补读");
@@ -116,6 +141,27 @@ fn real_replayed_events_reconcile_one_held_list(cx: &mut TestAppContext) {
         started.elapsed() < Duration::from_secs(25),
         "须早于周期核对"
     );
+    if resources {
+        assert_eq!(proxy_count(&proxy, "overflow_sent"), 20_000);
+        assert_eq!(proxy_count(&proxy, "overflow_dropped"), 20_000);
+        assert_eq!(fixture.verified_paused(), Some(false));
+        let current = view.visual.update(|_, app| {
+            let v = view.view.read(app);
+            assert!(super::selected_is(v, &fixture.id, "running"));
+            v.request_id
+        });
+        assert_ne!(prior, current);
+        assert!(quiet.details > held.details);
+        super::muted_tests::check_related(cx, &mut view, &proxy, &fixture, false);
+        let end = proxy.stats();
+        super::assert_read_only(&end);
+        assert_eq!(end.subscriptions, 1);
+        println!(
+            "溢出丢帧=20000 请求={prior}/{current} 订阅={} 四类核对={:?}",
+            end.subscriptions,
+            started.elapsed()
+        );
+    }
     view.close(cx, &proxy);
     assert_eq!(proxy.stats().active, 0);
 }

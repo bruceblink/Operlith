@@ -285,6 +285,16 @@ impl Fixture {
 
     /// 只读取经身份核验的专属 C0 容器启动时间。
     pub(super) fn started_at(&self) -> String {
+        self.scoped_started_at(false)
+    }
+
+    pub(super) fn scoped_started_at(&self, resources: bool) -> String {
+        let (network, mounts) = if resources {
+            self.check_resource_state("volume", "operlith-c0-stream-5372d56d_resources-vol", false);
+            ("operlith-c0-stream-5372d56d_resources-net", "1")
+        } else {
+            ("none", "0")
+        };
         assert_eq!(self.verified_paused(), Some(false), "容器身份或状态已变化");
         let format = "{{.Id}}|{{.Name}}|{{index .Config.Labels \"com.docker.compose.project\"}}|{{index .Config.Labels \"com.docker.compose.service\"}}|{{index .Config.Labels \"operlith.c0.fixture\"}}|{{.Image}}|{{.HostConfig.NetworkMode}}|{{.HostConfig.Privileged}}|{{json .HostConfig.PortBindings}}|{{len .Mounts}}|{{.State.StartedAt}}";
         let output = self
@@ -302,10 +312,10 @@ impl Fixture {
                 && fields[4] == FIXTURE
                 && fields[5]
                     == "sha256:d9e853e87e55526f6b2917df91a2115c36dd7c696a35be12163d44e6e2a4b6bc"
-                && fields[6] == "none"
+                && fields[6] == network
                 && fields[7] == "false"
                 && matches!(fields[8], "null" | "{}")
-                && fields[9] == "0"
+                && fields[9] == mounts
                 && !fields[10].starts_with("0001-01-01"),
             "专属容器运行范围不匹配"
         );
