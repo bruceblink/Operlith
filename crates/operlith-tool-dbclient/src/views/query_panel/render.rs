@@ -34,7 +34,7 @@ impl Render for QueryPanel {
         let query_context_schema = {
             let connection_available = self.connection.is_some();
             let schemas = self.schema_cache.read().all_schemas.clone();
-            let schema = self.active_schema.clone();
+            let schema = self.displayed_schema(cx);
             let current_schema = schema.clone();
             let panel = cx.entity();
             let schema_label = schema.unwrap_or_else(|| "未选择".into());

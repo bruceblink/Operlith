@@ -529,3 +529,48 @@ impl QueryPanel {
         self.tabs.clone()
     }
 }
+
+#[gpui_kit::test]
+fn reopened_schema_can_switch_back_to_panel_default(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::component::init);
+    let service = Arc::new(ConnectionService::new(
+        HashMap::new(),
+        Arc::new(NoopStorage::default()),
+    ));
+    let (panel, cx) = cx.add_window_view(|window, cx| {
+        QueryPanel::new(
+            service,
+            SchemaCache::new_shared(),
+            operlith_ui::ResultMemoryBudget::default(),
+            window,
+            cx,
+        )
+    });
+    cx.update(|window, app| {
+        panel.update(app, |panel, cx| {
+            assert!(panel.set_active_schema(Some("sales".into()), window, cx));
+            assert!(panel.add_tab(window, cx));
+            panel.tabs[1].update(cx, |tab, cx| {
+                tab.restore_draft("select 42".into(), Some("sales".into()), window, cx)
+            });
+            panel.close_tab_inner(1, window, cx);
+            assert!(panel.set_active_schema(Some("reports".into()), window, cx));
+            panel.reopen_last_closed_draft(window, cx);
+            assert_eq!(panel.tabs.len(), 2);
+            let restored = panel.tabs[1].clone();
+            assert_eq!(restored.read(cx).active_schema.as_deref(), Some("sales"));
+            assert_eq!(panel.displayed_schema(cx).as_deref(), Some("sales"));
+            panel.select_tab(0, window, cx);
+            assert_eq!(panel.displayed_schema(cx).as_deref(), Some("reports"));
+            panel.select_tab(1, window, cx);
+            let prior = restored.read(cx).run_seq;
+            assert!(panel.set_active_schema(Some("reports".into()), window, cx));
+            assert_eq!(restored.read(cx).active_schema.as_deref(), Some("reports"));
+            assert_ne!(restored.read(cx).run_seq, prior);
+            assert_eq!(
+                restored.read(cx).draft_text(cx).as_deref(),
+                Some("select 42")
+            );
+        });
+    });
+}
