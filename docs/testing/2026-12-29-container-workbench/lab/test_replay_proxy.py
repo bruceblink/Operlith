@@ -3,6 +3,7 @@
 import io
 import json
 from pathlib import Path
+import socket
 import tempfile
 import threading
 import unittest
@@ -82,6 +83,27 @@ class ReplayTests(unittest.TestCase):
         self.assertEqual(self.state.values["replay_done"], 1)
         self.assertEqual(self.state.values["replay_failed"], 0)
         self.assertIsNone(self.state.claim())
+
+    def test_partial_socket_write_never_counts_a_complete_batch(self):
+        self.capture()
+        self.state.increment(held=1)
+        (self.root / "replay").write_text("run", encoding="ascii")
+        sender, receiver = socket.socketpair()
+        with sender, receiver, sender.makefile("wb", buffering=0) as output:
+            # 固定首批只写半帧，不依赖各系统对发送缓冲区大小的取整规则。
+            sender.settimeout(2)
+            receiver.settimeout(2)
+            write = output.write
+            with patch.object(output, "write", side_effect=lambda data: write(data[:32])) as short:
+                replay(EventWriter(output, self.state, ID), self.state, threading.Event(), sender)
+                short.assert_called_once()
+            sender.shutdown(socket.SHUT_WR)
+            received = b"".join(iter(lambda: receiver.recv(8192), b""))
+        batch = (event("unpause") + event("pause")) * 256
+        self.assertEqual(received, batch[:32])
+        self.assertEqual(self.state.values["replayed"], 0)
+        self.assertEqual(self.state.values["replay_done"], 0)
+        self.assertEqual(self.state.values["replay_failed"], 1)
 
     def test_invalid_trigger_and_missing_pair_fail_closed(self):
         path = self.root / "replay"
