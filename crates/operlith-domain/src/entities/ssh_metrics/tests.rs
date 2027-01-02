@@ -1,0 +1,131 @@
+use super::*;
+
+fn baseline() -> Counters {
+    Counters {
+        source: 1,
+        generation: 1,
+        sequence: 3,
+        uptime: Duration::from_secs(10),
+        cpu: Some([100; 8]),
+        network: Some([1_000, 2_000]),
+    }
+}
+
+fn next() -> Counters {
+    Counters {
+        sequence: 4,
+        uptime: Duration::from_millis(12_500),
+        cpu: Some([112, 100, 108, 170, 105, 100, 100, 105]),
+        network: Some([3_560, 2_000]),
+        ..baseline()
+    }
+}
+
+#[test]
+fn uses_remote_elapsed_time_and_excludes_wait_and_steal_from_execution() {
+    let result = next().since(Some(&baseline()));
+    assert_eq!(result.execution_percent, Ok(20.0));
+    assert_eq!(result.bytes_per_second, Ok([1024.0, 0.0]));
+}
+
+#[test]
+fn invalid_intervals_never_imply_idle() {
+    let prev = baseline();
+    assert_eq!(next().since(None), Rates::gap(Gap::FirstSample));
+    for (current, reason) in [
+        (
+            Counters {
+                source: 2,
+                ..next()
+            },
+            Gap::SourceChanged,
+        ),
+        (
+            Counters {
+                generation: 2,
+                ..next()
+            },
+            Gap::SourceChanged,
+        ),
+        (
+            Counters {
+                sequence: 3,
+                ..next()
+            },
+            Gap::Discontinuous,
+        ),
+        (
+            Counters {
+                sequence: 5,
+                ..next()
+            },
+            Gap::Discontinuous,
+        ),
+        (
+            Counters {
+                uptime: prev.uptime,
+                ..next()
+            },
+            Gap::Clock,
+        ),
+        (
+            Counters {
+                uptime: Duration::ZERO,
+                ..next()
+            },
+            Gap::Clock,
+        ),
+    ] {
+        assert_eq!(current.since(Some(&prev)), Rates::gap(reason));
+    }
+}
+
+#[test]
+fn fields_fail_independently() {
+    let prev = baseline();
+    let mut current = next();
+    current.network = Some([999, 3_000]);
+    assert_eq!(current.since(Some(&prev)).bytes_per_second, Err(Gap::Reset));
+    assert_eq!(current.since(Some(&prev)).execution_percent, Ok(20.0));
+    current.network = None;
+    assert_eq!(
+        current.since(Some(&prev)).bytes_per_second,
+        Err(Gap::Missing)
+    );
+    current = next();
+    current.cpu = Some([112, 100, 108, 170, 99, 100, 100, 105]);
+    assert_eq!(
+        current.since(Some(&prev)).execution_percent,
+        Err(Gap::Reset)
+    );
+    assert_eq!(
+        current.since(Some(&prev)).bytes_per_second,
+        Ok([1024.0, 0.0])
+    );
+    current.cpu = prev.cpu;
+    assert_eq!(
+        current.since(Some(&prev)).execution_percent,
+        Err(Gap::NoTicks)
+    );
+    current.cpu = None;
+    assert_eq!(
+        current.since(Some(&prev)).execution_percent,
+        Err(Gap::Missing)
+    );
+}
+
+#[test]
+fn differences_are_exact_before_float_conversion() {
+    let mut prev = baseline();
+    prev.cpu = Some([0; 8]);
+    prev.network = Some([u64::MAX - 1, 0]);
+    let mut current = next();
+    current.cpu = Some([u64::MAX; 8]);
+    current.network = Some([u64::MAX, 0]);
+    let result = current.since(Some(&prev));
+    assert_eq!(result.execution_percent, Ok(62.5));
+    assert_eq!(result.bytes_per_second, Ok([0.4, 0.0]));
+    prev.sequence = u64::MAX;
+    current.sequence = 0;
+    assert_eq!(current.since(Some(&prev)), Rates::gap(Gap::Discontinuous));
+}
