@@ -123,6 +123,22 @@ impl QueryPanel {
         self.set_connection_inner(conn, window, cx);
     }
 
+    // 关闭后重开的草稿可保留原 Schema。面板默认值不代表当前标签的执行上下文。
+    pub(super) fn displayed_schema(&self, cx: &gpui_kit::App) -> Option<String> {
+        self.tabs.get(self.active).map_or_else(
+            || self.active_schema.clone(),
+            |tab| tab.read(cx).active_schema.clone(),
+        )
+    }
+
+    fn schema_matches(&self, schema: &Option<String>, cx: &gpui_kit::App) -> bool {
+        self.active_schema == *schema
+            && self
+                .tabs
+                .iter()
+                .all(|tab| tab.read(cx).active_schema == *schema)
+    }
+
     /// Applies a Schema change after the user has accepted the context reset.
     fn set_active_schema_inner(
         &mut self,
@@ -130,7 +146,7 @@ impl QueryPanel {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) -> bool {
-        if self.active_schema == schema {
+        if self.schema_matches(&schema, cx) {
             return true;
         }
         if !self.guard_manual_transaction_context(window, cx) {
@@ -159,7 +175,7 @@ impl QueryPanel {
         F: FnOnce(&mut Self, &mut Window, &mut Context<Self>) + 'static,
     {
         let normalized = schema.filter(|s| !s.is_empty());
-        if self.active_schema == normalized {
+        if self.schema_matches(&normalized, cx) {
             on_applied(self, window, cx);
             return true;
         }
