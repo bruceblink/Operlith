@@ -7,6 +7,7 @@ use std::time::Duration;
 struct Strip {
     now: Duration,
     target: u64,
+    host: &'static str,
     generation: u64,
     sample: TimedCounters,
     rates: Rates,
@@ -32,6 +33,7 @@ impl Strip {
         Self {
             now: Duration::from_secs(5),
             target: 1,
+            host: "",
             generation: 1,
             sample: TimedCounters {
                 counters,
@@ -99,7 +101,26 @@ impl Render for Strip {
         {
             row = row.child(div().debug_selector(|| "rm-metrics".into()).child(label));
         }
-        div().size_full().flex().flex_col().justify_end().child(row)
+        let mut panel = div().size_full().flex().flex_col().justify_end();
+        if !self.host.is_empty() {
+            let width = window.viewport_size().width;
+            let line_len = if width < px(720.) { 28 } else { 56 };
+            let chars = self.host.chars().collect::<Vec<_>>();
+            let lines = chars
+                .chunks(line_len)
+                .map(|line| line.iter().collect::<String>())
+                .collect::<Vec<_>>()
+                .join("\n");
+            panel = panel.child(
+                div()
+                    .debug_selector(|| "rm-host".into())
+                    .w_full()
+                    .px(px(8.))
+                    .text_size(px(12.))
+                    .child(lines),
+            );
+        }
+        panel.child(row)
     }
 }
 
@@ -143,4 +164,34 @@ fn reconnect_hides_prior_generation_even_on_same_host() {
     let mut strip = Strip::synthetic();
     strip.generation += 1;
     assert_eq!(strip.labels(), ("等待采样", "尚无记录", None));
+}
+
+#[gpui_kit::test]
+fn long_host_keeps_status_inside_strip(cx: &mut TestAppContext) {
+    let (_, ui) = cx.add_window_view(|_, _| Strip {
+        host: "production-analytics-primary-replica-az3.ap-northeast-1.example.test",
+        ..Strip::synthetic()
+    });
+    for width in [360., 720., 960., 1200., 360.] {
+        ui.simulate_resize(size(px(width), px(480.)));
+        ui.run_until_parked();
+        let row = ui.debug_bounds("rm-strip").unwrap();
+        let host = ui.debug_bounds("rm-host").unwrap();
+        assert!(
+            host.size.height > px(0.) && host.right() <= px(width) && host.bottom() <= row.origin.y
+        );
+        let mut right = px(0.);
+        for key in ["rm-target", "rm-terminal", "rm-sampling", "rm-time"] {
+            let cell = ui.debug_bounds(key).unwrap();
+            assert!(
+                cell.size.width > px(0.) && cell.origin.x >= right && cell.right() <= px(width),
+                "{width}: {key} {cell:?}"
+            );
+            assert!(
+                cell.origin.y >= row.origin.y && cell.bottom() <= row.bottom(),
+                "{width}: {key} {cell:?}"
+            );
+            right = cell.right();
+        }
+    }
 }
