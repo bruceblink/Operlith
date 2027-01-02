@@ -62,21 +62,7 @@ fn readback(cx: &mut TestAppContext, manual: bool) {
         "{label}请求={prior}/{current} 故障至容器恢复={:?}",
         fault.elapsed()
     );
-    for resource in [Resource::Image, Resource::Network, Resource::Volume] {
-        let old = proxy.stats();
-        view.click(resource.navigation());
-        view.wait(cx, &proxy, "列表回读", QUICK, |v, s| {
-            s.lists > old.lists && resource.list_id(v).is_some()
-        });
-        let target = view
-            .visual
-            .update(|_, app| resource.list_id(view.view.read(app)).unwrap().to_owned());
-        resource.click_row(&mut view, &target);
-        view.wait(cx, &proxy, "详情回读", QUICK, |v, s| {
-            s.details > old.details && resource.detail_matches(v, &target)
-        });
-        fixture.check_resource_state(resource.key(), &target, true);
-    }
+    check_related(cx, &mut view, &proxy, &fixture, true);
     let end = proxy.stats();
     assert_eq!(end.forwarded, before.forwarded);
     assert_eq!(end.subscriptions, recovered.subscriptions);
@@ -85,4 +71,28 @@ fn readback(cx: &mut TestAppContext, manual: bool) {
     println!("同次丢失四类核对耗时={:?}", fault.elapsed());
     fixture.set_paused(false);
     view.close(cx, &proxy);
+}
+
+pub(super) fn check_related(
+    cx: &TestAppContext,
+    view: &mut RecoveryView,
+    proxy: &Proxy,
+    fixture: &Fixture,
+    paused: bool,
+) {
+    for resource in [Resource::Image, Resource::Network, Resource::Volume] {
+        let old = proxy.stats();
+        view.click(resource.navigation());
+        view.wait(cx, proxy, "列表回读", QUICK, |v, s| {
+            s.lists > old.lists && resource.list_id(v).is_some()
+        });
+        let target = view
+            .visual
+            .update(|_, app| resource.list_id(view.view.read(app)).unwrap().to_owned());
+        resource.click_row(view, &target);
+        view.wait(cx, proxy, "详情回读", QUICK, |v, s| {
+            s.details > old.details && resource.detail_matches(v, &target)
+        });
+        fixture.check_resource_state(resource.key(), &target, paused);
+    }
 }

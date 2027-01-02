@@ -189,3 +189,19 @@ for FOUND in \
   [[ -z "$FOUND" ]] || exit 1
 done
 ```
+
+## 代理队列溢出后自动补读
+
+沿用本文准备、身份校验和清理步骤。使用新的专属资源与空运行目录，不复用旧代理。启动代理时用以下两行代替原来的 event_proxy.py 命令：
+
+```zsh
+(umask 077; setopt noclobber; print -r -- idle > "$RUN_DIR/replay") || exit 1
+python3 -B "$PROXY_LAB/overflow_proxy.py" "$RUN_DIR" "$STREAM_ID"
+```
+
+保留本文测试环境变量，仅把测试名替换为
+`view::event_recovery_live_tests::replay_tests::overflow_resource_readback`。
+用例先选中运行中的容器。第 4 次列表请求持有暂停快照，代理单帧队列丢弃 20,000 条恢复事件。
+释放快照后，核对自动补读的列表和详情，再逐一打开关联镜像、网络和只读卷，与独立 inspect 比较。
+2027-01-02 本机离屏样本：请求代次 4 → 8，订阅 1，四类核对耗时 3.812 秒，视图和会话释放耗时 82 毫秒。
+不代表手动重试或底层传输溢出验收。
