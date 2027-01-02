@@ -3,6 +3,16 @@ use super::*;
 #[ignore = "需要专属 C0 资源和丢弃事件的代理"]
 #[gpui_kit::test]
 fn manual_readback_after_missing_event(cx: &mut TestAppContext) {
+    readback(cx, true);
+}
+
+#[ignore = "需要专属 C0 资源及静默事件代理，等待真实周期核对"]
+#[gpui_kit::test]
+fn periodic_readback_after_missing_event(cx: &mut TestAppContext) {
+    readback(cx, false);
+}
+
+fn readback(cx: &mut TestAppContext, manual: bool) {
     let proxy = Proxy::from_env();
     let mut fixture = Fixture::from_env();
     let id = fixture.id.clone();
@@ -13,6 +23,10 @@ fn manual_readback_after_missing_event(cx: &mut TestAppContext) {
     view.select_container(&id);
     view.wait(cx, &proxy, "容器详情", QUICK, |v, _| {
         selected_is(v, &id, "running")
+    });
+    // 先完成订阅建立后的补读，避免把启动时的刷新误判为周期恢复。
+    view.wait(cx, &proxy, "订阅后补读", QUICK, |v, s| {
+        s.lists >= 2 && state_is(v, "running") && selected_is(v, &id, "running")
     });
     proxy.set_mode("mute");
     let before = view.wait(cx, &proxy, "开始静默", QUICK, |_, s| s.mode == "mute");
@@ -26,18 +40,26 @@ fn manual_readback_after_missing_event(cx: &mut TestAppContext) {
     // 反例：真实状态已改变，但旧详情没有收到事件。
     view.visual
         .update(|_, app| assert!(selected_is(view.view.read(app), &id, "running")));
-    view.manual_refresh();
-    let recovered = view.wait(cx, &proxy, "手动核对", QUICK, |v, s| {
+    let (label, budget) = if manual {
+        view.manual_refresh();
+        ("手动核对", QUICK)
+    } else {
+        ("周期核对", Duration::from_secs(45))
+    };
+    let recovered = view.wait(cx, &proxy, label, budget, |v, s| {
         state_is(v, "paused")
             && selected_is(v, &id, "paused")
             && s.lists > lost.lists
             && s.details > lost.details
     });
     assert_eq!(fixture.verified_paused(), Some(true));
+    if !manual {
+        assert!(fault.elapsed() >= Duration::from_secs(20), "未等待周期核对");
+    }
     let current = view.visual.update(|_, app| view.view.read(app).request_id);
     assert_ne!(prior, current);
     println!(
-        "手动核对请求={prior}/{current} 故障至容器恢复={:?}",
+        "{label}请求={prior}/{current} 故障至容器恢复={:?}",
         fault.elapsed()
     );
     for resource in [Resource::Image, Resource::Network, Resource::Volume] {
