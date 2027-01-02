@@ -297,11 +297,25 @@ async fn explain_select_returns_plan_rows() {
     assert!(!result.rows.is_empty(), "EXPLAIN 应返回至少一行计划");
 }
 
-/// Verifies that a backend ID exposed by a cancellable query can stop that query.
+fn interrupted_sleep(result: &operlith_domain::entities::QueryResult) -> bool {
+    result.rows.len() == 1 && matches!(result.rows[0].values.as_slice(), [Value::Int(1)])
+}
+
+/// 对照正常完成与中断两种返回值，不能只凭耗时判断取消。
 #[tokio::test(flavor = "multi_thread")]
 async fn cancellable_query_can_be_stopped_by_backend_id() {
     let config = require_env!();
     let driver = MysqlDriver::new();
+    let completed = driver
+        .execute(&config, &Query::new("SELECT SLEEP(0)"))
+        .await
+        .expect("正常完成对照");
+    assert_eq!(completed.rows.len(), 1);
+    assert!(matches!(
+        completed.rows[0].values.as_slice(),
+        [Value::Int(0)]
+    ));
+    assert!(!interrupted_sleep(&completed), "正常返回不能判为中断");
     let handle = Arc::new(AtomicU64::new(0));
     let query_handle = handle.clone();
     let worker_driver = driver.clone();
@@ -352,14 +366,24 @@ async fn cancellable_query_can_be_stopped_by_backend_id() {
         .await
         .expect("MySQL 查询取消后仍未结束")
         .expect("MySQL 查询任务异常退出");
-    // MySQL may return a scalar interruption marker instead of an error for SLEEP().
-    // Completion within the bounded timeout proves that KILL QUERY stopped the work.
+    // 单独调用 SLEEP 时，中断由结果值表示。
     let result = execution.expect("MySQL 被取消的查询应返回可识别的结果");
     assert!(
         result.elapsed_ms < 10_000,
         "MySQL 查询没有在取消后及时结束：{}ms",
         result.elapsed_ms
     );
+    assert!(interrupted_sleep(&result), "未收到 SLEEP 中断标记");
+    // 复用相同驱动与连接配置，不假定池中物理会话不变。
+    let next = tokio::time::timeout(
+        Duration::from_secs(10),
+        driver.execute(&config, &Query::new("SELECT 42")),
+    )
+    .await
+    .expect("取消后重查超时")
+    .expect("取消后重查失败");
+    assert_eq!(next.rows.len(), 1);
+    assert!(matches!(next.rows[0].values.as_slice(), [Value::Int(42)]));
 }
 
 /// 验证手动事务中的写入可在同一会话内读取，并分别支持回滚和提交。
