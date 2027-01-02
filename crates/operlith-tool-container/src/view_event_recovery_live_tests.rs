@@ -552,3 +552,6 @@ fn real_list_unknown_response_recovers_with_live_subscription(cx: &mut TestAppCo
     }
     view.close(cx, &proxy);
 }
+
+#[path = "view_event_muted_tests.rs"]
+mod muted_tests;
