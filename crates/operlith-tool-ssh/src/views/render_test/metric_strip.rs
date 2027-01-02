@@ -7,6 +7,7 @@ use std::time::Duration;
 struct Strip {
     now: Duration,
     target: u64,
+    generation: u64,
     sample: TimedCounters,
     rates: Rates,
 }
@@ -31,6 +32,7 @@ impl Strip {
         Self {
             now: Duration::from_secs(5),
             target: 1,
+            generation: 1,
             sample: TimedCounters {
                 counters,
                 started: Duration::from_secs(5),
@@ -40,7 +42,9 @@ impl Strip {
     }
 
     fn labels(&self) -> (&'static str, &'static str, Option<String>) {
-        if self.sample.counters.source != self.target {
+        if self.sample.counters.source != self.target
+            || self.sample.counters.generation != self.generation
+        {
             return ("等待采样", "尚无记录", None);
         }
         let stale = self
@@ -132,4 +136,11 @@ fn remote_strip_keeps_target_age_and_state_visible(cx: &mut TestAppContext) {
             assert!(metrics.origin.x >= right && metrics.right() <= px(width));
         }
     }
+}
+
+#[test]
+fn reconnect_hides_prior_generation_even_on_same_host() {
+    let mut strip = Strip::synthetic();
+    strip.generation += 1;
+    assert_eq!(strip.labels(), ("等待采样", "尚无记录", None));
 }
