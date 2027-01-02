@@ -129,3 +129,73 @@ fn differences_are_exact_before_float_conversion() {
     current.sequence = 0;
     assert_eq!(current.since(Some(&prev)), Rates::gap(Gap::Discontinuous));
 }
+
+fn stamped(sequence: u64, started: u64) -> TimedCounters {
+    TimedCounters {
+        counters: Counters {
+            sequence,
+            uptime: Duration::from_secs(started),
+            cpu: Some([sequence; 8]),
+            network: Some([sequence * 100, sequence * 50]),
+            ..baseline()
+        },
+        started: Duration::from_secs(started),
+    }
+}
+
+#[test]
+fn buffered_samples_do_not_refresh_the_display_or_bridge_a_gap() {
+    let period = Duration::from_secs(5);
+    let now = Duration::from_secs(25);
+    for seq in 1..=3 {
+        assert_eq!(
+            stamped(seq, seq * 5).live_rates(None, now, period),
+            Err(Freshness::Expired)
+        );
+    }
+    let previous = stamped(3, 15);
+    let last = stamped(4, 20);
+    assert_eq!(
+        last.live_rates(Some(&previous), now, period),
+        Err(Freshness::Expired)
+    );
+    let current = stamped(5, 25);
+    assert_eq!(
+        current.live_rates(Some(&last), now, period),
+        Ok(Rates {
+            bytes_per_second: Ok([20.0, 10.0]),
+            execution_percent: Ok(62.5),
+        })
+    );
+    assert_eq!(current.check_age(Duration::from_secs(34), period), Ok(()));
+    assert_eq!(
+        current.check_age(Duration::from_secs(35), period),
+        Err(Freshness::Expired)
+    );
+}
+
+#[test]
+fn reject_invalid_timing_without_confusing_it_with_zero_activity() {
+    let now = Duration::from_secs(10);
+    let current = stamped(2, 10);
+    assert_eq!(
+        current.live_rates(None, now, Duration::ZERO),
+        Err(Freshness::InvalidPeriod)
+    );
+    assert_eq!(
+        current.live_rates(None, now, Duration::MAX),
+        Err(Freshness::InvalidPeriod)
+    );
+    assert_eq!(
+        stamped(3, 15).live_rates(None, now, now),
+        Err(Freshness::Clock)
+    );
+    assert_eq!(
+        current.live_rates(Some(&stamped(1, 10)), now, now),
+        Err(Freshness::Clock)
+    );
+    assert_eq!(
+        current.live_rates(None, now, now),
+        Ok(Rates::gap(Gap::FirstSample))
+    );
+}

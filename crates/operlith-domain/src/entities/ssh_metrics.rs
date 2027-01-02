@@ -85,5 +85,53 @@ fn execution(ticks: [u64; 8]) -> Result<f64, Gap> {
     Ok(busy as f64 * 100.0 / total as f64)
 }
 
+/// 同一会话内，以本机单调时钟的共同起点记录采集时间下界。
+/// 只允许使用能确证的请求起点或时隙下界；不能用收到积压回复的时间替代。
+#[derive(Clone, Copy, Debug)]
+pub struct TimedCounters {
+    pub counters: Counters,
+    pub started: Duration,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Freshness {
+    InvalidPeriod,
+    Clock,
+    Expired,
+}
+
+impl TimedCounters {
+    /// 验证单点年龄。绘制时只需复核已计算结果的结束样本。
+    pub fn check_age(&self, now: Duration, period: Duration) -> Result<(), Freshness> {
+        let limit = period
+            .checked_mul(2)
+            .filter(|duration| !duration.is_zero())
+            .ok_or(Freshness::InvalidPeriod)?;
+        let age = now.checked_sub(self.started).ok_or(Freshness::Clock)?;
+        if age >= limit {
+            return Err(Freshness::Expired);
+        }
+        Ok(())
+    }
+
+    /// 仅在新帧到达时计算。积压后仅有一个有效点时，用它重建基线，
+    /// 不发布跨越过期区间的差值。远端经过时间仍用于计算实际速率。
+    pub fn live_rates(
+        &self,
+        previous: Option<&Self>,
+        now: Duration,
+        period: Duration,
+    ) -> Result<Rates, Freshness> {
+        self.check_age(now, period)?;
+        if let Some(prior) = previous {
+            prior.check_age(now, period)?;
+            if prior.started >= self.started {
+                return Err(Freshness::Clock);
+            }
+        }
+        Ok(self.counters.since(previous.map(|sample| &sample.counters)))
+    }
+}
+
 #[cfg(test)]
 mod tests;
