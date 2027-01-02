@@ -56,7 +56,11 @@ fn matches_resource(kind: &str, id: &str, observed: &str) -> bool {
 impl Fixture {
     /// 使用专属容器的真实关联核对恢复后的视图，不经事件代理，不读取宿主挂载路径。
     pub(in super::super) fn check_resource(&self, kind: &str, id: &str) {
-        assert_eq!(self.verified_paused(), Some(false));
+        self.check_resource_state(kind, id, false);
+    }
+
+    pub(in super::super) fn check_resource_state(&self, kind: &str, id: &str, paused: bool) {
+        assert_eq!(self.verified_paused(), Some(paused));
         let template = match kind {
             "image" => "{{.Image}}|{{.Config.Image}}",
             "network" => {
