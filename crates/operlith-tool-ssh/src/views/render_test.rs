@@ -432,6 +432,7 @@ mod forwarding_tests;
 mod jumpserver_tests;
 mod lifecycle_tests;
 mod manager_tests;
+mod metric_strip;
 mod restored_workspace_tests;
 mod sftp_menu_support;
 mod sftp_menu_tests;
