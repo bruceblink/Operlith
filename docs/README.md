@@ -2,6 +2,8 @@
 
 [主线设计与开发计划](01-development-plan.md)按[单工具打磨计划](01-development-plan.md#单工具打磨计划)明确个人场景与验收顺序，维护唯一任务表、状态、产品设计、UI 与性能验收要求。[开发任务依赖总图](diagrams/01-development-plan.svg)展示任务的直接前置和汇合关系。任务编号、顺序与状态以主计划为准。
 
+远程监控：先看[任务 20 的实施顺序](01-development-plan.md#远程主机监控与受控披露)，再核对[采集与指标定义](02-architecture.md#远程主机观测)和[观测摘要的披露边界](09-local-capability-security.md#观测摘要的披露边界)。
+
 ## 技术文档
 
 | 文档 | 用途 |

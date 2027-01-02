@@ -28,6 +28,23 @@ Operlith 面向使用 GPUI 原生界面的个人开发者。组合根持有唯�
 
 保留现有 AI 授权要求与安全实验，关闭未验收入口。有限资源访问需求须单独评审，才能恢复对应专项。Personal Agent Platform 是独立产品。Operlith 不要求安装它，也不与它共享用户存储、凭据、版本、协议、发布或验收。见 [产品维护范围](01-development-plan.md#产品维护范围)。
 
+### 远程主机观测
+
+下列为[任务 20 的候选设计](01-development-plan.md#远程主机监控与受控披露)，不是已有功能。保留 Rust、GPUI Kit 和现有 OpenSSH 驱动。借鉴 MobaXterm 的终端底栏、Motty 的流式采集和 [Grafana 的时间序列缺口表达](https://grafana.com/docs/grafana/latest/visualizations/panels-visualizations/visualizations/time-series/#connect-null-values)，不引入外部监控后端。
+
+**可复用与不可直接复用的部分。** Motty 的[终端命令通道](https://github.com/t8y2/motty/blob/6213dc917edd51905a8d91b370d36a12edfca244/internal/sshconn/command.go#L419-L426)复用 SSH 客户端，[远端脚本](https://github.com/t8y2/motty/blob/6213dc917edd51905a8d91b370d36a12edfca244/internal/remotestats/stats.go#L294-L360)循环输出，[仪表盘](https://github.com/t8y2/motty/blob/6213dc917edd51905a8d91b370d36a12edfca244/internal/workbench/monitor_dashboard.go#L533-L565)分开快慢指标。Operlith 的[诊断参数](../crates/operlith-infra-ssh/src/command.rs)禁用连接复用，[现有资源快照](../crates/operlith-infra-ssh/src/diagnostic.rs)没有完整的 CPU 和网络差分输入。[诊断入口](../crates/operlith-infra-ssh/src/lib.rs)还要求生产模式标记和可用能力。不能靠更改标记、放宽主机校验或向交互终端写入命令来接通监控。
+
+**最小实验。** 先评估单独的、随监控启停的只读采集连接。由用户选定并确认目标，只运行固定采集逻辑；不安装远端常驻代理，不启用隐式复用，不从外部输入拼接命令。CPU、内存和网络按快周期，磁盘按慢周期，慢项超时不阻塞快项。每轮输出与等待均设上限，生产者只保留最新待绘制结果，历史由采集侧独立写入。与人工诊断共享现有总预算，全局最多 4、每配置最多 1，人工优先，繁忙时跳过并计数。若长期占用导致人工操作受阻，停止周期采集。不要将 360 个采样时隙等同于 360 次认证。
+
+**数据归属。** 连接所有者核验目标和权限，采集器输出固定字段，缓存供视图订阅。缓存提交和界面绘制前均核对工作区、资源、连接代次与递增序号。重连、重启或接口变化后重建基线。身份变化即停采并要求重新核实。最后一个订阅者退出后取消采集并核对回收。终端状态、采集状态、字段质量分别记录。以本机单调时钟计算请求年龄，达到两个对应采样周期标为过期；明确失败立即提示，休眠后重新核实。远端时钟不用于证明跨主机先后关系。
+
+**Linux 指标。** 数值必须附单位、定义版本、时间区间和来源；缺失、无权限、不支持、等待基线与零值分开。
+
+- [CPU 和内存](https://docs.kernel.org/filesystems/proc.html)：相邻同范围计数，执行量为 user、nice、system、irq、softirq 增量之和，总量再加 idle、iowait、steal。执行占比为执行量除以总量，不重复计入 guest。总量不为正或任一计数回退时留空。内存显示 MemAvailable 和相对 MemTotal 的已用比例，不以 MemFree 替代。
+- [网络](https://docs.kernel.org/networking/statistics.html)：同一接口的收发字节增量分别除以远端实际经过秒数。不重复累加桥和下层接口。断线、计数回退或时差无效时不填零。平均速率按有效时长加权。
+- [文件系统](https://man7.org/linux/man-pages/man3/statvfs.3.html)：已用块为总块减全部空闲块，普通用户口径为已用块除以已用块与普通用户可用块之和。无效分母不显示比例。与磁盘读写速率分开。
+- 本机监控的 60 秒历史不变。远程环形缓存受时间和容量双重限制，默认不落盘。每序列 720 点只含 719 个间隔；8 台 × 12 项 × 720 点 × 假设每点 32 字节约 2.11 MiB，不是进程内存测量。
+
 ### 能力接口的技术边界
 
 本机 CLI、IPC 和 MCP 接入须复用已验证的领域语义。能力元数据包含版本、输入输出、资源、权限、限额和取消能力。执行前重新核验资源与授权，记录脱敏结果和回收状态。正常用户存储不得由第二进程独立写入。尚未验证的入口保持关闭，具体阶段见[本地能力与安全](01-development-plan.md#本地能力与安全)。
