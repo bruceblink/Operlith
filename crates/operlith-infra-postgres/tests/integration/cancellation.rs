@@ -13,6 +13,13 @@ use super::{Driver, PostgresDriver, Query, config_from_env};
 async fn cancellable_query_can_be_stopped_by_backend_id() {
     let config = require_env!();
     let driver = PostgresDriver::new();
+    // 对照同一逻辑连接上的常量查询，连接池可以选择不同的后端进程。
+    let plan = Query::new("EXPLAIN (COSTS OFF) SELECT 42::bigint");
+    let before = driver
+        .execute(&config, &plan)
+        .await
+        .expect("取消前读取计划");
+    assert!(!before.rows.is_empty());
     let handle = Arc::new(AtomicU64::new(0));
     let query_handle = handle.clone();
     let worker_driver = driver.clone();
@@ -63,7 +70,29 @@ async fn cancellable_query_can_be_stopped_by_backend_id() {
         .await
         .expect("PostgreSQL 查询取消后仍未结束")
         .expect("PostgreSQL 查询任务异常退出");
-    assert!(execution.is_err(), "被取消的 PostgreSQL 查询不应成功返回");
+    assert!(is_cancelled(&execution), "必须收到 PostgreSQL 查询取消错误");
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let next = driver
+            .execute(&config, &Query::new("SELECT 42::bigint"))
+            .await
+            .expect("取消后同连接查询");
+        assert_eq!(next.rows.len(), 1);
+        assert!(matches!(
+            next.rows[0].values.as_slice(),
+            [super::Value::Int(42)]
+        ));
+        let after = driver
+            .execute(&config, &plan)
+            .await
+            .expect("取消后读取计划");
+        assert_eq!(before.rows.len(), after.rows.len());
+        for (left, right) in before.rows.iter().zip(&after.rows) {
+            assert!(matches!((left.values.as_slice(),right.values.as_slice()),
+                ([super::Value::Text(a)],[super::Value::Text(b)]) if !a.is_empty() && a==b));
+        }
+    })
+    .await
+    .expect("取消后重新查询和比较计划超时");
 }
 
 /// 不存在的后端不会收到取消信号，驱动必须向调用方报告失败。
@@ -84,4 +113,15 @@ async fn cancel_nonexistent_backend_reports_failure() {
         ),
         other => panic!("不存在的后端应返回取消信号失败，实际结果为 {other:?}"),
     }
+}
+
+#[test]
+fn unrelated_query_failure_is_not_cancellation() {
+    assert!(!is_cancelled(&Err(DomainError::QueryFailed(
+        "连接中断".into()
+    ))));
+}
+
+fn is_cancelled(result: &Result<operlith_domain::entities::QueryResult, DomainError>) -> bool {
+    matches!(result, Err(DomainError::QueryFailed(message)) if message.starts_with("查询被取消："))
 }
