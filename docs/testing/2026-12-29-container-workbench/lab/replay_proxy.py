@@ -110,7 +110,9 @@ class EventWriter:
 
     def batch(self, data):
         with self.lock:
-            self.writer.write(data)
+            # 短写可能已发出半帧，不能整批重发或计为成功。
+            if self.writer.write(data) != len(data):
+                raise OSError("事件重放批次未完整写入")
             self.writer.flush()
 
 
