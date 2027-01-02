@@ -22,7 +22,7 @@ Operlith 在本机提供独立运行的 GPUI 工作台。产品设计、UI 与�
 - [系统摘要源](../crates/operlith-infra-system/src/summary.rs)和[Linux 受控调用](../crates/operlith-infra-system/src/summary/invocation.rs)提供有限采样和执行测试。完整生产身份、持续保管、取消与后代回收仍须按[安全规范](09-local-capability-security.md)验证。
 - 外部调用与数据出站默认关闭。授权绑定调用者、具体资源、版本、期限、预算和副作用。无法确定写入结果时保留未知状态，核对后由用户决定是否重试。取消意图不能替代资源回收证据。
 
-### 产品收敛与独立性（设计提案）
+### 产品边界与独立性
 
 Operlith 面向使用 GPUI 原生界面的个人开发者。组合根持有唯一的 redb 存储。现有领域用例与驱动继续管理会话、权限和结果回读。各领域保留自己的数据和操作语义。项目继续使用 GPUI，不迁移到 Rune 或其他 GUI 框架，也不建设通用查询引擎、Agent 运行时、MCP Gateway、多 Agent、Memory、时序库或分布式控制面。
 
